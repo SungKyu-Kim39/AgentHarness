@@ -3,7 +3,7 @@ import { request as httpsRequest } from 'node:https';
 import { trustedCaCertificates } from './tls-ca';
 
 /** Buffered JSON transport with no elapsed-time deadline or redirect following. */
-export function requestJSON(url: string, options: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; maxBytes?: number } = {}): Promise<Response> {
+export function requestJSON(url: string, options: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; maxBytes?: number; connectAddress?: { address: string; family: 4 | 6 } } = {}): Promise<Response> {
   const target = new URL(url);
   if (!['http:', 'https:'].includes(target.protocol)) throw new Error('Unsupported HTTP protocol');
   return new Promise((resolve, reject) => {
@@ -14,8 +14,16 @@ export function requestJSON(url: string, options: { method?: string; headers?: R
     if (options.signal?.aborted) { cancel(); return; }
     options.signal?.addEventListener('abort', cancel, { once: true });
     const body = options.body === undefined ? undefined : Buffer.from(options.body);
+    const pinned = options.connectAddress;
+    const pinnedLookup = pinned
+      ? (_hostname: string, lookupOpts: unknown, cb: (...args: any[]) => void) => {
+          if (lookupOpts && typeof lookupOpts === 'object' && (lookupOpts as { all?: boolean }).all) cb(null, [{ address: pinned.address, family: pinned.family }]);
+          else cb(null, pinned.address, pinned.family);
+        }
+      : undefined;
     try {
       request = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, { method: options.method ?? 'POST', agent: false,
+        ...(pinned ? { family: pinned.family, lookup: pinnedLookup } : {}),
         ...(target.protocol === 'https:' ? { ca: trustedCaCertificates() } : {}),
         headers: { ...options.headers, ...(body ? { 'Content-Length': String(body.length) } : {}) } }, incoming => {
         response = incoming; const chunks: Buffer[] = []; let size = 0;

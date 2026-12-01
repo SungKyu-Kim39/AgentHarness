@@ -97,13 +97,22 @@ const firewallMutateCommands = new Set(['new-netfirewallrule', 'remove-netfirewa
 const serviceMutateCommands = new Set(['stop-service', 'set-service', 'remove-service', 'new-service']);
 const registryMutateCommands = new Set(['set-itemproperty', 'new-itemproperty', 'remove-itemproperty', 'clear-itemproperty', 'new-item', 'remove-item', 'set-item']);
 const systemRegistryHive = /^(?:hk(?:lm|cr|u)|hkey_(?:local_machine|classes_root|users))(?:\\|:|$)|^registry::hkey_(?:local_machine|classes_root|users)/i;
-const regMutateSubcommands = new Set(['add', 'delete', 'import', 'restore', 'copy', 'load', 'unload']);
+const sensitiveRegistryPath = /\\(?:currentversion\\(?:run(?:once)?|winlogon|policies)|policies\\|image file execution options|environment)(?:\\|$)/i;
+const regAlwaysHighRiskSubcommands = new Set(['import', 'restore', 'load', 'unload']);
+const regHiveMutateSubcommands = new Set(['add', 'delete', 'copy']);
 const scMutateSubcommands = new Set(['delete', 'config', 'stop', 'create', 'failure', 'sdset']);
 const netAccountSubcommands = new Set(['user', 'localgroup', 'group', 'accounts']);
 const dynamicEvalCommands = new Set(['invoke-expression', 'iex']);
 const isPsOptionPrefix = (arg: string, full: string, minLen: number) => {
   const flag = arg.split(/[:=]/, 1)[0];
   return flag.startsWith('-') && flag.length >= minLen + 1 && full.startsWith(flag);
+};
+const isPsCliOptionPrefix = (arg: string, full: string, minLen: number) => {
+  const flag = arg.split(/[:=]/, 1)[0];
+  if (flag.length < minLen + 1) return false;
+  if (flag.startsWith('-')) return full.startsWith(flag);
+  if (flag.startsWith('/')) return full.startsWith('-' + flag.slice(1));
+  return false;
 };
 
 function isCatastrophicDeleteTarget(targets: string[]): boolean {
@@ -145,9 +154,12 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
     if (cmd === 'cipher' && lowerArgs.some(a => a.startsWith('/w'))) return true;
     if (cmd === 'takeown' || cmd === 'set-acl') return true;
     if ((cmd === 'icacls' || cmd === 'cacls' || cmd === 'xcacls') && lowerArgs.some(a => /^\/(?:grant|deny|remove|setowner|reset|inheritance|restore|g|d|r|p|e)(?:[:=]|$)/.test(a))) return true;
-    if (cmd === 'reg' && lowerArgs[0] && regMutateSubcommands.has(lowerArgs[0]) && args.some(a => systemRegistryHive.test(a))) return true;
+    if (cmd === 'reg' && lowerArgs[0]) {
+      if (regAlwaysHighRiskSubcommands.has(lowerArgs[0])) return true;
+      if (regHiveMutateSubcommands.has(lowerArgs[0]) && args.some(a => systemRegistryHive.test(a) || sensitiveRegistryPath.test(a))) return true;
+    }
     if ((cmd === 'regedit' || cmd === 'regedt32') && lowerArgs.some(a => a === '/s' || a === '-s' || a.endsWith('.reg'))) return true;
-    if (registryMutateCommands.has(cmd) && args.some(a => systemRegistryHive.test(a))) return true;
+    if (registryMutateCommands.has(cmd) && args.some(a => systemRegistryHive.test(a) || sensitiveRegistryPath.test(a))) return true;
     if (cmd === 'sc' && lowerArgs[0] && scMutateSubcommands.has(lowerArgs[0])) return true;
     if (cmd === 'netsh' && (
       (lowerArgs[0] === 'advfirewall' && !lowerArgs.includes('show')) ||
@@ -174,8 +186,8 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
       }
     }
     if (cmd === 'powershell' || cmd === 'pwsh') {
-      if (lowerArgs.some(a => isPsOptionPrefix(a, '-encodedcommand', 2) || a.split(/[:=]/, 1)[0] === '-ec')) return true;
-      const cmdIndex = lowerArgs.findIndex(a => isPsOptionPrefix(a, '-command', 1));
+      if (lowerArgs.some(a => isPsCliOptionPrefix(a, '-encodedcommand', 1) || a.split(/[:=]/, 1)[0] === '-ec' || a.split(/[:=]/, 1)[0] === '/ec')) return true;
+      const cmdIndex = lowerArgs.findIndex(a => isPsCliOptionPrefix(a, '-command', 1));
       if (cmdIndex >= 0) {
         const sep = args[cmdIndex].search(/[:=]/);
         const inlineRest = sep >= 0 ? args[cmdIndex].slice(sep + 1).trim() : '';
@@ -190,7 +202,13 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
         const arg = args[i], lower = lowerArgs[i];
         if (isPsOptionPrefix(lower, '-filepath', 2)) { if (args[i + 1]) target = args[++i]; continue; }
         if (isPsOptionPrefix(lower, '-argumentlist', 3)) { if (args[i + 1]) passthrough.push(args[++i]); continue; }
-        if (lower === '-verb' && lowerArgs[i + 1] === 'runas') return true;
+        if (isPsOptionPrefix(lower, '-verb', 1)) {
+          const sep = lower.search(/[:=]/);
+          const verb = sep >= 0 ? lower.slice(sep + 1) : lowerArgs[i + 1];
+          if (verb === 'runas') return true;
+          if (sep < 0) i++;
+          continue;
+        }
         if (arg.startsWith('-') || (cmd === 'start' && arg.startsWith('/'))) continue;
         if (!target) target = arg;
         else passthrough.push(arg);
@@ -285,7 +303,7 @@ export const hostTools: ToolSpec[] = [
   {name:'document_write',description:'Generate or template-fill local XLSX, DOCX, PPTX or Korean HWPX documents offline without Office/Hancom installation. Creates a new project file after native approval. Choose an unused output path; templates are preserved.',inputSchema:object({format:{type:'string',enum:['xlsx','docx','pptx','hwpx']},outputPath:string,templatePath:string,spec:{type:'object',additionalProperties:true}},['format','outputPath','spec'])},
   {name:'diagram_generate',description:'Generate editable Draw.io (.drawio mxGraph XML) diagrams from structured spec or Mermaid flowchart, or render Mermaid offline to crisp SVG/PNG via isolated headless Chromium.',inputSchema:object({format:{type:'string',enum:['drawio','mermaid-svg','mermaid-png']},outputPath:string,source:{oneOf:[string,{type:'object',additionalProperties:true}]}},['format','outputPath','source'])},
   {name:'api_mock_server',description:'Start, inspect or stop a local loopback-only (127.0.0.1) OpenAPI/Swagger mock server generated from a project spec file for offline frontend/client development.',inputSchema:object({operation:{type:'string',enum:['start','status','stop']},id:string,specPath:string},['operation'])},
-  {name:'api_contract_test',description:'Validate a local or intranet API server against an OpenAPI/Swagger spec (response status codes and JSON schemas within the approved origin/path). Follows native host permission policy (prompts in ask/edits modes; auto-approves in full-access mode).',inputSchema:object({specPath:string,baseUrl:string,methods:{type:'array',items:{type:'string',enum:['GET','HEAD','POST','PUT','PATCH','DELETE']},maxItems:6},maxRequests:{type:'integer',minimum:1,maximum:50},headers:{type:'object',additionalProperties:string},useSchemathesis:{type:'boolean'}},['specPath','baseUrl'])},
+  {name:'api_contract_test',description:'Validate a local or intranet API server against an OpenAPI/Swagger spec (response status codes and JSON schemas within the approved origin/path; loopback/RFC1918/ULA destinations only). Read-only checks and owned mock servers follow native host permission policy; mutating HTTP methods (POST/PUT/PATCH/DELETE) against real non-mock servers always require explicit approval.',inputSchema:object({specPath:string,baseUrl:string,methods:{type:'array',items:{type:'string',enum:['GET','HEAD','POST','PUT','PATCH','DELETE']},maxItems:6},maxRequests:{type:'integer',minimum:1,maximum:50},headers:{type:'object',additionalProperties:string},useSchemathesis:{type:'boolean'}},['specPath','baseUrl'])},
   ...extensionTools,
   ...desktopTools,
 ];
@@ -543,11 +561,11 @@ export class HostTools {
     }
     if (name === 'document_write') {
       const a = z.object({ format: z.enum(['xlsx', 'docx', 'pptx', 'hwpx']), outputPath: pathArg, templatePath: pathArg.optional(), spec: z.record(z.unknown()) }).strict().parse(args);
-      return JSON.stringify(await this.withEditQueue(() => this.documents.write(session, project, a, signal, batchHooks.reserveWrites)));
+      return JSON.stringify(await this.documents.write(session, project, a, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(fn) }));
     }
     if (name === 'diagram_generate') {
       const a = z.object({ format: z.enum(['drawio', 'mermaid-svg', 'mermaid-png']), outputPath: pathArg, source: z.union([z.string().min(1).max(200000), z.record(z.unknown())]) }).strict().parse(args);
-      return JSON.stringify(await this.withEditQueue(() => this.diagrams.generate(session, project, a as any, signal, batchHooks.reserveWrites)));
+      return JSON.stringify(await this.diagrams.generate(session, project, a as any, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(fn) }));
     }
     if (name === 'api_mock_server') {
       const a = z.object({ operation: z.enum(['start', 'status', 'stop']), id: z.string().uuid().optional(), specPath: pathArg.optional() }).strict().parse(args);

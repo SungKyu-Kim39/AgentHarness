@@ -696,7 +696,7 @@ export class SessionMemoryManager {
       if (actual.commits === before.commits + 1 && actual.messages < before.messages && knowledge.getMemoryArchive) {
         const archiveId = 'archive_' + String(actual.commits).padStart(3, '0');
         const archive = await knowledge.getMemoryArchive(entry.ovSessionId, archiveId);
-        if (archive.status === 'unknown') throw new Error('OV_MEMORY_COMMIT_UNCONFIRMED');
+        if (archive.status === 'unknown' || archive.status === 'not_found') throw new Error('OV_MEMORY_COMMIT_UNCONFIRMED');
         entry.pendingCommitArchiveId = archiveId;
         this.preserveCommitArchive(entry, archive.cancelled);
         entry.pendingCommitArchiveId = undefined;

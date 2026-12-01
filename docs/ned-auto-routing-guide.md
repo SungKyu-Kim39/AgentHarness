@@ -172,7 +172,7 @@ REA 도구를 쓰려면 대화 모드를 **REA**로 전환합니다. 같은 REA 
 - **자연어 요청 예시**: "결제 연동 기능의 명세와 계획·작업 목록을 만들고 체크하면서 구현해줘", "이 프로젝트 전체에서 SQL 인젝션과 하드코딩 시크릿을 감사해줘", "현재 구조를 `.drawio`와 Mermaid PNG 다이어그램으로 그려줘", "이 OpenAPI YAML로 로컬 Mock 서버를 띄우고 계약 테스트해줘"
 - **자동 부착 스킬**: `spec-driven-dev`, `architecture-diagramming`, `security-best-practices`, `api-design`
 - **자동 연결 도구**: `spec_workflow`, `ast_search`(`ast-grep-py`), `code_audit`(시크릿·SAST·`bandit`, 명시 요청·승인 시 프로젝트 `ruff`), `diagram_generate`(조건부 노출: `.drawio` XML·오프라인 Mermaid SVG/PNG), `api_mock_server`·`api_contract_test`(조건부 노출: 로컬 루프백 Mock·OpenAPI 계약 테스트)
-- **동작 특징**: Spec-Driven 문서는 `specs/<feature>/`에 일관된 형식으로 관리하며, `ast_search` 치환은 `apply=false` 미리보기 후 적용합니다. `api_contract_test`는 호스트 권한 정책을 따라 승인 요청·프로젝트 파일 자동 승인 모드에서 확인하고 전체 권한 모드에서는 자동 승인합니다.
+- **동작 특징**: Spec-Driven 문서는 `specs/<feature>/`에 일관된 형식으로 관리하며, `ast_search` 치환은 `apply=false` 미리보기 후 적용합니다. `api_contract_test`는 로컬 루프백·사내 사설 IP만 허용하고, 읽기 전용·현재 대화 Mock 검증은 호스트 권한 정책을 따르되 실제 서버의 변경성 HTTP 메서드(`POST`/`PUT`/`PATCH`/`DELETE`)는 전체 권한에서도 명시적으로 확인합니다.
 
 ---
 
@@ -224,7 +224,7 @@ REA 도구를 쓰려면 대화 모드를 **REA**로 전환합니다. 같은 REA 
 | :--- | :--- | :--- |
 | **승인 요청** (기본값) | 프로젝트 내부 읽기·검색 | 파일 수정·삭제, 외부 읽기, 셸 명령, Git 쓰기, 빌드, 지식 저장·색인, 데스크톱 조작, 패키지 설치 |
 | **프로젝트 파일 자동 승인** | 프로젝트 내부 파일 생성·수정·삭제 | 외부 읽기, 셸 명령, Git 쓰기, 빌드, 지식 저장·색인, 데스크톱 조작, 패키지 설치 |
-| **전체 권한** | 프로젝트 파일 변경, 외부 로컬 읽기(개인 키·프로필 제외), 일반 셸 명령(조회·로컬 HTTP·빌드·테스트·프로젝트 정리), Git 커밋, 빌드, 분석, 지식 저장·조회, `.venv`/worktree/OpenAPI 테스트, 데스크톱 조작 | 치명적 셸 명령(디스크·전원·시스템 경로/레지스트리/서비스/방화벽 파괴, UAC 권한 상승, 난독화 실행, `git push --force`), 사용자 MCP 호출, Python 환경 최초 선택, 제품 방향 결정 (외부 파일 쓰기는 항상 차단) |
+| **전체 권한** | 프로젝트 파일 변경, 외부 로컬 읽기(개인 키·프로필 제외), 일반 셸 명령(조회·로컬 HTTP·빌드·테스트·프로젝트 정리), Git 커밋, 빌드, 분석, 지식 저장·조회, `.venv`/worktree/읽기 전용·Mock OpenAPI 테스트, 데스크톱 조작 | 치명적 셸 명령(디스크·전원·시스템 경로/레지스트리(`reg import` 포함)/서비스/방화벽 파괴, UAC 권한 상승, 난독화 실행(`-e`/`-ec`/`-EncodedCommand`), `git push --force`), 실제 서버 상태 변경 OpenAPI 테스트(`POST`/`PUT`/`PATCH`/`DELETE`), 사용자 MCP 호출, Python 환경 최초 선택, 제품 방향 결정 (외부 파일 쓰기는 항상 차단) |
 
 ### 5.4 기본 Zed Agent와 Ned Agent 구분
 - **Ned Agent**(`Ctrl+Shift+A`): 이 문서에서 설명한 자동 스킬 라우팅, 40여 종 호스트·MCP·Workspace 도구, OpenViking 지식·개인화 기억, Ned 권한 모드를 모두 사용합니다.
