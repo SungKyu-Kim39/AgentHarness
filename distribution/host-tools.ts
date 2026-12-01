@@ -90,36 +90,45 @@ function tokenizeSegment(segment: string): string[] {
 const commandBasename = (token: string) => path.win32.basename(token).replace(/\.(?:exe|com|cmd|bat|ps1)$/i, '').toLowerCase();
 const systemPathPattern = /(?:[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+[\\/])(?:windows|program files(?:\s*\(x86\))?|programdata)(?:[\\/]|$|["'\s])|%(?:systemroot|windir|programfiles(?:\(x86\))?|programdata)%|\$env:(?:systemroot|windir|programfiles(?:\(x86\))?|programdata)\b/i;
 const systemRedirectPattern = /(?:^|[\s0-9])>>?\s*["']?(?:(?:[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+[\\/])(?:windows|program files(?:\s*\(x86\))?|programdata)|%(?:systemroot|windir|programfiles(?:\(x86\))?|programdata)%|\$env:(?:systemroot|windir|programfiles(?:\(x86\))?|programdata)\b)/i;
-const systemMutateCommands = new Set(['del', 'erase', 'rd', 'rmdir', 'rm', 'remove-item', 'ri', 'move', 'mv', 'move-item', 'mi', 'copy', 'cp', 'xcopy', 'robocopy', 'copy-item', 'ci', 'ren', 'rename', 'rename-item', 'rni', 'new-item', 'ni', 'set-content', 'add-content', 'out-file', 'clear-content', 'tee-object', 'tee', 'mkdir', 'md', 'mklink', 'attrib', 'takeown', 'icacls', 'set-item']);
+const systemMutateCommands = new Set(['del', 'erase', 'rd', 'rmdir', 'rm', 'remove-item', 'ri', 'move', 'mv', 'move-item', 'mi', 'copy', 'cp', 'xcopy', 'robocopy', 'copy-item', 'ci', 'ren', 'rename', 'rename-item', 'rni', 'new-item', 'ni', 'set-content', 'add-content', 'out-file', 'clear-content', 'tee-object', 'tee', 'mkdir', 'md', 'mklink', 'attrib', 'takeown', 'icacls', 'set-acl', 'set-item']);
 const diskCommands = new Set(['format', 'diskpart', 'bcdedit', 'format-volume', 'clear-disk', 'initialize-disk', 'remove-partition', 'resize-partition', 'set-disk']);
-const systemControlCommands = new Set(['reg', 'regedit', 'regedt32', 'sc', 'netsh', 'icacls', 'takeown', 'cacls', 'xcacls', 'set-acl', 'set-executionpolicy', 'new-netfirewallrule', 'remove-netfirewallrule', 'set-netfirewallrule', 'set-netfirewallprofile', 'disable-netfirewallrule', 'stop-service', 'set-service', 'remove-service', 'new-service', 'shutdown', 'restart-computer', 'stop-computer', 'logoff', 'schtasks', 'register-scheduledtask', 'unregister-scheduledtask', 'set-scheduledtask']);
-const networkCommands = new Set(['invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm', 'curl', 'wget', 'start-bitstransfer', 'bitsadmin', 'ssh', 'scp', 'sftp', 'ftp', 'tftp', 'telnet', 'nc', 'ncat']);
+const powerCommands = new Set(['shutdown', 'restart-computer', 'stop-computer', 'logoff']);
+const firewallMutateCommands = new Set(['new-netfirewallrule', 'remove-netfirewallrule', 'set-netfirewallrule', 'set-netfirewallprofile', 'disable-netfirewallrule']);
+const serviceMutateCommands = new Set(['stop-service', 'set-service', 'remove-service', 'new-service']);
 const registryMutateCommands = new Set(['set-itemproperty', 'new-itemproperty', 'remove-itemproperty', 'clear-itemproperty', 'new-item', 'remove-item', 'set-item']);
-const netSubcommands = new Set(['user', 'localgroup', 'group', 'accounts', 'share', 'stop', 'start', 'pause', 'continue', 'config']);
+const systemRegistryHive = /^(?:hk(?:lm|cr|u)|hkey_(?:local_machine|classes_root|users))(?:\\|:|$)|^registry::hkey_(?:local_machine|classes_root|users)/i;
+const regMutateSubcommands = new Set(['add', 'delete', 'import', 'restore', 'copy', 'load', 'unload']);
+const scMutateSubcommands = new Set(['delete', 'config', 'stop', 'create', 'failure', 'sdset']);
+const netAccountSubcommands = new Set(['user', 'localgroup', 'group', 'accounts']);
 const dynamicEvalCommands = new Set(['invoke-expression', 'iex']);
-const nestedShellLaunchers = new Set(['cmd', 'powershell', 'pwsh', 'wscript', 'cscript', 'mshta', 'rundll32', 'regsvr32']);
 const isPsOptionPrefix = (arg: string, full: string, minLen: number) => {
   const flag = arg.split(/[:=]/, 1)[0];
   return flag.startsWith('-') && flag.length >= minLen + 1 && full.startsWith(flag);
 };
 
-async function isOutsideProjectDeleteTarget(files: ProjectFiles, targets: string[]): Promise<boolean> {
-  if (!targets.length) return true;
+function isCatastrophicDeleteTarget(targets: string[]): boolean {
+  if (!targets.length) return false;
   for (const raw of targets) {
-    const cleaned = raw.trim();
-    if (!cleaned || cleaned === '.' || cleaned === './' || cleaned === '.\\' || /[*?$%~:]/.test(cleaned) || /^[\\/]/.test(cleaned)) return true;
-    const normalized = cleaned.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/+$/, '');
-    if (!normalized || normalized.split('/').some(part => !part || part === '.' || part === '..')) return true;
-    const inside = await files.resolve(normalized, true).then(() => true, () => false);
-    if (!inside) return true;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, '');
+    if (!cleaned) continue;
+    const norm = cleaned.replaceAll('\\', '/').replace(/\/+$/, '');
+    // Bare workspace wipe or parent-root escape.
+    if (norm === '.' || norm === '..' || norm === '*' || norm === './*' || norm === '/*' || norm === '') return true;
+    // Drive root (C:, C:/, C:/*) or UNC share root (//server/share).
+    if (/^[a-z]:(?:\/\*?)?$/i.test(norm) || /^\/\/[^/]+\/[^/]+(?:\/\*?)?$/.test(norm)) return true;
+    // Windows OS system directories (C:\Windows, Program Files, ProgramData, %SystemRoot%, etc.).
+    if (systemPathPattern.test(cleaned)) return true;
+    // User profile / AppData root directories (allow deep subdirs like projects or Temp).
+    if (/^(?:~|\$home|\$env:(?:userprofile|appdata|localappdata)|%(?:userprofile|appdata|localappdata)%)(?:\/\*?)?$/i.test(norm)) return true;
+    if (/^[a-z]:\/users(?:\/[^/]+(?:\/(?:appdata(?:\/(?:roaming|local)(?:\/ned)?)?|\*))?)?$/i.test(norm)) return true;
+    if (/^(?:%(?:appdata|localappdata)%|\$env:(?:appdata|localappdata))\/ned(?:\/|$)/i.test(norm)) return true;
   }
   return false;
 }
 
-/** Minimal high-risk shell guard. Only clearly catastrophic/external-egress commands require explicit prompts in full mode. */
+/** Catastrophic-only high-risk shell guard. Allows normal dev/build/test/HTTP/cleanup commands in full mode; prompts for PC/OS-destructive, UAC, obfuscated, or force-push commands. */
 export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' | 'powershell', command: string, depth = 0): Promise<boolean> {
   if (depth > 3) return true;
-  if (/(?:(?:System\.)?Net\.(?:WebClient|WebRequest|Http\.HttpClient)|\[(?:System\.)?Net\.(?:WebClient|WebRequest|Http\.HttpClient)\]|\.(?:DownloadFile|DownloadString|UploadFile|UploadString)\s*\()/i.test(command)) return true;
   if (systemRedirectPattern.test(command)) return true;
   for (const segment of splitShellSegments(command)) {
     const tokens = tokenizeSegment(segment);
@@ -131,32 +140,47 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
     const args = tokens.slice(start + 1);
     const lowerArgs = args.map(a => a.toLowerCase());
     if (diskCommands.has(cmd)) return true;
-    if (dynamicEvalCommands.has(cmd)) return true;
+    if (powerCommands.has(cmd)) return true;
+    if (firewallMutateCommands.has(cmd) || serviceMutateCommands.has(cmd)) return true;
     if (cmd === 'cipher' && lowerArgs.some(a => a.startsWith('/w'))) return true;
-    if (systemControlCommands.has(cmd)) return true;
-    if (cmd === 'net' && lowerArgs[0] && netSubcommands.has(lowerArgs[0])) return true;
-    if (registryMutateCommands.has(cmd) && args.some(a => /^(?:hk(?:lm|cu|cr|u|cc):|registry::)/i.test(a))) return true;
-    if (networkCommands.has(cmd)) return true;
-    if (cmd === 'certutil' && lowerArgs.some(a => a === '-urlcache' || a === '/urlcache')) return true;
+    if (cmd === 'takeown' || cmd === 'set-acl') return true;
+    if ((cmd === 'icacls' || cmd === 'cacls' || cmd === 'xcacls') && lowerArgs.some(a => /^\/(?:grant|deny|remove|setowner|reset|inheritance|restore|g|d|r|p|e)(?:[:=]|$)/.test(a))) return true;
+    if (cmd === 'reg' && lowerArgs[0] && regMutateSubcommands.has(lowerArgs[0]) && args.some(a => systemRegistryHive.test(a))) return true;
+    if ((cmd === 'regedit' || cmd === 'regedt32') && lowerArgs.some(a => a === '/s' || a === '-s' || a.endsWith('.reg'))) return true;
+    if (registryMutateCommands.has(cmd) && args.some(a => systemRegistryHive.test(a))) return true;
+    if (cmd === 'sc' && lowerArgs[0] && scMutateSubcommands.has(lowerArgs[0])) return true;
+    if (cmd === 'netsh' && (
+      (lowerArgs[0] === 'advfirewall' && !lowerArgs.includes('show')) ||
+      (lowerArgs[0] === 'firewall' && !lowerArgs.includes('show')) ||
+      (lowerArgs.includes('reset') && (lowerArgs[0] === 'winsock' || lowerArgs[0] === 'int' || lowerArgs[0] === 'interface'))
+    )) return true;
+    if (cmd === 'net' && lowerArgs[0] && netAccountSubcommands.has(lowerArgs[0])) return true;
+    if (cmd === 'set-executionpolicy') {
+      const scopeIdx = lowerArgs.findIndex(a => isPsOptionPrefix(a, '-scope', 2));
+      const scope = scopeIdx >= 0 ? (lowerArgs[scopeIdx].includes(':') ? lowerArgs[scopeIdx].split(':')[1] : lowerArgs[scopeIdx + 1]) : undefined;
+      if (scope !== 'process') return true;
+    }
     if (systemMutateCommands.has(cmd) && systemPathPattern.test(segment)) return true;
+    if (dynamicEvalCommands.has(cmd)) {
+      const inner = args.join(' ').trim();
+      if (inner && await isHighRiskShellCommand(files, 'powershell', inner, depth + 1)) return true;
+    }
     if (cmd === 'cmd') {
       const execIndex = lowerArgs.findIndex(a => /^\/[ck](?:$|.+)/.test(a));
       if (execIndex >= 0) {
         const inlineRest = args[execIndex].slice(2).trim();
         const inner = [inlineRest, ...args.slice(execIndex + 1)].filter(Boolean).join(' ').trim();
-        if (!inner || /[%!]/.test(inner)) return true;
-        if (await isHighRiskShellCommand(files, 'cmd', inner, depth + 1)) return true;
+        if (inner && await isHighRiskShellCommand(files, 'cmd', inner, depth + 1)) return true;
       }
     }
     if (cmd === 'powershell' || cmd === 'pwsh') {
-      if (lowerArgs.some(a => isPsOptionPrefix(a, '-encodedcommand', 1) || a.split(/[:=]/, 1)[0] === '-ec' || isPsOptionPrefix(a, '-file', 1))) return true;
+      if (lowerArgs.some(a => isPsOptionPrefix(a, '-encodedcommand', 2) || a.split(/[:=]/, 1)[0] === '-ec')) return true;
       const cmdIndex = lowerArgs.findIndex(a => isPsOptionPrefix(a, '-command', 1));
       if (cmdIndex >= 0) {
         const sep = args[cmdIndex].search(/[:=]/);
         const inlineRest = sep >= 0 ? args[cmdIndex].slice(sep + 1).trim() : '';
         const inner = [inlineRest, ...args.slice(cmdIndex + 1)].filter(Boolean).join(' ').trim();
-        if (!inner) return true;
-        if (await isHighRiskShellCommand(files, 'powershell', inner, depth + 1)) return true;
+        if (inner && await isHighRiskShellCommand(files, 'powershell', inner, depth + 1)) return true;
       }
     }
     if (cmd === 'start-process' || cmd === 'saps' || cmd === 'start') {
@@ -171,10 +195,11 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
         if (!target) target = arg;
         else passthrough.push(arg);
       }
-      if (!target) return true;
-      const targetBase = commandBasename(target);
-      if (nestedShellLaunchers.has(targetBase) || diskCommands.has(targetBase) || systemControlCommands.has(targetBase) || networkCommands.has(targetBase)) return true;
-      if (passthrough.length && await isHighRiskShellCommand(files, shell, [target, ...passthrough].join(' '), depth + 1)) return true;
+      if (target) {
+        const targetBase = commandBasename(target);
+        if (diskCommands.has(targetBase) || powerCommands.has(targetBase)) return true;
+        if (passthrough.length && await isHighRiskShellCommand(files, shell, [target, ...passthrough].join(' '), depth + 1)) return true;
+      }
     }
     if (cmd === 'git') {
       let pushIndex = -1;
@@ -201,10 +226,10 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
       for (let i = 0; i < args.length; i++) {
         const arg = args[i], lower = lowerArgs[i];
         if (isPsOptionPrefix(lower, '-path', 2) || isPsOptionPrefix(lower, '-literalpath', 3)) { if (args[i + 1]) targets.push(args[++i]); continue; }
-        if (arg.startsWith('-') || (arg.startsWith('/') && arg.length <= 3)) continue;
+        if (arg.startsWith('-') || /^\/[a-z]{1,2}$/i.test(arg)) continue;
         targets.push(arg);
       }
-      if (await isOutsideProjectDeleteTarget(files, targets)) return true;
+      if (isCatastrophicDeleteTarget(targets)) return true;
     }
   }
   return false;
@@ -249,7 +274,7 @@ export const hostTools: ToolSpec[] = [
   {name:'spawn_subagent',description:'Delegate a self-contained research or implementation task to a real child agent. Uses the parent model/project and current native permissions. At most two child agents run across Ned; further tasks queue. Research is read-only. Workers always require exact project-relative writePaths (disjoint in shared mode; overlapping paths are allowed across separate isolation="worktree" sandboxes). No nested delegation, shell/build/Git writes/environment choices/desktop actions in children. Completion is reported back to this conversation automatically. Include all context; children do not see the parent transcript.',inputSchema:object({role:{type:'string',enum:['research','worker','goldfish']},title:{type:'string',maxLength:200},prompt:{type:'string',maxLength:32000},reviewer:{type:'string',enum:['codebase_details','comprehension','design_critic','implementation_readiness','inventive_catalyst','structural','style','zoom_out']},writePaths:{type:'array',items:string,maxItems:100},isolation:{type:'string',enum:['shared','worktree']}},['role','title','prompt'])},
   {name:'subagent_status',description:'Inspect this conversation’s real child-agent states and confirmed results. Omit id for the latest 50 task metadata records. Supply id for a result page of up to 32000 characters; follow nextOffset using offset. Completion notifications arrive automatically; avoid polling. waitMs may wait up to 30 seconds without limiting child model generation.',inputSchema:object({id:string,waitMs:{type:'integer',minimum:0,maximum:30000},offset:{type:'integer',minimum:0,maximum:10000000}})},
   {name:'stop_subagent',description:'Stop an owned child task and confirm its engine loop is idle. Never stops another conversation’s tasks. An unconfirmed stop prevents further work.',inputSchema:object({id:string},['id'])},
-  {name:'manage_python_venv',description:'Manage a project-local Python .venv sandbox. Operations: status, create, install (explicitly approved pinned name==version wheels from a single configured HTTPS mirror when python.allowPackageInstall is true), uninstall, freeze, run (.py script offline), test (pytest offline). Requires native approval for mutations/execution.',inputSchema:object({operation:{type:'string',enum:['status','create','install','uninstall','freeze','run','test']},packages:{type:'array',items:string,maxItems:100},requirementsPath:string,script:string,args:{type:'array',items:string,maxItems:100}},['operation'])},
+  {name:'manage_python_venv',description:'Manage a project-local Python .venv sandbox. Operations: status, create, install (pinned name==version wheels from a single configured HTTPS mirror when python.allowPackageInstall is true), uninstall, freeze, run (.py script offline), test (pytest offline). Follows native host permission policy for mutations/execution.',inputSchema:object({operation:{type:'string',enum:['status','create','install','uninstall','freeze','run','test']},packages:{type:'array',items:string,maxItems:100},requirementsPath:string,script:string,args:{type:'array',items:string,maxItems:100}},['operation'])},
   {name:'python_package_docs',description:'Offline local Context7 equivalent: inspect actual installed Python package versions, submodules, function/class signatures, type annotations and docstrings from the project .venv or chosen Conda environment without network access.',inputSchema:object({package:string,symbol:string,query:string,maxChars:{type:'integer',minimum:1000,maximum:48000}},['package'])},
   {name:'python_app_preview',description:'Start, inspect or stop a local loopback-only (127.0.0.1) preview server for marimo, streamlit, uvicorn or static http files using the project Python environment. Combine the returned local URL with browser_check for self-verification.',inputSchema:object({operation:{type:'string',enum:['start','status','stop']},id:string,framework:{type:'string',enum:['marimo','streamlit','uvicorn','http']},entry:string,args:{type:'array',items:string,maxItems:50}},['operation'])},
   {name:'project_checkpoint',description:'Use list_recovery and recover_batch for interrupted multi-file edits. Shadow-Git time-machine checkpoints stored outside the project .git history. List turn checkpoints, create a labeled checkpoint, diff against a checkpoint, or safely restore project files with unsaved-buffer validation and recovery snapshots.',inputSchema:object({operation:{type:'string',enum:['list','create','diff','restore','list_recovery','recover_batch']},checkpointId:string,batchId:string,label:string,limit:{type:'integer',minimum:1,maximum:100}},['operation'])},
@@ -260,7 +285,7 @@ export const hostTools: ToolSpec[] = [
   {name:'document_write',description:'Generate or template-fill local XLSX, DOCX, PPTX or Korean HWPX documents offline without Office/Hancom installation. Creates a new project file after native approval. Choose an unused output path; templates are preserved.',inputSchema:object({format:{type:'string',enum:['xlsx','docx','pptx','hwpx']},outputPath:string,templatePath:string,spec:{type:'object',additionalProperties:true}},['format','outputPath','spec'])},
   {name:'diagram_generate',description:'Generate editable Draw.io (.drawio mxGraph XML) diagrams from structured spec or Mermaid flowchart, or render Mermaid offline to crisp SVG/PNG via isolated headless Chromium.',inputSchema:object({format:{type:'string',enum:['drawio','mermaid-svg','mermaid-png']},outputPath:string,source:{oneOf:[string,{type:'object',additionalProperties:true}]}},['format','outputPath','source'])},
   {name:'api_mock_server',description:'Start, inspect or stop a local loopback-only (127.0.0.1) OpenAPI/Swagger mock server generated from a project spec file for offline frontend/client development.',inputSchema:object({operation:{type:'string',enum:['start','status','stop']},id:string,specPath:string},['operation'])},
-  {name:'api_contract_test',description:'Validate a local or intranet API server against an OpenAPI/Swagger spec (response status codes and JSON schemas within the approved origin/path). Non-mock hosts or mutating HTTP methods always require explicit approval.',inputSchema:object({specPath:string,baseUrl:string,methods:{type:'array',items:{type:'string',enum:['GET','HEAD','POST','PUT','PATCH','DELETE']},maxItems:6},maxRequests:{type:'integer',minimum:1,maximum:50},headers:{type:'object',additionalProperties:string},useSchemathesis:{type:'boolean'}},['specPath','baseUrl'])},
+  {name:'api_contract_test',description:'Validate a local or intranet API server against an OpenAPI/Swagger spec (response status codes and JSON schemas within the approved origin/path). Follows native host permission policy (prompts in ask/edits modes; auto-approves in full-access mode).',inputSchema:object({specPath:string,baseUrl:string,methods:{type:'array',items:{type:'string',enum:['GET','HEAD','POST','PUT','PATCH','DELETE']},maxItems:6},maxRequests:{type:'integer',minimum:1,maximum:50},headers:{type:'object',additionalProperties:string},useSchemathesis:{type:'boolean'}},['specPath','baseUrl'])},
   ...extensionTools,
   ...desktopTools,
 ];
@@ -493,7 +518,7 @@ export class HostTools {
       if (!a.id) throw new Error('worktree id가 필요합니다.');
       if (a.operation === 'diff') return JSON.stringify(await this.worktrees.diff(project, a.id, signal));
       if (a.operation === 'apply') return JSON.stringify(await this.withEditQueue(() => this.worktrees.apply(session, project, a.id!, batchHooks, signal)));
-      if (!await this.options.approveExplicit?.('Worktree 샌드박스 삭제', `프로젝트: ${project}\n샌드박스: ${a.id}\n반영하지 않은 샌드박스 변경도 제거됩니다.`, signal)) throw new Error('worktree 삭제를 승인하지 않았습니다.');
+      if (!await this.options.approve('Worktree 샌드박스 삭제', `프로젝트: ${project}\n샌드박스: ${a.id}\n반영하지 않은 샌드박스 변경도 제거됩니다.`, signal)) throw new Error('worktree 삭제를 승인하지 않았습니다.');
       return JSON.stringify(await this.worktrees.discard(project, a.id, signal));
     }
     if (name === 'spec_workflow') {
@@ -518,11 +543,11 @@ export class HostTools {
     }
     if (name === 'document_write') {
       const a = z.object({ format: z.enum(['xlsx', 'docx', 'pptx', 'hwpx']), outputPath: pathArg, templatePath: pathArg.optional(), spec: z.record(z.unknown()) }).strict().parse(args);
-      return JSON.stringify(await this.documents.write(session, project, a, signal));
+      return JSON.stringify(await this.withEditQueue(() => this.documents.write(session, project, a, signal, batchHooks.reserveWrites)));
     }
     if (name === 'diagram_generate') {
       const a = z.object({ format: z.enum(['drawio', 'mermaid-svg', 'mermaid-png']), outputPath: pathArg, source: z.union([z.string().min(1).max(200000), z.record(z.unknown())]) }).strict().parse(args);
-      return JSON.stringify(await this.diagrams.generate(session, project, a as any, signal));
+      return JSON.stringify(await this.withEditQueue(() => this.diagrams.generate(session, project, a as any, signal, batchHooks.reserveWrites)));
     }
     if (name === 'api_mock_server') {
       const a = z.object({ operation: z.enum(['start', 'status', 'stop']), id: z.string().uuid().optional(), specPath: pathArg.optional() }).strict().parse(args);

@@ -233,6 +233,7 @@ function isLoopbackHost(hostname: string): boolean {
 /** Local OpenAPI/Swagger mock server and contract verification tools. */
 export class ApiTools {
   private mocks = new Map<string, MockServerEntry>();
+  private mockSlots = 0;
   private abort = new AbortController();
 
   constructor(
@@ -274,7 +275,11 @@ export class ApiTools {
     }
 
     // start
-    if (this.mocks.size >= 2) throw new Error('동시에 실행할 수 있는 로컬 Mock API 서버는 최대 2개입니다.');
+    if (this.mocks.size + this.mockSlots >= 2) throw new Error('동시에 실행할 수 있는 로컬 Mock API 서버는 최대 2개입니다.');
+    this.mockSlots++;
+    let slotHeld = true;
+    const releaseSlot = () => { if (slotHeld) { slotHeld = false; this.mockSlots--; } };
+    try {
     if (!input.specPath) throw new Error('OpenAPI/Swagger 명세 파일 경로(specPath)를 지정하세요.');
     const files = new ProjectFiles(project);
     const rawText = await files.read(input.specPath);
@@ -354,11 +359,15 @@ export class ApiTools {
     }
     const url = `http://127.0.0.1:${addr.port}`;
     this.mocks.set(id, { id, session, project, specPath: input.specPath, port: addr.port, url, server, routes, requests });
+    releaseSlot();
     if (combined.aborted) {
       await this.closeMock(id);
       combined.throwIfAborted();
     }
     return { status: 'running', id, url, specPath: input.specPath, routes: routes.map(r => `${r.method} ${r.template}`).slice(0, 60) };
+    } finally {
+      releaseSlot();
+    }
   }
 
   async contractTest(session: string, project: string, input: ApiContractTestInput, signal?: AbortSignal) {
@@ -378,7 +387,6 @@ export class ApiTools {
     const rawText = await files.read(input.specPath);
     const doc = parseOpenApi(rawText, input.specPath);
     const allowedMethods = new Set((input.methods?.length ? input.methods : ['GET', 'HEAD']).map(m => m.toUpperCase()));
-    const hasMutating = [...allowedMethods].some(m => !['GET', 'HEAD'].includes(m));
     const loopback = isLoopbackHost(parsedUrl.hostname);
     const port = Number(parsedUrl.port || (parsedUrl.protocol === 'https:' ? 443 : 80));
     const ownedMock = [...this.mocks.values()].find(mock => !mock.closing && parsedUrl.protocol === 'http:' && mock.port === port && loopback);
@@ -409,10 +417,7 @@ export class ApiTools {
       return { route, reqUrl };
     });
 
-    const explicit = !ownedMock || hasMutating;
-    if (explicit && !this.options.approveExplicit) throw new Error('실제 API 호출에는 명시적 승인 기능이 필요합니다.');
-    const approve = explicit ? this.options.approveExplicit! : this.options.approve;
-    const ok = await approve(
+    const ok = await this.options.approve(
       `API 계약 검증 실행 (${parsedUrl.host})`,
       `프로젝트: ${project}
 명세 파일: ${input.specPath}

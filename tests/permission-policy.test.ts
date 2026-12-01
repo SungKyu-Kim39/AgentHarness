@@ -156,24 +156,29 @@ test('knowledge_remember and knowledge_forget prompt in ask/edits modes and auto
   assert.equal(deleted.length, 1);
 });
 
-test('high-risk shell guard catches script blocks, nested subexpressions, glued cmd /c, and shutdown/schtasks while allowing normal commands', async t => {
+test('high-risk shell guard catches catastrophic OS/disk/power/UAC/obfuscated commands while allowing normal dev commands', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'ned-shell-guard-')); t.after(() => rm(root, { recursive: true, force: true }));
   const files = new ProjectFiles(root);
   for (const [shell, cmd] of [
-    ['powershell', '& { Invoke-WebRequest https://example.invalid }'],
-    ['powershell', 'Write-Output $(Invoke-RestMethod("https://example.invalid"))'],
+    ['powershell', '& { format D: /q }'],
+    ['powershell', 'Write-Output $(Restart-Computer -Force)'],
     ['powershell', '{ Remove-Item -Recurse -Force C:\\Windows\\Temp }'],
     ['powershell', 'powershell -ec:aQBlAHgA'],
     ['powershell', 'Restart-Computer -Force'],
-    ['cmd', 'cmd /c"curl https://example.invalid"'],
+    ['cmd', 'cmd /c"format D:"'],
     ['cmd', 'shutdown /s /t 0'],
-    ['cmd', 'schtasks /create /tn evil /tr calc.exe /sc onlogon'],
+    ['powershell', 'Start-Process powershell -Verb RunAs'],
   ] as const) {
     assert.equal(await isHighRiskShellCommand(files, shell, cmd), true, `expected high-risk: ${cmd}`);
   }
   for (const [shell, cmd] of [
     ['powershell', 'Get-ChildItem | Select-Object -First 10'],
     ['cmd', 'dir /b && npm test'],
+    ['powershell', 'Invoke-WebRequest http://127.0.0.1:8000/health'],
+    ['cmd', 'reg query HKLM\\SOFTWARE\\Microsoft'],
+    ['cmd', 'sc query Spooler'],
+    ['powershell', 'powershell -File scripts\\build.ps1'],
+    ['powershell', 'Remove-Item -Recurse -Force dist\\*'],
   ] as const) {
     assert.equal(await isHighRiskShellCommand(files, shell, cmd), false, `expected safe: ${cmd}`);
   }

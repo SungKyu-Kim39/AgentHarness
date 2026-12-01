@@ -105,15 +105,17 @@ export class NativeRuntime {
   private knowledgeListeners = new Set<() => void>();
   private pythonSelector?: PythonSelector;
   private condaLocator?: (project: string, signal?: AbortSignal) => Promise<string | undefined>;
+  private extraPorts?: () => number[];
   setPythonSelector(selector: PythonSelector, locate?: typeof this.condaLocator) { this.pythonSelector = selector; this.condaLocator = locate; }
   setEditorCheck(check: NonNullable<NativeRuntime['editorCheck']>) { this.editorCheck = check; }
+  setExtraReservedPorts(ports: () => number[]) { this.extraPorts = ports; }
   constructor(readonly root: string, readonly resources: string, cipher: Cipher, private approve: (message: string, detail: string, signal?: AbortSignal) => Promise<boolean> = async () => false, private approveEdit?: (message: string, detail: string, signal?: AbortSignal) => Promise<EditDecision>, private permissions?: PermissionPolicy) {
     this.vault = new ConfigVault(root, cipher);
     this.userMcp = new UserMcp(root, cipher, server => new UserMcpHttp(server.endpoint, undefined, () => this.localServicePorts()));
   }
   private localServicePorts() {
     const endpoints = [...this.models.map(model => model.gateway.baseUrl), this.current?.url, this.backend?.url, this.tools?.url];
-    return [...endpoints.filter((url): url is string => !!url).map(url => Number(new URL(url).port)), ...(this.zedModels?.ports() ?? []), ...(this.knowledge?.localPorts() ?? [])];
+    return [...endpoints.filter((url): url is string => !!url).map(url => Number(new URL(url).port)), ...(this.zedModels?.ports() ?? []), ...(this.knowledge?.localPorts() ?? []), ...(this.extraPorts?.() ?? [])];
   }
   async load() { return this.vault.load(); }
   async initialize(config: AgentConfig, progress: (stage: 'models' | 'skills', detail?:string) => void = () => {}) {
@@ -314,8 +316,9 @@ export class NativeRuntime {
     if (!project) throw new Error('Ned 대화가 연결되지 않았습니다.');
     const update = Symbol();
     this.modeUpdates.set(session, update);
-    // Keep a REA-only tool disabled while the saved mode is being confirmed.
-    this.sessionModes.delete(session);
+    // Keep a REA-only tool disabled while the saved mode is being confirmed,
+    // without losing a prior non-REA mode label (e.g. Plan) if refresh fails transiently.
+    if (isReaMode(this.sessionModes.get(session))) this.sessionModes.delete(session);
     try {
       const binding = await this.sessionBinding(session);
       if (this.modeUpdates.get(session) !== update) return;
@@ -332,7 +335,7 @@ export class NativeRuntime {
 
   private isReaSession(session: string): boolean {
     const project = this.attachedProjects.get(session);
-    return !!project && this.projects.has(project) && isReaMode(this.currentSessionMode(session));
+    return !!project && this.projects.has(project) && !this.modeUpdates.has(session) && isReaMode(this.currentSessionMode(session));
   }
 
   async setTurnText(session: string, text: string) {
@@ -404,6 +407,7 @@ export class NativeRuntime {
     return this.tools.skills.read(id, 'SKILL.md', 0, project);
   }
   async projectForSession(id: string) { return this.sessionProject(id); }
+  async sessionBindingFor(id: string) { return this.sessionBinding(id); }
   private async fetchAllSessionMessages(id: string, afterCursor?: string): Promise<{ messages: OpenCodeSessionMessage[]; nextCursor?: string; nextCursorOffset?: number }> {
     if (!this.backend || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return { messages: [] };
     const collected: OpenCodeSessionMessage[] = [];

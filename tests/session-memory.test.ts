@@ -920,3 +920,56 @@ test('an unconfirmed append waits for its sidecar to exit before resending when 
   await manager.close();
   assert.equal(attempts, 2);
 });
+
+test('reconcileArchives stops polling not_found archives, retires already_covered retries, and bounds archiveRecoveries', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'ned-memory-archive-edge-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const ovDir = path.join(root, 'openviking');
+  await mkdir(ovDir, { recursive: true });
+  const hash = 'a'.repeat(64);
+  const seeded: Record<string, { needsReview?: boolean; checkedAt?: number }> = {
+    archive_001: {},
+    archive_002: {},
+  };
+  for (let i = 10; i < 85; i++) seeded[`archive_${String(i).padStart(3, '0')}`] = { needsReview: true, checkedAt: i };
+  await writeFile(path.join(ovDir, 'memory-sync.json'), JSON.stringify({
+    schemaVersion: 1,
+    sessions: {
+      s1: { ovSessionId: 'ned-s1', syncedIds: [], uncommittedTurns: 0, archiveRecoveries: seeded },
+    },
+  }));
+
+  const polled: string[] = [];
+  const knowledge: KnowledgeService = {
+    state: () => ({ status: 'ready', indexedFiles: 0 }),
+    isReady: () => true,
+    configure: async () => {}, search: async () => '{}', read: async () => '{}', index: async () => '', close: async () => {},
+    commitMemorySession: async () => ({ skipped: true }),
+    getMemoryArchive: async (_session, id) => {
+      polled.push(id);
+      if (id === 'archive_001') return { status: 'not_found' };
+      return { status: 'failed', messagesSha256: hash };
+    },
+    retryMemoryArchive: async () => ({ skipped: true, reason: 'already_covered' }),
+  };
+
+  const manager = new SessionMemoryManager({
+    root,
+    policy: { enabled: true, autoRecall: false, commitEveryTurns: 6 },
+    knowledge: () => knowledge,
+    fetchSessionInfo: async () => ({}),
+    fetchSessionMessages: async () => [],
+  });
+  await manager.flushPendingCommits();
+  await manager.flushPendingCommits();
+  await manager.close();
+
+  // archive_001 (not_found -> needsReview) and archive_002 (already_covered -> deleted) must each be polled once, not forever.
+  assert.deepEqual(polled.sort(), ['archive_001', 'archive_002']);
+  const persisted = JSON.parse(await readFile(path.join(ovDir, 'memory-sync.json'), 'utf8')).sessions.s1;
+  assert.equal(persisted.archiveRecoveries.archive_001?.needsReview, true);
+  assert.equal(persisted.archiveRecoveries.archive_002, undefined);
+  assert.ok(Object.keys(persisted.archiveRecoveries).length <= 64);
+  const status = JSON.parse(await readFile(path.join(ovDir, 'memory-status.json'), 'utf8'));
+  assert.equal(status.archiveRetries ?? 0, 0);
+});

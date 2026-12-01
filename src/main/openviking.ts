@@ -31,7 +31,8 @@ function isSafePersonalMemoryUri(uri: string) {
   return uri.startsWith(personalMemories + '/') && !/(?:^|\/)\.{1,2}(?:\/|$)|[%\\\x00-\x1f?#]/.test(uri);
 }
 export type MemoryTaskStatus = { status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'not_found' | 'unknown'; error?: string };
-export interface MemoryArchiveStatus { status: 'completed' | 'failed' | 'pending' | 'unknown'; messagesSha256?: string; cancelled?: boolean }
+export interface MemoryArchiveStatus { status: 'completed' | 'failed' | 'pending' | 'not_found' | 'unknown'; messagesSha256?: string; cancelled?: boolean }
+export interface MemoryArchiveRetryResult { skipped?: boolean; reason?: string }
 export interface MemoryProgress { instance: string; commits: number; messages: number; total?: number }
 export interface MemoryCommitResult { taskId?: string; skipped?: boolean; reason?: string; archiveUri?: string }
 export interface KnowledgeService {
@@ -54,7 +55,7 @@ export interface KnowledgeService {
   commitMemorySession?(sessionId: string, timeoutMs?: number): Promise<MemoryCommitResult>;
   getTaskStatus?(taskId: string, timeoutMs?: number): Promise<MemoryTaskStatus>;
   getMemoryArchive?(sessionId: string, archiveId: string): Promise<MemoryArchiveStatus>;
-  retryMemoryArchive?(sessionId: string, archiveId: string, messagesSha256: string): Promise<void>;
+  retryMemoryArchive?(sessionId: string, archiveId: string, messagesSha256: string): Promise<MemoryArchiveRetryResult | void>;
   recallMemories?(query: string, limit?: number, timeoutMs?: number): Promise<MemoryRecallResult>;
 }
 export interface VikingLaunch { executable: string; launcher: string; cwd: string; diagnostic?: (text: string) => void; semanticDebounceMs?: number; semanticRetryDelayMs?: number }
@@ -564,10 +565,12 @@ export class OpenVikingService implements KnowledgeService {
   async getMemoryArchive(sessionId: string, archiveId: string): Promise<MemoryArchiveStatus> {
     this.ready();
     const route = this.memoryArchiveRoute(sessionId, archiveId);
+    let notFound = false;
     const response = await this.request(route, undefined, 6000, 'GET', undefined, 'local-user', { quiet404: true }).catch(error => {
-      if ((error as { status?: number })?.status === 404) return undefined;
+      if ((error as { status?: number })?.status === 404) { notFound = true; return undefined; }
       throw error;
     });
+    if (notFound || response?.error?.code === 'NOT_FOUND') return { status: 'not_found' };
     const res = response?.result;
     const raw = res?.status;
     const status = raw === 'completed' || raw === 'failed' ? raw : raw === 'ready' || raw === 'pending' || raw === 'running' ? 'pending' : 'unknown';
@@ -580,11 +583,18 @@ export class OpenVikingService implements KnowledgeService {
     };
   }
 
-  async retryMemoryArchive(sessionId: string, archiveId: string, messagesSha256: string): Promise<void> {
+  async retryMemoryArchive(sessionId: string, archiveId: string, messagesSha256: string): Promise<MemoryArchiveRetryResult> {
     this.ready();
     if (!/^[0-9a-f]{64}$/.test(messagesSha256)) throw new Error('OV_MEMORY_ARCHIVE_HASH');
     const route = this.memoryArchiveRoute(sessionId, archiveId);
-    await this.request(route + '/retry', { expected_messages_sha256: messagesSha256 }, 10000, 'POST');
+    const response = await this.request(route + '/retry', { expected_messages_sha256: messagesSha256 }, 10000, 'POST');
+    const res = response?.result ?? response;
+    const status = typeof res?.status === 'string' ? res.status.toLowerCase() : undefined;
+    const reason = typeof res?.reason === 'string' ? res.reason : undefined;
+    return {
+      ...(status === 'skipped' ? { skipped: true } : {}),
+      ...(reason ? { reason } : {}),
+    };
   }
 
   async getTaskStatus(taskId: string, timeoutMs = 5000): Promise<MemoryTaskStatus> {

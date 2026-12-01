@@ -60,7 +60,7 @@ export function hasUserMcp(version) {
 }
 
 export function isStableRelease(version, revision = '') {
-  return !revision && ['0.4.1', '0.4.3'].includes(version);
+  return !revision && ['0.4.1', '0.4.3', '0.4.4'].includes(version);
 }
 
 export function isRebuiltEditorReusable(version, revision) {

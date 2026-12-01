@@ -6,6 +6,7 @@ import { isCompaction, summaryRequest, summaryOutcome, summaryUsage, withSummary
 import { hideUnrequestedTools } from './skill-routing';
 import { classifyModelHttpError, modelRequestShape, modelHttpExplanation } from './model-http-error';
 import { userMcpModelToolName } from '../shared/user-mcp';
+import { trustedCaCertificates } from './tls-ca';
 
 export interface ModelTransport {
   timeout?: unknown;
@@ -128,6 +129,7 @@ export class ModelGateway {
         timer('headers', headerMs, 'LV_MODEL_HEADER_TIMEOUT');
         upstream = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, {
           method: 'POST', agent: false,
+          ...(target.protocol === 'https:' ? { ca: trustedCaCertificates() } : {}),
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.config.model.apiKey}`, 'Content-Length': String(bytes.length) },
         }, response => {
           if (finished) { response.destroy(); return; }

@@ -181,7 +181,7 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-Function CheckInstallNotRunning
+!macro NedCheckNotRunningBody ACTION_TEXT
   StrCpy $5 "ok"
   !insertmacro NedCheckUnlocked "$INSTDIR\Ned.exe"
   ${If} $5 == "ok"
@@ -200,10 +200,18 @@ Function CheckInstallNotRunning
     !insertmacro NedCheckUnlocked "$INSTDIR\resources\runtime\windows-x64\agent-desktop\agent-desktop.exe"
   ${EndIf}
   ${If} $5 == "locked"
-    MessageBox MB_OK|MB_ICONSTOP "Ned 또는 편집기가 실행 중입니다. Zed 편집기와 시스템 트레이의 Ned를 모두 종료한 뒤 설치를 다시 실행하세요. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Ned 또는 편집기가 실행 중입니다. Zed 편집기와 시스템 트레이의 Ned를 모두 종료한 뒤 ${ACTION_TEXT}를 다시 실행하세요. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
+!macroend
+
+Function CheckInstallNotRunning
+  !insertmacro NedCheckNotRunningBody "설치"
+FunctionEnd
+
+Function un.CheckUninstallNotRunning
+  !insertmacro NedCheckNotRunningBody "제거"
 FunctionEnd
 
 ; Top-level entries owned by released Ned payloads or created by this installer.
@@ -459,13 +467,29 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
-  StrCpy $0 "$INSTDIR"
+  StrCpy $0 ""
+  System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r0, p 0) i .r2'
+  ${If} $2 == 0
+  ${OrIf} $2 >= ${NSIS_MAX_STRLEN}
+    MessageBox MB_OK|MB_ICONSTOP "제거 대상 폴더 경로를 확인할 수 없어 자동 제거를 중단했습니다. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+  ${un.GetRoot} "$0" $1
+  ${If} $0 == "$1"
+  ${OrIf} $0 == "$1\"
+    MessageBox MB_OK|MB_ICONSTOP "드라이브 루트는 제거할 수 없어 자동 제거를 중단했습니다. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
   Call un.IsPrivateDataDirectory
   ${If} $5 == "yes"
     MessageBox MB_OK|MB_ICONSTOP "설치 위치가 사용자 데이터 폴더와 겹쳐 자동 제거를 중단했습니다. 설정·대화·지식을 백업한 뒤 프로그램 파일을 별도로 정리하세요." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
+  StrCpy $INSTDIR "$0"
+  Call un.CheckUninstallNotRunning
   ; A prior installation on another drive must not remove the active shortcuts.
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ned" "InstallLocation"
   ${If} $0 == $INSTDIR

@@ -12,6 +12,7 @@ import { editorPreferences, ensureEditorKeymap, writeEditorPreferences } from '.
 export class EditorNetwork {
   private server?: Server;
   private active = new Set<ClientRequest>();
+  port = 0;
   constructor(private diagnostic:(code:string)=>void=()=>{}){}
   async start(modelBaseUrl?: string) {
     const allowed = modelBaseUrl ? new URL(modelBaseUrl) : undefined;
@@ -37,9 +38,10 @@ export class EditorNetwork {
     this.server.on('connect', (_req, socket) => { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => socket.destroy()); });
     await new Promise<void>((resolve, reject) => { this.server!.once('error', reject); this.server!.listen(0, '127.0.0.1', resolve); });
     const address = this.server.address(); if (!address || typeof address === 'string') throw new Error('Editor proxy failed');
+    this.port = address.port;
     return 'http://127.0.0.1:' + address.port;
   }
-  async close() { for (const operation of this.active) operation.destroy(); this.server?.closeAllConnections(); await new Promise<void>(resolve => { if (!this.server?.listening) resolve(); else this.server.close(() => resolve()); }); }
+  async close() { this.port = 0; for (const operation of this.active) operation.destroy(); this.server?.closeAllConnections(); await new Promise<void>(resolve => { if (!this.server?.listening) resolve(); else this.server.close(() => resolve()); }); }
 }
 export function editorSettings(executable: string, agent: string, descriptor: string, proxy: string, clangd?: string, platform: NodeJS.Platform = process.platform, native?: Pick<ZedConnection, 'baseUrl' | 'models' | 'defaultModel'>) {
   return {

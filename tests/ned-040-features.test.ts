@@ -343,24 +343,24 @@ test('ApiTools runs local OpenAPI mock server, verifies schema contracts, and ga
   ].join('\n');
   await writeFile(path.join(project, 'openapi.yaml'), specYaml);
 
-  let explicitCalls = 0;
+  let approveCalls = 0;
   const api = new ApiTools('', {
-    approve: async () => true,
-    approveExplicit: async () => { explicitCalls++; return true; },
+    approve: async () => { approveCalls++; return true; },
   });
   t.after(() => api.close());
 
   const mock = await api.mock('ses1', project, { operation: 'start', specPath: 'openapi.yaml' });
   assert.equal(mock.status, 'running');
+  assert.equal(approveCalls, 1);
 
   const check = await api.contractTest('ses1', project, { specPath: 'openapi.yaml', baseUrl: mock.url!, methods: ['GET'] });
   assert.equal(check.status, 'passed');
   assert.equal(check.passed, 1);
-  assert.equal(explicitCalls, 0);
+  assert.equal(approveCalls, 2);
 
   const mutCheck = await api.contractTest('ses1', project, { specPath: 'openapi.yaml', baseUrl: mock.url!, methods: ['POST'] });
   assert.equal(mutCheck.status, 'passed');
-  assert.equal(explicitCalls, 1);
+  assert.equal(approveCalls, 3);
 
   await assert.rejects(api.contractTest('other', project, { specPath: 'openapi.yaml', baseUrl: mock.url! }), /현재 대화/);
   await assert.rejects(api.contractTest('ses1', project, { specPath: 'openapi.yaml', baseUrl: mock.url!, useSchemathesis: true }), /비활성화/);
@@ -853,4 +853,75 @@ test('OpenAPI checks all bounded array items, reports unsupported schemas, and r
   const valid = await post('{"count":6}');
   assert.equal(valid.status, 201);
   await valid.text();
+});
+
+test('0.4.4 hardening: mock slot cap, document/diagram write reservation, HWPX ZIP bomb guard, TLS CA helper, and extra reserved ports', async t => {
+  const { root, project } = await makeTempWorkspace(t, 'ned-044-hardening-');
+  await writeFile(path.join(project, 'spec.json'), JSON.stringify({
+    openapi: '3.0.3',
+    paths: { '/ping': { get: { responses: { 200: { description: 'ok', content: { 'application/json': { schema: { type: 'string' } } } } } } } },
+  }));
+
+  // 1. Concurrent ApiTools.mock start calls reserve slots before approval so a 3rd cannot slip past the 2-server cap.
+  const gates: Array<() => void> = [];
+  const api = new ApiTools(root, {
+    approve: () => new Promise<boolean>(resolve => { gates.push(() => resolve(true)); }),
+    approveExplicit: async () => true,
+  });
+  t.after(() => api.close());
+  const first = api.mock('ses', project, { operation: 'start', specPath: 'spec.json' });
+  const second = api.mock('ses', project, { operation: 'start', specPath: 'spec.json' });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  await assert.rejects(api.mock('ses', project, { operation: 'start', specPath: 'spec.json' }), /최대 2개/);
+  gates.forEach(release => release());
+  await Promise.all([first, second]);
+
+  // 2. document_write and diagram_generate honor reserveWrites conflict checks and release reservations on completion.
+  const reserved = new Set<string>(['out.drawio']);
+  const reserveWrites = (paths: string[]) => {
+    for (const p of paths) {
+      if (reserved.has(p)) throw new Error('write path conflict: ' + p);
+    }
+    for (const p of paths) reserved.add(p);
+    return () => { for (const p of paths) reserved.delete(p); };
+  };
+  const diagrams = new DiagramTools(root, '', { approve: async () => true });
+  t.after(() => diagrams.close());
+  await assert.rejects(
+    diagrams.generate('ses', project, { format: 'drawio', outputPath: 'out.drawio', source: 'flowchart LR\nA-->B' }, undefined, reserveWrites),
+    /write path conflict/,
+  );
+  const created = await diagrams.generate('ses', project, { format: 'drawio', outputPath: 'ok.drawio', source: 'flowchart LR\nA-->B' }, undefined, reserveWrites);
+  assert.equal(created.status, 'written');
+  assert.equal(reserved.has('ok.drawio'), false);
+
+  // 3. HWPX Python fallback rejects ZIP bomb exceeding 64 MiB uncompressed limit.
+  const bombPath = path.join(project, 'bomb.hwpx');
+  const bombReq = path.join(project, 'bomb-req.json');
+  execFileSync('python3', ['-c', `
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w', compression=zipfile.ZIP_DEFLATED) as z:
+    z.writestr('Contents/section0.xml', b'<p><t>' + (b'A' * (65 * 1024 * 1024)) + b'</t></p>')
+`, bombPath]);
+  await writeFile(bombReq, JSON.stringify({ action: 'read', input: bombPath, python: 'python3', nodeDir: '' }));
+  assert.throws(
+    () => execFileSync(process.execPath, [path.resolve('distribution/kordoc-worker.mjs'), bombReq], { encoding: 'utf8', stdio: 'pipe' }),
+    /64 MiB/,
+  );
+
+  // 4. trustedCaCertificates returns deduplicated non-empty CA PEMs.
+  const { trustedCaCertificates } = await import('../src/main/tls-ca');
+  const cas = trustedCaCertificates();
+  assert.ok(Array.isArray(cas) && cas.length > 0);
+  assert.equal(cas.length, new Set(cas).size);
+
+  // 5. NativeRuntime.setExtraReservedPorts includes EditorNetwork port in localServicePorts.
+  const { NativeRuntime } = await import('../distribution/native-control');
+  const dataDir = path.join(root, 'native-data');
+  const resDir = path.join(root, 'native-res');
+  await mkdir(dataDir, { recursive: true });
+  await mkdir(resDir, { recursive: true });
+  const runtime = new NativeRuntime(dataDir, resDir, { isEncryptionAvailable: () => true, encryptString: Buffer.from, decryptString: b => b.toString() });
+  runtime.setExtraReservedPorts(() => [45678]);
+  assert.ok((runtime as unknown as { localServicePorts(): number[] }).localServicePorts().includes(45678));
 });
