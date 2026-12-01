@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "version": "0.4.4",
+  "releaseUrl": "https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.4.4",
+  "recordedAt": "2026-12-01T07:40:21.026Z",
+  "authenticated": false,
+  "verifiedFullDownloads": true,
+  "assets": [
+    {
+      "name": "Ned-0.4.4-bundle-manifest.json",
+      "bytes": 633,
+      "sha256": "eac006bba2b1d07937ffc74a5b433fd9c7e0f28767250c22543478a3c513b9b8",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-bundle-manifest.json"
+    },
+    {
+      "name": "Ned-0.4.4-installer-audit.json",
+      "bytes": 17767,
+      "sha256": "5e1d1ec9974dbbbb2a93a2035dede9f1635428f644a2327956f2e3cd0f0e7da8",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-installer-audit.json"
+    },
+    {
+      "name": "Ned-0.4.4-payload-manifest.json",
+      "bytes": 10969736,
+      "sha256": "b0e7d4319654c5eade03837a54e794a58aad0a6083577bcf3eaa515812f7f6fc",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-payload-manifest.json"
+    },
+    {
+      "name": "Ned-0.4.4-win-x64.exe",
+      "bytes": 1551519339,
+      "sha256": "36f46c924eae91074047fe3f74c1b879710c2415b578bb6537b3b56938e34562",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-win-x64.exe"
+    },
+    {
+      "name": "Ned-0.4.4-win-x64.exe.sha256",
+      "bytes": 88,
+      "sha256": "0542e62092b7a80c8aec705e5cf592ca7069115d99a13d015e2bcf84a934a0b2",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-win-x64.exe.sha256"
+    },
+    {
+      "name": "Ned-0.4.4-windows-x64.tgz",
+      "bytes": 1931778834,
+      "sha256": "28da1fb7ac3ba396fb5031b9a0eb35c33a0f579d86d163e6b2848f25e1a0db23",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-windows-x64.tgz"
+    },
+    {
+      "name": "Ned-0.4.4-windows-x64.tgz.sha256",
+      "bytes": 92,
+      "sha256": "c1326c1c0d64b48869c19cbf392241e99f53b2c754968588232ad15779100601",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.4/Ned-0.4.4-windows-x64.tgz.sha256"
+    }
+  ]
+}
