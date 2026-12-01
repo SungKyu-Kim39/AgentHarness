@@ -530,10 +530,23 @@ export class SessionMemoryManager {
     return Object.values(entry?.archiveRecoveries ?? {}).some(value => !value.needsReview);
   }
 
+  private pruneArchiveRecoveries(entry: MemorySyncEntry) {
+    const archives = entry.archiveRecoveries;
+    if (!archives) return;
+    const keys = Object.keys(archives);
+    if (keys.length <= 64) return;
+    const ranked = Object.entries(archives).sort(([, a], [, b]) => {
+      if (Boolean(a.needsReview) !== Boolean(b.needsReview)) return a.needsReview ? 1 : -1;
+      return (b.checkedAt ?? b.submittedAt ?? 0) - (a.checkedAt ?? a.submittedAt ?? 0);
+    });
+    for (const [id] of ranked.slice(64)) delete archives[id];
+  }
+
   private preserveCommitArchive(entry: MemorySyncEntry, needsReview = false) {
     const id = entry.pendingCommitArchiveId;
     if (!id || !/^archive_[0-9]+$/.test(id)) return;
     (entry.archiveRecoveries ??= {})[id] ??= { ...(needsReview ? { needsReview: true } : {}) };
+    this.pruneArchiveRecoveries(entry);
   }
 
   private async reconcileArchives(entry: MemorySyncEntry) {
@@ -556,12 +569,18 @@ export class SessionMemoryManager {
           this.recallCache.clear();
           this.persistSync();
           this.persistStatus();
+        } else if (result.status === 'not_found') {
+          recovery.needsReview = true;
+          this.pruneArchiveRecoveries(entry);
+          this.persistSync();
         } else if (result.status === 'failed' && result.cancelled) {
           recovery.needsReview = true;
+          this.pruneArchiveRecoveries(entry);
           this.persistSync();
         } else if (result.status === 'failed' && recovery.submittedAt &&
                    Date.now() - recovery.submittedAt >= 60_000) {
           recovery.needsReview = true;
+          this.pruneArchiveRecoveries(entry);
           this.persistSync();
         } else if (result.status === 'failed' && !recovery.submittedAt &&
                    result.messagesSha256 && knowledge.retryMemoryArchive) {
@@ -570,9 +589,15 @@ export class SessionMemoryManager {
           recovery.submittedAt = Date.now();
           try { await this.persistSync(); }
           catch (error) { delete recovery.submittedAt; throw error; }
-          await knowledge.retryMemoryArchive(entry.ovSessionId, id, result.messagesSha256);
-          this.status.archiveRetries = (this.status.archiveRetries ?? 0) + 1;
-          this.persistStatus();
+          const retry = await knowledge.retryMemoryArchive(entry.ovSessionId, id, result.messagesSha256);
+          if (retry?.skipped && retry.reason === 'already_covered') {
+            delete archives[id];
+            if (!Object.keys(archives).length) entry.archiveRecoveries = undefined;
+            this.persistSync();
+          } else {
+            this.status.archiveRetries = (this.status.archiveRetries ?? 0) + 1;
+            this.persistStatus();
+          }
         }
       } catch (error) {
         this.recordError(error);

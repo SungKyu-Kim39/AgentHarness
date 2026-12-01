@@ -191,7 +191,7 @@ export class DocumentTools {
     }
   }
 
-  async write(_session: string, project: string, input: DocumentWriteInput, signal?: AbortSignal) {
+  async write(_session: string, project: string, input: DocumentWriteInput, signal?: AbortSignal, reserveWrites?: (paths: string[]) => () => void) {
     const combined = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
     combined.throwIfAborted();
     await this.options.verifyWorkspaceTools?.();
@@ -287,7 +287,12 @@ export class DocumentTools {
       if (!ok) throw new Error('문서 파일 생성을 취소했습니다.');
       combined.throwIfAborted();
 
-      await files.createGeneratedFile(input.outputPath, generatedBytes, combined);
+      const release = reserveWrites?.([input.outputPath]);
+      try {
+        await files.createGeneratedFile(input.outputPath, generatedBytes, combined);
+      } finally {
+        release?.();
+      }
 
       return {
         ...workerResult,

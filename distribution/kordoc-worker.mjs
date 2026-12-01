@@ -31,14 +31,62 @@ function toBuffer(val) {
 
 function extractHwpxTextFallback(filePath) {
   const py = `
-import json, re, sys, zipfile
+import json, os, re, sys, zipfile
+from pathlib import Path
 from xml.etree import ElementTree as ET
-with zipfile.ZipFile(sys.argv[1]) as z:
-    sections = sorted(n for n in z.namelist() if re.match(r'^Contents/section\\d+\\.xml$', n))
+
+MAX_TOTAL = 64 * 1024 * 1024
+target = Path(sys.argv[1]).resolve(strict=True)
+allowed_read = [target.parent, Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve()]
+
+def _inside(file, roots):
+    if isinstance(file, int) or file == os.devnull:
+        return True
+    try:
+        p = Path(os.fsdecode(file)).resolve()
+        return any(p == r or r in p.parents for r in roots)
+    except Exception:
+        return False
+
+def _audit(event, args):
+    if event == 'open':
+        file, mode, flags = args
+        writing = (isinstance(mode, str) and any(c in mode for c in 'wax+')) or (
+            isinstance(flags, int) and bool(flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND))
+        )
+        if writing or not _inside(file, allowed_read):
+            raise PermissionError('HWPX fallback read-only boundary blocked access')
+    elif event in ('os.remove', 'os.rmdir', 'os.mkdir', 'os.rename', 'os.link', 'os.symlink'):
+        raise PermissionError('HWPX fallback filesystem mutation blocked')
+    elif event in ('socket.connect', 'socket.connect_ex', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.sendto'):
+        raise PermissionError('Network disabled for offline HWPX fallback')
+    elif event in ('os.system', 'os.exec', 'os.fork', 'pty.spawn', 'subprocess.Popen', 'os.posix_spawn'):
+        raise PermissionError('Subprocess disabled for offline HWPX fallback')
+
+sys.addaudithook(_audit)
+
+def _read_bounded(z, info, budget):
+    if info.file_size > MAX_TOTAL:
+        raise ValueError('HWPX ZIP entry exceeds 64 MiB uncompressed limit')
+    chunks = []
+    with z.open(info, 'r') as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            budget[0] += len(chunk)
+            if budget[0] > MAX_TOTAL:
+                raise ValueError('HWPX ZIP total uncompressed bytes exceed 64 MiB limit')
+            chunks.append(chunk)
+    return b''.join(chunks)
+
+with zipfile.ZipFile(str(target)) as z:
+    sections = sorted((info for info in z.infolist() if re.match(r'^Contents/section\\d+\\.xml$', info.filename)), key=lambda i: i.filename)
     paras = []
     total = 0
-    for name in sections:
-        root = ET.fromstring(z.read(name))
+    budget = [0]
+    for info in sections:
+        root = ET.fromstring(_read_bounded(z, info, budget))
         for elem in root.iter():
             if elem.tag.endswith('}p') or elem.tag == 'p':
                 texts = [t.text for t in elem.iter() if (t.tag.endswith('}t') or t.tag == 't') and t.text]
@@ -58,18 +106,69 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 
 function writeHwpxFallback(reqPath) {
   const py = `
-import json, sys, zipfile
+import json, os, sys, zipfile
 from pathlib import Path
-req = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+
+MAX_TOTAL = 64 * 1024 * 1024
+req_file = Path(sys.argv[1]).resolve(strict=True)
+work = req_file.parent
+req = json.loads(req_file.read_text(encoding='utf-8'))
 tpl = req.get('template')
-out = Path(req['output'])
+out = Path(req['output']).resolve()
 spec = req.get('spec') or {}
+allowed_read = [work, out.parent, Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve()]
+if tpl:
+    allowed_read.append(Path(tpl).resolve().parent)
+
+def _inside(file, roots):
+    if isinstance(file, int) or file == os.devnull:
+        return True
+    try:
+        p = Path(os.fsdecode(file)).resolve()
+        return any(p == r or r in p.parents for r in roots)
+    except Exception:
+        return False
+
+def _audit(event, args):
+    if event == 'open':
+        file, mode, flags = args
+        writing = (isinstance(mode, str) and any(c in mode for c in 'wax+')) or (
+            isinstance(flags, int) and bool(flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND))
+        )
+        if not _inside(file, [work] if writing else allowed_read):
+            raise PermissionError('HWPX fallback file access outside work directory blocked')
+    elif event in ('os.remove', 'os.rmdir', 'os.mkdir', 'os.rename', 'os.link', 'os.symlink'):
+        if not _inside(args[0], [work]):
+            raise PermissionError('HWPX fallback filesystem mutation outside work blocked')
+    elif event in ('socket.connect', 'socket.connect_ex', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.sendto'):
+        raise PermissionError('Network disabled for offline HWPX fallback')
+    elif event in ('os.system', 'os.exec', 'os.fork', 'pty.spawn', 'subprocess.Popen', 'os.posix_spawn'):
+        raise PermissionError('Subprocess disabled for offline HWPX fallback')
+
+sys.addaudithook(_audit)
+
+def _read_bounded(z, info, budget):
+    if info.file_size > MAX_TOTAL:
+        raise ValueError('HWPX template ZIP entry exceeds 64 MiB uncompressed limit')
+    chunks = []
+    with z.open(info, 'r') as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            budget[0] += len(chunk)
+            if budget[0] > MAX_TOTAL:
+                raise ValueError('HWPX template ZIP total uncompressed bytes exceed 64 MiB limit')
+            chunks.append(chunk)
+    return b''.join(chunks)
+
 out.parent.mkdir(parents=True, exist_ok=True)
 if tpl:
     replacements = spec.get('replacements') or {}
+    budget = [0]
     with zipfile.ZipFile(tpl, 'r') as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
-            data = zin.read(item.filename)
+            data = _read_bounded(zin, item, budget)
             if item.filename.startswith('Contents/section') and item.filename.endswith('.xml'):
                 text = data.decode('utf-8', errors='replace')
                 for k, v in replacements.items():

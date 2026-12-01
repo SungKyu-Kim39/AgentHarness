@@ -186,7 +186,7 @@ export class PythonVenvManager {
 
       if (input.operation === 'freeze') {
         const target = await this.resolveProjectPython(project);
-        if (!await this.options.approveExplicit?.('Python 패키지 목록 조회', target.python + '\n선택된 인터프리터를 실행합니다.', combined)) {
+        if (!await this.options.approve('Python 패키지 목록 조회', target.python + '\n선택된 인터프리터를 실행합니다.', combined)) {
           throw new Error('인터프리터 실행을 승인하지 않았습니다.');
         }
         const list = await this.commands.run({ executable: target.python, args: ['-I', '-m', 'pip', 'list', '--format=json', '--disable-pip-version-check'], cwd: work, env: this.buildOfflineEnv(work, target.prefix) }, combined, 30000);
@@ -235,12 +235,12 @@ export class PythonVenvManager {
             throw new Error('패키지 설치에는 이름==버전 형태의 고정 버전이 필요합니다.');
           }
 
-          const ok = await this.options.approveExplicit?.(
+          const ok = await this.options.approve(
             '사내 PyPI 패키지 설치 (.venv)',
             `프로젝트: ${project}\n대상: ${venv.venvRoot}\n미러: ${mirror}\n허용 HTTPS 출처: ${origins.map(url => url.origin).join(', ')}\n패키지: ${uniqueSpecs.join(', ')}\n고정 버전 wheel만 설치합니다. 전이 의존성은 패키지 목록에 명시하세요.`,
             combined,
           );
-          if (!ok) throw new Error('패키지 설치를 명시적으로 승인하지 않았습니다.');
+          if (!ok) throw new Error('패키지 설치를 승인하지 않았습니다.');
           combined.throwIfAborted();
           if (!venv.exists) {
             const basePython = await this.resolveBasePython(project);
@@ -284,7 +284,7 @@ export class PythonVenvManager {
           if (!names.length || names.some(n => !PACKAGE_NAME.test(n))) {
             throw new Error('제거할 유효한 패키지 이름을 하나 이상 지정하세요.');
           }
-          const ok = await this.options.approveExplicit?.(
+          const ok = await this.options.approve(
             '프로젝트 .venv 패키지 제거',
             `프로젝트: ${project}\n대상 .venv: ${venv.venvRoot}\n제거 패키지: ${names.join(', ')}`,
             combined,

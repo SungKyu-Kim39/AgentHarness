@@ -53,15 +53,17 @@ Ned 0.3.5부터 대화 입력창의 **권한** 메뉴와 Windows 알림 영역�
 
 CMD와 PowerShell 명령은 실행 작업으로 처리합니다. **승인 요청**과 **프로젝트 파일 자동 승인** 모드에서는 셸·명령·작업 폴더를 보여 주고 승인받습니다.
 
-**전체 권한** 모드에서는 일반 개발·빌드·테스트·조회 명령(`npm`, `node`, `python`, `pytest`, `git`, `msbuild`, 플래그·파이프 포함 명령 등)을 팝업 없이 실행합니다. 다만 아래의 명백히 치명적이거나 외부 전송을 수반하는 명령은 전체 권한 모드에서도 명시적 승인창을 띄웁니다.
+**전체 권한** 모드에서는 일반 개발·빌드·테스트·로컬 HTTP 확인·조회·프로젝트 정리 명령(`npm`, `node`, `python`, `pytest`, `git`, `msbuild`, `curl`, `Invoke-WebRequest`, `reg query`, `sc query`, `powershell -File`, `Remove-Item -Recurse -Force dist\*` 등)을 팝업 없이 실행합니다. `manage_python_venv`(`freeze`/`install`/`uninstall`), `worktree_sandbox`(`discard`), `api_contract_test`도 호스트 권한 정책을 따라 **승인 요청**·**프로젝트 파일 자동 승인** 모드에서는 확인하고 **전체 권한** 모드에서는 자동 승인합니다(사용자 MCP 호출 `user_mcp_call`은 매 호출마다 명시적으로 확인합니다).
 
-- 디스크·파티션 조작: `format`, `diskpart`, `Format-Volume`, `Clear-Disk`, `bcdedit` 등
-- 레지스트리·서비스·방화벽·시스템 권한 변경: `reg`, `sc`, `netsh`, `icacls`, `takeown`, `Set-Acl`, `Set-ExecutionPolicy`, 레지스트리 하이브 변경 등
-- 시스템 경로 변경: `C:\Windows`, `Program Files`, `%SystemRoot%` 등 시스템 경로를 대상으로 하는 쓰기·삭제·리다이렉션
-- 프로젝트 외부 강제 재귀 삭제: 프로젝트 밖 경로·와일드카드·루트(`.`)를 대상으로 하는 `Remove-Item -Recurse -Force`(축약 옵션 `-Rec -Fo` 포함), `rm -rf`, `rd /s` 등
+다만 아래처럼 PC·운영체제를 손상시키거나 권한 상승·난독화·원격 이력 파괴를 수반하는 치명적 명령은 **전체 권한** 모드에서도 명시적 승인창을 띄웁니다.
+
+- 디스크·파티션·부팅 조작: `format`, `diskpart`, `Format-Volume`, `Clear-Disk`, `Initialize-Disk`, `Remove-Partition`, `bcdedit`, `cipher /w` 등
+- 전원 제어: `shutdown`, `Restart-Computer`, `Stop-Computer`, `logoff`
+- 시스템 레지스트리·서비스·방화벽·계정·권한 변경: `HKLM`/`HKCR`/`HKU` 대상 `reg`·PowerShell 레지스트리 변경, `regedit /s`, `sc stop`/`delete`/`config`, `Stop-Service`/`Set-Service`, `netsh advfirewall`/`firewall` 변경 및 `winsock`/`int` reset, `net user`/`localgroup`, `icacls` 권한 부여·제거, `takeown`, `Set-Acl`, `Set-ExecutionPolicy`(`-Scope Process` 제외)
+- 시스템 경로 변경: `C:\Windows`, `Program Files`, `ProgramData`, `%SystemRoot%` 등 OS 경로를 대상으로 하는 쓰기·삭제·리다이렉션
+- 치명적 강제 재귀 삭제: 드라이브 루트(`C:\`), OS 시스템 경로, 사용자 프로필·AppData 루트(`C:\Users`, `%USERPROFILE%`, `%APPDATA%`), 현재 폴더·전체 루트(`.`,`..`,`*`,`/`)를 대상으로 하는 `Remove-Item -Recurse -Force`(축약 옵션 `-Rec -Fo` 포함), `rm -rf`, `rd /s` 등
 - 파괴적 원격 Git 명령: `git push --force`, `git push -f`, `git push --force-with-lease`, `git push --mirror`, `git push --delete` 등
-- 외부 네트워크 전송: `Invoke-WebRequest`, `iwr`, `Invoke-RestMethod`, `curl`, `wget`, `Start-BitsTransfer`, `bitsadmin`, `ssh`, `scp`, .NET `WebClient`/`WebRequest`/`HttpClient` 등
-- 중첩 셸·동적 평가·우회 실행: 고위험 명령을 감싼 `cmd /c`·`powershell -Command`, 인코딩/스크립트 실행(`-EncodedCommand`/`-enc`, `-File`), 동적 평가(`Invoke-Expression`/`iex`), 셸·시스템 도구를 띄우는 `Start-Process`/`saps`/`start` 등
+- UAC 권한 상승·난독화 실행·치명적 중첩 셸: `Start-Process -Verb RunAs`, `powershell -EncodedCommand`/`-enc`/`-ec`, 치명적 명령을 감싼 `cmd /c`·`powershell -Command`·`Start-Process`·`iex`
 
 명령은 Windows 사용자 권한으로 실행되며, 셸에서 바꾼 파일에는 Ned 파일 편집 도구의 스냅샷이 적용되지 않습니다. 대화에서 중지를 누르면 실행 중인 해당 대화의 셸 프로세스도 중지합니다.
 

@@ -163,6 +163,7 @@ async function start() {
   runtime.setEditorCheck((session, directory, proposal, signal) => owner!.checkBuffer(session, directory, proposal, signal));
   const nativeZed = await runtime.zedConnection();
   const proxy = await network.start(nativeZed.baseUrl);
+  runtime.setExtraReservedPorts(() => network.port ? [network.port] : []);
   startup.setPhase('profile');
   const profile = await prepareEditor(root, process.execPath, resources, descriptor, proxy, nativeZed);
   const binary = path.join(resources, process.platform === 'win32' ? 'zed/Zed.exe' : 'zed/zed.app/libexec/zed-editor');

@@ -1,5 +1,6 @@
 import { request as httpRequest, type IncomingMessage, type ClientRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { trustedCaCertificates } from './tls-ca';
 
 /** Buffered JSON transport with no elapsed-time deadline or redirect following. */
 export function requestJSON(url: string, options: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; maxBytes?: number } = {}): Promise<Response> {
@@ -15,6 +16,7 @@ export function requestJSON(url: string, options: { method?: string; headers?: R
     const body = options.body === undefined ? undefined : Buffer.from(options.body);
     try {
       request = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, { method: options.method ?? 'POST', agent: false,
+        ...(target.protocol === 'https:' ? { ca: trustedCaCertificates() } : {}),
         headers: { ...options.headers, ...(body ? { 'Content-Length': String(body.length) } : {}) } }, incoming => {
         response = incoming; const chunks: Buffer[] = []; let size = 0;
         incoming.on('data', (bytes: Buffer) => { size += bytes.length; if (size > (options.maxBytes ?? 32 * 1024 * 1024)) fail(new Error('HTTP response exceeds size limit')); else chunks.push(bytes); });

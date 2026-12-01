@@ -4,7 +4,7 @@
 
 ## 0.3.16 확인 순서
 
-1. [ ] **전체 권한의 셸 승인.** CMD와 PowerShell에서 조회·빌드·테스트를 실행하고 승인창 빈도를 기록합니다. 고위험 명령(`& { Invoke-WebRequest ... }`, `shutdown`, `schtasks` 등 포함)의 승인창에서 거절할 수 있는지도 확인합니다.
+1. [ ] **전체 권한의 셸 승인.** CMD와 PowerShell에서 조회·로컬 HTTP 확인·빌드·테스트를 실행하고 승인창 빈도를 기록합니다. 치명적 명령(`format`, `shutdown`, `Start-Process powershell -Verb RunAs`, `powershell -ec ...`, `Remove-Item -Recurse -Force C:\Windows\Temp` 등)의 승인창에서 거절할 수 있는지도 확인합니다.
 2. [ ] **`ned_host_browser_check` 로컬 개발 페이지 검증.** IPv4(`127.0.0.1`)와 IPv6(`localhost`/`[::1]`) 로컬 개발 서버에 대해 Playwright·DevTools 백엔드가 정상 스냅샷과 콘솔 오류를 반환하는지 확인합니다.
 3. [ ] **OpenViking Studio 및 자동 대화 기억.** 트레이에서 Studio를 열어 작업 화면을 확인하고, 6턴 대화 후 자동 추출·다음 실행 회상·`"기억하지 마"` 제외 동작을 확인합니다. 실패하면 `%APPDATA%\Ned\openviking\studio-status.json` 및 `request-diagnostics.json`을 확인합니다.
 4. [ ] **실제 사내 임베딩·LLM 모델 및 업그레이드 안전성.** 프로젝트·개인 메모를 저장·검색하고, 실행 중 업데이트 시도 시 파일 삭제 전에 종료 안내창이 뜨는지 확인합니다.

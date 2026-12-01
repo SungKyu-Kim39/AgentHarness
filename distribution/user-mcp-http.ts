@@ -2,8 +2,8 @@ import { lookup } from 'node:dns/promises';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
-import { getCACertificates } from 'node:tls';
 import { z } from 'zod';
+import { trustedCaCertificates } from '../src/main/tls-ca';
 import manifest from '../package.json' with { type: 'json' };
 
 const addressLimit = 2 * 1024 * 1024;
@@ -157,7 +157,7 @@ export class UserMcpHttp {
       const tls = this.url.protocol === 'https:';
       const request = (tls ? httpsRequest : httpRequest)(this.url, {
         method, agent: false, signal: combined, family,
-        ...(tls ? { ca: [...getCACertificates('default'), ...getCACertificates('system')] } : {}),
+        ...(tls ? { ca: trustedCaCertificates() } : {}),
         lookup: (_hostname, _options, callback) => callback(null, address, family),
         headers: {
           Accept: 'application/json, text/event-stream',

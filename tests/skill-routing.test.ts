@@ -310,7 +310,15 @@ test('REA conversation mode enables REA tools immediately without keywords and w
   await assert.rejects(fetch(preview.url));
   assert.equal(runtime['attachedProjects'].has('owner-session'), false);
   await assert.rejects(peer.call('session/mode', { session: 'owner-session', mode: 'rea' }), /Session not attached/);
+  // bind must seed mode from backend sessionBinding (plan), ignoring spoofed client mode (rea).
   await peer.call('bind', { session: 'owner-session', mode: 'rea' });
+  assert.equal(runtime.currentSessionMode('owner-session'), 'plan');
+  // Transient refreshSessionMode failure must keep non-REA mode (plan) instead of falling back to build.
+  const origBackend = runtime['backend'];
+  runtime['backend'] = { url: 'http://127.0.0.1:1', password: 'bad' };
+  await assert.rejects(runtime.refreshSessionMode('owner-session', 'rea'));
+  assert.equal(runtime.currentSessionMode('owner-session'), 'plan');
+  runtime['backend'] = origBackend;
   await peer.call('session/release', { session: 'owner-session', deleted: true });
   assert.equal(runtime.currentSessionMode('owner-session'), 'build');
 

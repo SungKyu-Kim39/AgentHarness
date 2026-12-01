@@ -343,7 +343,7 @@ const allowedFiles = new Set([normPath(process.env.NED_HTML), normPath(process.e
     return readFile(outFile);
   }
 
-  async generate(_session: string, project: string, input: DiagramInput, signal?: AbortSignal) {
+  async generate(_session: string, project: string, input: DiagramInput, signal?: AbortSignal, reserveWrites?: (paths: string[]) => () => void) {
     const combined = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
     combined.throwIfAborted();
     if (input.format !== 'drawio') await this.options.verifyWorkspaceTools?.();
@@ -384,7 +384,12 @@ const allowedFiles = new Set([normPath(process.env.NED_HTML), normPath(process.e
       if (!ok) throw new Error('다이어그램 생성을 취소했습니다.');
       combined.throwIfAborted();
 
-      await files.createGeneratedFile(input.outputPath, bytes, combined);
+      const release = reserveWrites?.([input.outputPath]);
+      try {
+        await files.createGeneratedFile(input.outputPath, bytes, combined);
+      } finally {
+        release?.();
+      }
 
       return { status: 'written', format: input.format, path: input.outputPath, bytes: bytes.length, sha256: hash };
     } finally {
