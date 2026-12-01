@@ -313,6 +313,17 @@ jobs:
             $proof | Add-Member -NotePropertyName installFolderUserFilesPreserved -NotePropertyValue $true
           }
           if ($verifyUninstallPreservation) {
+            $nonNed = Join-Path $env:RUNNER_TEMP 'non-ned-electron-fixture'
+            New-Item -ItemType Directory -Path (Join-Path $nonNed 'resources'), (Join-Path $nonNed 'locales') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $nonNed 'OtherApp.exe') -Value 'other app'
+            Set-Content -LiteralPath (Join-Path $nonNed 'resources\app.asar') -Value 'other asar'
+            Set-Content -LiteralPath (Join-Path $nonNed 'locales\ko.pak') -Value 'other locale'
+            $refusedUninstall = Start-Process -FilePath (Join-Path $install 'Uninstall Ned.exe') -ArgumentList @('/S', "_?=$nonNed") -Wait -PassThru
+            $refusedUninstall.Refresh()
+            if ($refusedUninstall.ExitCode -eq 0 -or !(Test-Path -LiteralPath (Join-Path $nonNed 'resources\app.asar')) -or !(Test-Path -LiteralPath (Join-Path $nonNed 'locales\ko.pak'))) {
+              throw 'Uninstaller modified a directory without Ned installation markers'
+            }
+            Remove-Item -LiteralPath $nonNed -Recurse -Force
             $unrestored = Join-Path $backup 'unrecovered-fixture.txt'
             New-Item -ItemType Directory -Path $backup | Out-Null
             Set-Content -LiteralPath $unrestored -Value 'Unrecovered user backup fixture'
@@ -327,6 +338,7 @@ jobs:
               if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw 'Uninstall did not preserve user bytes' }
             }
             $proof | Add-Member -NotePropertyName uninstallUserFilesPreserved -NotePropertyValue $true
+            $proof | Add-Member -NotePropertyName uninstallNonNedDirectoryRefused -NotePropertyValue $true
           }
           $proof | ConvertTo-Json | Set-Content windows-offline-smoke.json -Encoding utf8
       - name: Restore disposable runner firewall configuration

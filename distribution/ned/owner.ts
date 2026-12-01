@@ -13,6 +13,7 @@ export class AgentOwner {
   private peers = new Set<Peer>();
   private peerAuthorized = new Map<Peer, Set<string>>();
   private sessions = new Map<string, Peer>();
+  private pendingBinds = new Set<string>();
   readonly descriptor: string;
   private endpoint = '';
   private stopping = false;
@@ -47,8 +48,9 @@ export class AgentOwner {
         }
         if (this.stopping) throw new Error('Ned is stopping');
         if (method === 'permissions/get') return this.runtime.permissionStatus();
+        const owns = (session: unknown): session is string => typeof session === 'string' && attached.has(session) && this.sessions.get(session) === peer;
         if (method === 'permissions/set') {
-          if (!attached.has(params?.session)) throw new Error('Session not attached');
+          if (!owns(params?.session)) throw new Error('Session not attached');
           if (!Number.isSafeInteger(params.revision) || params.revision < 0) throw new Error('Permission revision required');
           await this.runtime.setPermissionMode(params.mode, params.revision); return this.runtime.permissionStatus();
         }
@@ -63,37 +65,54 @@ export class AgentOwner {
         }
         if (method === 'bind') {
           if (typeof params?.session !== 'string') throw new Error('Session required');
-          await this.releases.get(params.session);
-          const binding = await this.runtime.sessionBindingFor(params.session);
-          if (!authorized.has(binding.project)) throw new Error('프로젝트 범위가 확인되지 않았습니다.');
+          while (this.releases.has(params.session)) await this.releases.get(params.session);
+          if (!this.peers.has(peer)) throw new Error('편집기 연결이 종료되었습니다.');
           const previous = this.sessions.get(params.session);
-          if (previous && previous !== peer) throw new Error('다른 편집기에서 사용 중인 세션입니다.');
-          await this.runtime.activateEditScope(params.session);
-          this.sessions.set(params.session, peer); attached.add(params.session);
-          this.runtime.onSessionActivated(params.session, binding.project, binding.mode);
-          return {};
+          if ((previous && previous !== peer) || this.pendingBinds.has(params.session)) {
+            throw new Error('다른 편집기에서 사용 중인 세션입니다.');
+          }
+          const alreadyOwned = previous === peer;
+          this.sessions.set(params.session, peer);
+          this.pendingBinds.add(params.session);
+          try {
+            const binding = await this.runtime.sessionBindingFor(params.session);
+            if (!authorized.has(binding.project)) throw new Error('프로젝트 범위가 확인되지 않았습니다.');
+            await this.runtime.activateEditScope(params.session);
+            if (!this.peers.has(peer)) throw new Error('편집기 연결이 종료되었습니다.');
+            attached.add(params.session);
+            this.runtime.onSessionActivated(params.session, binding.project, binding.mode);
+            return {};
+          } catch (error) {
+            if (!alreadyOwned && this.sessions.get(params.session) === peer) {
+              this.sessions.delete(params.session);
+              attached.delete(params.session);
+            }
+            throw error;
+          } finally {
+            this.pendingBinds.delete(params.session);
+          }
         }
         if (method === 'session/mode') {
-          if (!attached.has(params?.session) || typeof params?.mode !== 'string') throw new Error('Session not attached');
+          if (!owns(params?.session) || typeof params?.mode !== 'string') throw new Error('Session not attached');
           await this.runtime.refreshSessionMode(params.session, params.mode);
           return {};
         }
         if (method === 'turn/text') {
-          if (!attached.has(params?.session) || typeof params?.text !== 'string') throw new Error('Session not attached');
+          if (!owns(params?.session) || typeof params?.text !== 'string') throw new Error('Session not attached');
           await this.runtime.setTurnText(params.session, params.text);
           return {};
         }
         if (method === 'turn/complete') {
-          if (!attached.has(params?.session)) throw new Error('Session not attached');
+          if (!owns(params?.session)) throw new Error('Session not attached');
           this.runtime.onTurnComplete(params.session);
           return {};
         }
         if (method === 'skills/list' || method === 'skills/read') {
-          if (!attached.has(params?.session)) throw new Error('Session not attached');
+          if (!owns(params?.session)) throw new Error('Session not attached');
           return method === 'skills/list' ? this.runtime.skillCommands(params.session) : this.runtime.slashSkill(params.session, params.id);
         }
         if (method === 'mcp/commands' || method === 'mcp/prepare' || method === 'mcp/finish') {
-          if (!attached.has(params?.session) || this.sessions.get(params.session) !== peer) throw new Error('Session not attached');
+          if (!owns(params?.session)) throw new Error('Session not attached');
           if (method === 'mcp/commands') return this.runtime.userMcp.commands();
           if (method === 'mcp/prepare') return this.runtime.userMcp.prepare(params.session, params.id);
           if (typeof params.ticket !== 'string') throw new Error('MCP request ticket required');
@@ -101,7 +120,7 @@ export class AgentOwner {
           return {};
         }
         if (method === 'session/release') {
-          if (!attached.has(params?.session) || this.sessions.get(params.session) !== peer) throw new Error('Session not attached');
+          if (!owns(params?.session)) throw new Error('Session not attached');
           attached.delete(params.session);
           this.sessions.delete(params.session);
           const release = this.runtime.releaseSession(params.session, params.deleted === true);
@@ -111,7 +130,7 @@ export class AgentOwner {
           return {};
         }
         if (method === 'cancel') {
-          if (!attached.has(params?.session)) throw new Error('Session not attached');
+          if (!owns(params?.session)) throw new Error('Session not attached');
           await this.runtime.interruptSession(params.session); return {};
         }
         throw new Error('Unsupported owner request');
@@ -121,11 +140,13 @@ export class AgentOwner {
       const authenticationTimer = setTimeout(() => { if (!authenticated) peer.close(); }, 10000);
       peer.onClose(() => {
         clearTimeout(authenticationTimer); this.peers.delete(peer); this.peerAuthorized.delete(peer);
-        for (const session of attached) if (this.sessions.get(session) === peer) {
+        for (const [session, owner] of [...this.sessions.entries()]) if (owner === peer) {
           this.sessions.delete(session);
-          this.runtime.onSessionDisconnected(session);
-          const work = this.runtime.interruptSession(session).catch(() => {});
-          this.cancelled.add(work); void work.finally(() => this.cancelled.delete(work));
+          if (attached.has(session)) {
+            this.runtime.onSessionDisconnected(session);
+            const work = this.runtime.interruptSession(session).catch(() => {});
+            this.cancelled.add(work); void work.finally(() => this.cancelled.delete(work));
+          }
         }
       });
     });

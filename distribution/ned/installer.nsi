@@ -69,6 +69,30 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+!macro NedHasInstallMarkersBody DIR RESULT
+  StrCpy ${RESULT} "no"
+  ${If} ${FileExists} "${DIR}\Ned.exe"
+  ${AndIf} ${FileExists} "${DIR}\resources\app.asar"
+  ${AndIf} ${FileExists} "${DIR}\resources\ned\agent.cjs"
+    StrCpy ${RESULT} "yes"
+  ${ElseIf} ${FileExists} "${DIR}\.ned-upgrade-backup\*.*"
+    StrCpy $6 "no"
+    ${If} ${FileExists} "${DIR}\Ned.exe"
+    ${OrIf} ${FileExists} "${DIR}\.ned-upgrade-backup\Ned.exe"
+      StrCpy $6 "yes"
+    ${EndIf}
+    ${If} $6 == "yes"
+      ${If} ${FileExists} "${DIR}\resources\app.asar"
+      ${AndIf} ${FileExists} "${DIR}\resources\ned\agent.cjs"
+        StrCpy ${RESULT} "yes"
+      ${ElseIf} ${FileExists} "${DIR}\.ned-upgrade-backup\resources\app.asar"
+      ${AndIf} ${FileExists} "${DIR}\.ned-upgrade-backup\resources\ned\agent.cjs"
+        StrCpy ${RESULT} "yes"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; Reject drive roots and nonempty folders that are not an existing Ned install.
 ; This guard also runs for /S /D=... before any resource cleanup.
 Function CheckInstallDirectory
@@ -91,30 +115,10 @@ Function CheckInstallDirectory
   ${If} $5 == "yes"
     Return
   ${EndIf}
-  IfFileExists "$0\Ned.exe" 0 check_backup
-  IfFileExists "$0\resources\app.asar" 0 check_backup
-  IfFileExists "$0\resources\ned\agent.cjs" 0 check_backup
+  !insertmacro NedHasInstallMarkersBody "$0" $4
+  ${If} $4 == "yes"
     StrCpy $9 "valid"
     Return
-  check_backup:
-  ; An interrupted upgrade or partial rollback can leave files split between
-  ; the live install directory and .ned-upgrade-backup.
-  ${If} ${FileExists} "$0\.ned-upgrade-backup\*.*"
-    StrCpy $6 "no"
-    ${If} ${FileExists} "$0\Ned.exe"
-    ${OrIf} ${FileExists} "$0\.ned-upgrade-backup\Ned.exe"
-      StrCpy $6 "yes"
-    ${EndIf}
-    ${If} $6 == "yes"
-      ${If} ${FileExists} "$0\resources\app.asar"
-      ${AndIf} ${FileExists} "$0\resources\ned\agent.cjs"
-        Goto directory_valid
-      ${EndIf}
-      ${If} ${FileExists} "$0\.ned-upgrade-backup\resources\app.asar"
-      ${AndIf} ${FileExists} "$0\.ned-upgrade-backup\resources\ned\agent.cjs"
-        Goto directory_valid
-      ${EndIf}
-    ${EndIf}
   ${EndIf}
   IfFileExists "$0\*.*" 0 directory_valid
   FindFirst $2 $3 "$0\*.*"
@@ -485,6 +489,12 @@ Section "Uninstall"
   Call un.IsPrivateDataDirectory
   ${If} $5 == "yes"
     MessageBox MB_OK|MB_ICONSTOP "설치 위치가 사용자 데이터 폴더와 겹쳐 자동 제거를 중단했습니다. 설정·대화·지식을 백업한 뒤 프로그램 파일을 별도로 정리하세요." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+  !insertmacro NedHasInstallMarkersBody "$0" $4
+  ${If} $4 != "yes"
+    MessageBox MB_OK|MB_ICONSTOP "선택한 폴더에서 Ned 설치 표식을 확인하지 못해 자동 제거를 중단했습니다. 기존 파일은 보존했습니다." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}

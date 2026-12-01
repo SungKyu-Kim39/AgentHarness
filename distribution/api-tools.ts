@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 import http, { type Server } from 'node:http';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import YAML from 'yaml';
 import { isDeepStrictEqual } from 'node:util';
@@ -225,9 +227,62 @@ function buildRoutes(doc: Record<string, any>): ParsedRoute[] {
   return routes;
 }
 
-function isLoopbackHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]';
+type ResolvedApiAddress = { address: string; family: 4 | 6 };
+
+function extractMappedIpv4(ip: string): string | undefined {
+  const lower = ip.toLowerCase();
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
+  if (dotted && isIP(dotted[1]) === 4) return dotted[1];
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
+  if (hex) {
+    const hi = parseInt(hex[1], 16), lo = parseInt(hex[2], 16);
+    return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+  }
+  return undefined;
+}
+
+export function isLoopbackIp(raw: string): boolean {
+  const ip = raw.trim().replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+  const mapped = extractMappedIpv4(ip);
+  if (mapped) return isLoopbackIp(mapped);
+  const family = isIP(ip);
+  if (family === 4) {
+    const parts = ip.split('.').map(Number);
+    return parts[0] === 127 || (parts[0] === 0 && parts[1] === 0 && parts[2] === 0 && parts[3] === 0);
+  }
+  if (family === 6) {
+    return ip === '::1' || ip === '::' || /^0{1,4}(?::0{1,4}){6}:0{0,3}[01]$/.test(ip);
+  }
+  return false;
+}
+
+export function isIntranetIp(raw: string): boolean {
+  const ip = raw.trim().replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+  const mapped = extractMappedIpv4(ip);
+  if (mapped) return isIntranetIp(mapped);
+  const family = isIP(ip);
+  if (family === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  if (family === 6) {
+    return /^f[cd][0-9a-f]{2}:/i.test(ip);
+  }
+  return false;
+}
+
+async function resolveApiHost(hostname: string): Promise<ResolvedApiAddress[]> {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  const literalFamily = isIP(host);
+  if (literalFamily === 4 || literalFamily === 6) {
+    return [{ address: host, family: literalFamily }];
+  }
+  const resolved = await lookup(host, { all: true }).catch(() => {
+    throw new Error(`대상 서버 주소를 확인할 수 없습니다: ${host}`);
+  });
+  return resolved
+    .filter((entry): entry is { address: string; family: 4 | 6 } => entry.family === 4 || entry.family === 6)
+    .map(entry => ({ address: entry.address, family: entry.family }));
 }
 
 /** Local OpenAPI/Swagger mock server and contract verification tools. */
@@ -242,6 +297,7 @@ export class ApiTools {
       approve(message: string, detail: string, signal?: AbortSignal): Promise<boolean>;
       approveExplicit?: (message: string, detail: string, signal?: AbortSignal) => Promise<boolean>;
       reservedPorts?: () => number[];
+      resolveHost?: (hostname: string) => Promise<ResolvedApiAddress[]>;
     },
   ) {}
 
@@ -387,15 +443,28 @@ export class ApiTools {
     const rawText = await files.read(input.specPath);
     const doc = parseOpenApi(rawText, input.specPath);
     const allowedMethods = new Set((input.methods?.length ? input.methods : ['GET', 'HEAD']).map(m => m.toUpperCase()));
-    const loopback = isLoopbackHost(parsedUrl.hostname);
+    const resolve = this.options.resolveHost ?? resolveApiHost;
+    const resolvedAddresses = await resolve(parsedUrl.hostname);
+    if (!resolvedAddresses.length || resolvedAddresses.some(entry => !isLoopbackIp(entry.address) && !isIntranetIp(entry.address))) {
+      throw new Error('로컬 또는 사내 사설 IP 주소만 API 계약 검증 대상으로 허용합니다.');
+    }
+    const loopback = resolvedAddresses.some(entry => isLoopbackIp(entry.address));
     const port = Number(parsedUrl.port || (parsedUrl.protocol === 'https:' ? 443 : 80));
     const ownedMock = [...this.mocks.values()].find(mock => !mock.closing && parsedUrl.protocol === 'http:' && mock.port === port && loopback);
     if (ownedMock && (ownedMock.session !== session || ownedMock.project !== project)) {
       throw new Error('현재 대화·프로젝트에서 시작한 Mock만 검증할 수 있습니다.');
     }
-    if (!ownedMock && loopback && this.options.reservedPorts?.().includes(port)) {
-      throw new Error('Ned 내부 서비스는 API 계약 검증 대상이 될 수 없습니다.');
-    }
+    const assertNotReservedPort = () => {
+      if (!ownedMock && loopback && this.options.reservedPorts?.().includes(port)) {
+        throw new Error('Ned 내부 서비스는 API 계약 검증 대상이 될 수 없습니다.');
+      }
+    };
+    assertNotReservedPort();
+    const connectAddress: ResolvedApiAddress = ownedMock
+      ? { address: '127.0.0.1', family: 4 }
+      : (parsedUrl.hostname.toLowerCase() === 'localhost'
+          ? resolvedAddresses.find(entry => entry.address === '127.0.0.1') ?? resolvedAddresses[0]!
+          : resolvedAddresses[0]!);
     const maxRequests = Math.min(50, Math.max(1, input.maxRequests ?? 20));
     const routes = buildRoutes(doc).filter(r => allowedMethods.has(r.method)).slice(0, maxRequests);
     if (!routes.length) throw new Error('지정한 메서드 조건에 해당하는 명세 엔드포인트가 없습니다.');
@@ -417,17 +486,21 @@ export class ApiTools {
       return { route, reqUrl };
     });
 
-    const ok = await this.options.approve(
-      `API 계약 검증 실행 (${parsedUrl.host})`,
+    const hasMutating = [...allowedMethods].some(method => !['GET', 'HEAD'].includes(method));
+    const requireExplicit = !ownedMock && hasMutating;
+    const approver = requireExplicit ? (this.options.approveExplicit ?? this.options.approve) : this.options.approve;
+    const ok = await approver(
+      requireExplicit ? `실제 서버 상태 변경 API 계약 검증 (${parsedUrl.host})` : `API 계약 검증 실행 (${parsedUrl.host})`,
       `프로젝트: ${project}
 명세 파일: ${input.specPath}
-대상 서버: ${parsedUrl.origin}${prefix}
+대상 서버: ${parsedUrl.origin}${prefix} (${connectAddress.address})
 허용 메서드: ${[...allowedMethods].join(', ')}
 최대 요청 수: ${targets.length}건`,
       combined,
     );
     if (!ok) throw new Error('API 계약 검증을 취소했습니다.');
     combined.throwIfAborted();
+    assertNotReservedPort();
 
     const results: Array<{ method: string; template: string; url: string; status: number; passed: boolean; errors: string[]; incomplete: string[] }> = [];
     for (const { route, reqUrl } of targets) {
@@ -446,6 +519,7 @@ export class ApiTools {
           headers: { Accept: 'application/json', ...input.headers, ...(reqBody ? { 'Content-Type': 'application/json' } : {}) },
           body: reqBody,
           maxBytes: 512 * 1024,
+          connectAddress,
           signal: AbortSignal.any([combined, AbortSignal.timeout(10000)]),
         });
         status = resp.status;

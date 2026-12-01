@@ -343,7 +343,15 @@ const allowedFiles = new Set([normPath(process.env.NED_HTML), normPath(process.e
     return readFile(outFile);
   }
 
-  async generate(_session: string, project: string, input: DiagramInput, signal?: AbortSignal, reserveWrites?: (paths: string[]) => () => void) {
+  async generate(
+    _session: string,
+    project: string,
+    input: DiagramInput,
+    signal?: AbortSignal,
+    commit?: ((paths: string[]) => () => void) | { reserveWrites?: (paths: string[]) => () => void; withEditQueue?: <T>(fn: () => Promise<T>) => Promise<T> },
+  ) {
+    const reserveWrites = typeof commit === 'function' ? commit : commit?.reserveWrites;
+    const withEditQueue = typeof commit === 'function' ? undefined : commit?.withEditQueue;
     const combined = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
     combined.throwIfAborted();
     if (input.format !== 'drawio') await this.options.verifyWorkspaceTools?.();
@@ -354,11 +362,14 @@ const allowedFiles = new Set([normPath(process.env.NED_HTML), normPath(process.e
       throw new Error(`출력 파일 확장자는 ${expectedExt}여야 합니다.`);
     }
     const files = new ProjectFiles(project);
-    const targetPath = await files.resolve(input.outputPath, true);
-    if (await lstat(targetPath).then(() => true, (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return false;
-      throw error;
-    })) throw new Error('대상 파일이 이미 있습니다. 새 출력 경로를 지정하세요.');
+    const assertMissingTarget = async () => {
+      const targetPath = await files.resolve(input.outputPath, true);
+      if (await lstat(targetPath).then(() => true, (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return false;
+        throw error;
+      })) throw new Error('대상 파일이 이미 있습니다. 새 출력 경로를 지정하세요.');
+    };
+    await assertMissingTarget();
 
     await mkdir(path.join(this.root, 'diagram-work'), { recursive: true, mode: 0o700 });
     const work = await mkdtemp(path.join(this.root, 'diagram-work/gen-'));
@@ -384,12 +395,17 @@ const allowedFiles = new Set([normPath(process.env.NED_HTML), normPath(process.e
       if (!ok) throw new Error('다이어그램 생성을 취소했습니다.');
       combined.throwIfAborted();
 
-      const release = reserveWrites?.([input.outputPath]);
-      try {
-        await files.createGeneratedFile(input.outputPath, bytes, combined);
-      } finally {
-        release?.();
-      }
+      const applyWrite = async () => {
+        combined.throwIfAborted();
+        await assertMissingTarget();
+        const release = reserveWrites?.([input.outputPath]);
+        try {
+          await files.createGeneratedFile(input.outputPath, bytes, combined);
+        } finally {
+          release?.();
+        }
+      };
+      await (withEditQueue ? withEditQueue(applyWrite) : applyWrite());
 
       return { status: 'written', format: input.format, path: input.outputPath, bytes: bytes.length, sha256: hash };
     } finally {
