@@ -145,3 +145,131 @@ test('HudTracker computes context usage percentage, ignores subagent usage overr
   assert.ok(notifications > 0);
   off();
 });
+
+test('HudTracker tracks three concurrent project sessions independently without pinning edits or context to the last-opened session', () => {
+  const hud = new HudTracker();
+
+  hud.onSessionActivated('ses_a');
+  hud.onSessionActivated('ses_b');
+  hud.onSessionActivated('ses_c'); // Opened last, stays idle with 0 edits
+
+  hud.onModelActivity({
+    requestId: 'req-a',
+    model: 'GLM-5.3-Max',
+    sessionId: 'ses_a',
+    compacting: false,
+    phase: 'streaming',
+    startedAt: 1000,
+    elapsedMs: 0,
+    contextLimit: 100000,
+  });
+  hud.onModelActivity({
+    requestId: 'req-b',
+    model: 'Qwen3.8-Flash-Next',
+    sessionId: 'ses_b',
+    compacting: false,
+    phase: 'waiting',
+    startedAt: 2000,
+    elapsedMs: 0,
+    contextLimit: 64000,
+  });
+
+  hud.onFileEdited('ses_a', 'src/a1.ts');
+  hud.onFileEdited('ses_a', 'src/a2.ts');
+  hud.onFileEdited('ses_b', 'app.py');
+
+  hud.onHookResult({
+    session: 'ses_a',
+    project: '/work/proj-a',
+    file: 'src/a2.ts',
+    passed: 1,
+    failed: 0,
+    skipped: 0,
+    lastName: 'typecheck',
+    status: 'passed',
+    at: 3000,
+  });
+
+  const snap = hud.snapshot({
+    sessions: [
+      { id: 'ses_a', project: '/work/proj-a', mode: 'build', hooksConfigured: true, subagents: { running: 0, queued: 0, unconfirmed: 0 } },
+      { id: 'ses_b', project: '/work/proj-b', mode: 'plan', hooksConfigured: true, subagents: { running: 1, queued: 1, unconfirmed: 0 } },
+      { id: 'ses_c', project: '/work/proj-c', mode: 'rea', hooksConfigured: false, subagents: { running: 0, queued: 0, unconfirmed: 0 } },
+    ],
+    permissionMode: 'full',
+    defaultModelName: 'GLM-5.3-Max',
+    subagents: { running: 1, queued: 1, unconfirmed: 0 },
+    knowledgeStatus: 'ready',
+    memoryEnabled: true,
+    now: 5000,
+  });
+
+  assert.equal(snap.sessionCount, 3);
+  assert.equal(snap.runningSessions, 2);
+  assert.equal(snap.model.activeRequests, 2);
+  assert.equal(snap.editedFiles, 3);
+  assert.equal(snap.hookStatus, 'passed');
+  assert.equal(snap.sessions.length, 3);
+
+  assert.equal(snap.sessions[0].projectName, 'proj-a');
+  assert.equal(snap.sessions[0].model.phase, 'streaming');
+  assert.equal(snap.sessions[0].model.elapsedMs, 4000);
+  assert.equal(snap.sessions[0].editedFiles, 2);
+  assert.equal(snap.sessions[0].hookStatus, 'passed');
+
+  assert.equal(snap.sessions[1].projectName, 'proj-b');
+  assert.equal(snap.sessions[1].model.phase, 'waiting');
+  assert.equal(snap.sessions[1].model.elapsedMs, 3000);
+  assert.equal(snap.sessions[1].editedFiles, 1);
+  assert.equal(snap.sessions[1].hookStatus, 'idle');
+  assert.equal(snap.sessions[1].subagents.running, 1);
+  assert.equal(snap.sessions[1].subagents.queued, 1);
+
+  assert.equal(snap.sessions[2].projectName, 'proj-c');
+  assert.equal(snap.sessions[2].model.phase, 'idle');
+  assert.equal(snap.sessions[2].editedFiles, 0);
+  assert.equal(snap.sessions[2].hookStatus, 'unconfigured');
+
+  // Error on ses_b isolates to ses_b without turning ses_a or ses_c into error state
+  hud.onModelActivity({
+    requestId: 'req-b',
+    model: 'Qwen3.8-Flash-Next',
+    sessionId: 'ses_b',
+    compacting: false,
+    phase: 'failed',
+    startedAt: 2000,
+    elapsedMs: 4000,
+  });
+  const afterError = hud.snapshot({
+    sessions: [
+      { id: 'ses_a', project: '/work/proj-a', mode: 'build', hooksConfigured: true },
+      { id: 'ses_b', project: '/work/proj-b', mode: 'plan', hooksConfigured: true },
+      { id: 'ses_c', project: '/work/proj-c', mode: 'rea', hooksConfigured: false },
+    ],
+    permissionMode: 'full',
+    defaultModelName: 'GLM-5.3-Max',
+    subagents: { running: 0, queued: 0, unconfirmed: 0 },
+    knowledgeStatus: 'ready',
+    memoryEnabled: true,
+    now: Date.now() + 1000,
+  });
+  assert.equal(afterError.sessions[0].model.phase, 'streaming');
+  assert.equal(afterError.sessions[1].model.phase, 'error');
+  assert.equal(afterError.sessions[2].model.phase, 'idle');
+
+  // Session-scoped hook status on ses_a does not leak onto another session in the same project
+  const sameProject = hud.snapshot({
+    sessions: [
+      { id: 'ses_a', project: '/work/proj-a', mode: 'build', hooksConfigured: true },
+      { id: 'ses_a2', project: '/work/proj-a', mode: 'build', hooksConfigured: true },
+    ],
+    permissionMode: 'full',
+    defaultModelName: 'GLM-5.3-Max',
+    subagents: { running: 0, queued: 0, unconfirmed: 0 },
+    knowledgeStatus: 'ready',
+    memoryEnabled: true,
+    now: Date.now() + 1000,
+  });
+  assert.equal(sameProject.sessions[0].hookStatus, 'passed');
+  assert.equal(sameProject.sessions[1].hookStatus, 'idle');
+});

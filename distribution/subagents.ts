@@ -101,6 +101,7 @@ export class Subagents {
     private createWorktree?: (project: string, label: string, signal?: AbortSignal) => Promise<{ id: string; path: string }>,
     private discardWorktree?: (project: string, id: string) => Promise<unknown>,
     private roleModel?: (role: SubagentRole) => { providerID: string; id: string } | undefined,
+    private onChange?: () => void,
   ) {}
   private file() {
     return path.join(this.root, "subagents.json");
@@ -178,6 +179,7 @@ export class Subagents {
     }
   }
   private save() {
+    try { this.onChange?.(); } catch { /* listener errors must not disrupt subagent persistence */ }
     const operation = this.saving.then(async () => {
       const records = [...this.jobs.values()];
       const retired = new Set<string>();
@@ -703,6 +705,21 @@ export class Subagents {
       else if (j.state === "unconfirmed") unconfirmed++;
     }
     return { running, queued, unconfirmed };
+  }
+  summaryByParent() {
+    const counts: Record<string, { running: number; queued: number; unconfirmed: number }> = {};
+    for (const j of this.jobs.values()) {
+      if (j.state !== "running" && j.state !== "queued" && j.state !== "unconfirmed") continue;
+      let entry = counts[j.parent];
+      if (!entry) {
+        entry = { running: 0, queued: 0, unconfirmed: 0 };
+        counts[j.parent] = entry;
+      }
+      if (j.state === "running") entry.running++;
+      else if (j.state === "queued") entry.queued++;
+      else if (j.state === "unconfirmed") entry.unconfirmed++;
+    }
+    return counts;
   }
   async close() {
     this.closed = true;

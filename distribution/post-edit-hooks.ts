@@ -35,6 +35,7 @@ export interface PostEditHookResult {
 }
 
 export interface HookStatusSummary {
+  session?: string;
   project: string;
   file: string;
   passed: number;
@@ -125,6 +126,8 @@ export class PostEditHooks {
   private readonly pendingApprovals = new Map<string, Promise<boolean>>();
   private readonly activeControllers = new Map<string, Set<AbortController>>();
   private readonly activeTasks = new Map<string, Set<Promise<void>>>();
+  private readonly configPresence = new Map<string, { present: boolean; checkedAt: number }>();
+  private readonly presenceInFlight = new Set<string>();
   private trustQueue: Promise<unknown> = Promise.resolve();
   private closed = false;
 
@@ -135,9 +138,47 @@ export class PostEditHooks {
       approveExplicit: (message: string, detail: string, signal?: AbortSignal) => Promise<boolean>;
       redactor: Redactor;
       onHookResult?: (summary: HookStatusSummary) => void;
+      onConfigPresenceChange?: () => void;
     },
   ) {
     this.runner = new OwnedCommand(resources);
+  }
+
+  hasConfiguredHooks(project: string): boolean {
+    const key = normalizeProjectKey(project);
+    const cached = this.configPresence.get(key);
+    if (!cached || Date.now() - cached.checkedAt >= 5_000) {
+      void this.refreshConfiguredHooks(project);
+    }
+    return cached?.present ?? false;
+  }
+
+  async refreshConfiguredHooks(project: string): Promise<boolean> {
+    if (this.closed) return false;
+    const key = normalizeProjectKey(project);
+    if (this.presenceInFlight.has(key)) return this.configPresence.get(key)?.present ?? false;
+    this.presenceInFlight.add(key);
+    try {
+      const nedDir = path.join(project, '.ned');
+      const filePath = path.join(nedDir, 'hooks.json');
+      let present = false;
+      try {
+        const dirStat = await lstat(nedDir);
+        if (dirStat.isDirectory() && !dirStat.isSymbolicLink()) {
+          const fileStat = await lstat(filePath);
+          present = fileStat.isFile() && !fileStat.isSymbolicLink() && fileStat.size <= MAX_CONFIG_BYTES;
+        }
+      } catch {
+        present = false;
+      }
+      const prev = this.configPresence.get(key)?.present;
+      this.configPresence.set(key, { present, checkedAt: Date.now() });
+      if (prev !== undefined && prev !== present) this.options.onConfigPresenceChange?.();
+      else if (prev === undefined && present) this.options.onConfigPresenceChange?.();
+      return present;
+    } finally {
+      this.presenceInFlight.delete(key);
+    }
   }
 
   private trustFile() {
@@ -185,19 +226,23 @@ export class PostEditHooks {
   }
 
   private async readConfig(project: string): Promise<{ sha256: string; hooks: PostEditHookEntry[] } | { invalid: string } | undefined> {
+    const key = normalizeProjectKey(project);
     const nedDir = path.join(project, '.ned');
     const filePath = path.join(nedDir, 'hooks.json');
     let dirStat;
-    try { dirStat = await lstat(nedDir); } catch { return undefined; }
-    if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) return undefined;
+    try { dirStat = await lstat(nedDir); } catch { this.configPresence.set(key, { present: false, checkedAt: Date.now() }); return undefined; }
+    if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) { this.configPresence.set(key, { present: false, checkedAt: Date.now() }); return undefined; }
     let fileStat;
-    try { fileStat = await lstat(filePath); } catch { return undefined; }
+    try { fileStat = await lstat(filePath); } catch { this.configPresence.set(key, { present: false, checkedAt: Date.now() }); return undefined; }
     if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
+      this.configPresence.set(key, { present: false, checkedAt: Date.now() });
       return { invalid: '.ned/hooks.json은 심볼릭 링크가 아닌 일반 파일이어야 합니다.' };
     }
     if (fileStat.size > MAX_CONFIG_BYTES) {
+      this.configPresence.set(key, { present: false, checkedAt: Date.now() });
       return { invalid: '.ned/hooks.json 크기가 64 KiB 제한을 초과했습니다.' };
     }
+    this.configPresence.set(key, { present: true, checkedAt: Date.now() });
     const bytes = await readFile(filePath);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     try {
@@ -211,13 +256,16 @@ export class PostEditHooks {
   async runForEdit(session: string, project: string, editedRelativePath: string, signal?: AbortSignal): Promise<PostEditHookResult[] | undefined> {
     if (this.closed || signal?.aborted) return undefined;
     const normalizedPath = editedRelativePath.replaceAll('\\', '/');
-    if (normalizedPath.toLowerCase() === '.ned/hooks.json') return undefined;
+    if (normalizedPath.toLowerCase() === '.ned/hooks.json') {
+      void this.refreshConfiguredHooks(project);
+      return undefined;
+    }
 
     const loaded = await this.readConfig(project);
     if (!loaded) return undefined;
     if ('invalid' in loaded) {
       const results: PostEditHookResult[] = [{ name: 'hooks.json', status: 'skipped', reason: loaded.invalid }];
-      this.notify(project, normalizedPath, results);
+      this.notify(session, project, normalizedPath, results);
       return results;
     }
 
@@ -236,7 +284,7 @@ export class PostEditHooks {
           status: 'skipped' as const,
           reason: '이 세션에서 거부된 .ned/hooks.json 해시입니다.',
         }));
-        this.notify(project, normalizedPath, results);
+        this.notify(session, project, normalizedPath, results);
         return results;
       }
 
@@ -280,7 +328,7 @@ export class PostEditHooks {
           status: 'skipped' as const,
           reason: '사용자가 .ned/hooks.json 실행을 승인하지 않았습니다.',
         }));
-        this.notify(project, normalizedPath, results);
+        this.notify(session, project, normalizedPath, results);
         return results;
       }
     }
@@ -355,16 +403,17 @@ export class PostEditHooks {
       if (!tasks.size) this.activeTasks.delete(session);
     }
 
-    this.notify(project, normalizedPath, results);
+    this.notify(session, project, normalizedPath, results);
     return results;
   }
 
-  private notify(project: string, file: string, results: PostEditHookResult[]) {
+  private notify(session: string, project: string, file: string, results: PostEditHookResult[]) {
     if (!this.options.onHookResult || !results.length) return;
     const passed = results.filter(r => r.status === 'passed').length;
     const failed = results.filter(r => r.status === 'failed').length;
     const skipped = results.filter(r => r.status === 'skipped').length;
     this.options.onHookResult({
+      session,
       project,
       file,
       passed,

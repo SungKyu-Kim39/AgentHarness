@@ -361,6 +361,7 @@ export class HostTools {
     reservedPorts?: () => number[];
     onFileEdited?: (session: string, project: string, filePath: string) => void;
     onHookResult?: (summary: HookStatusSummary) => void;
+    onHookConfigChange?: () => void;
   }) {
     const internalPorts = () => [...(options.reservedPorts?.() ?? []), ...(this.url ? [Number(new URL(this.url).port)] : [])];
     this.desktop = new DesktopTools(root, resources, options.approve);
@@ -395,7 +396,7 @@ export class HostTools {
     this.astAudit = new AstAuditTools(root, resources, { approve: options.approve, verifyWorkspaceTools, resolveVenvPython: project => this.venv.resolveProjectPython(project).catch(() => undefined) });
     this.diagrams = new DiagramTools(root, resources, { verifyWorkspaceTools, verifyMcpRuntime: () => this.extensions.verifyRuntime(), approve: options.approve });
     this.apiTools = new ApiTools(resources, { approve: options.approve, approveExplicit: options.approveExplicit, reservedPorts: internalPorts });
-    this.postEditHooks = new PostEditHooks(root, resources, { approveExplicit: options.approveExplicit ?? options.approve, redactor: options.redactor, onHookResult: options.onHookResult });
+    this.postEditHooks = new PostEditHooks(root, resources, { approveExplicit: options.approveExplicit ?? options.approve, redactor: options.redactor, onHookResult: options.onHookResult, onConfigPresenceChange: options.onHookConfigChange });
   }
   async start(progress?: (done:number,total:number)=>void) {
     await this.skills.load(progress);
@@ -527,14 +528,24 @@ export class HostTools {
       }
       if (!a.id) throw new Error('worktree id가 필요합니다.');
       if (a.operation === 'diff') return JSON.stringify(await this.worktrees.diff(project, a.id, signal));
-      if (a.operation === 'apply') return JSON.stringify(await this.withEditQueue(() => this.worktrees.apply(session, project, a.id!, batchHooks, signal)));
+      if (a.operation === 'apply') {
+        const applied = await this.withEditQueue(() => this.worktrees.apply(session, project, a.id!, batchHooks, signal));
+        if (applied.status === 'applied' && Array.isArray(applied.paths)) {
+          for (const filePath of applied.paths) this.options.onFileEdited?.(session, project, filePath);
+        }
+        return JSON.stringify(applied);
+      }
       if (!await this.options.approve('Worktree 샌드박스 삭제', `프로젝트: ${project}\n샌드박스: ${a.id}\n반영하지 않은 샌드박스 변경도 제거됩니다.`, signal)) throw new Error('worktree 삭제를 승인하지 않았습니다.');
       return JSON.stringify(await this.worktrees.discard(project, a.id, signal));
     }
     if (name === 'spec_workflow') {
       const a = z.object({ operation: z.enum(['init', 'list', 'status', 'verify']), feature: z.string().max(80).optional(), title: z.string().max(120).optional(), goal: z.string().max(2000).optional() }).strict().parse(args);
       const runSpec = () => this.specs.call(session, project, a, batchHooks, signal);
-      return JSON.stringify(a.operation === 'init' ? await this.withEditQueue(runSpec) : await runSpec());
+      const result = a.operation === 'init' ? await this.withEditQueue(runSpec) : await runSpec();
+      if (result.status === 'created' && 'createdFiles' in result && Array.isArray(result.createdFiles)) {
+        for (const filePath of result.createdFiles) this.options.onFileEdited?.(session, project, filePath);
+      }
+      return JSON.stringify(result);
     }
     if (name === 'ast_search') {
       const a = z.object({ language: z.enum(['python', 'typescript', 'tsx', 'javascript', 'c', 'cpp', 'csharp', 'java', 'go', 'rust', 'html', 'css', 'json']), pattern: z.string().min(1).max(4000), paths: z.array(pathArg).max(100).optional(), rewrite: z.string().max(4000).optional(), apply: z.boolean().default(false) }).strict().parse(args);
@@ -545,7 +556,11 @@ export class HostTools {
           await this.checkpoints.autoCheckpointBeforeEdit(session, project, request, signal);
         } : undefined,
       }, signal);
-      return JSON.stringify(a.apply ? await this.withEditQueue(runAst) : await runAst());
+      const result = a.apply ? await this.withEditQueue(runAst) : await runAst();
+      if (result.status === 'applied' && 'paths' in result && Array.isArray(result.paths)) {
+        for (const filePath of result.paths) this.options.onFileEdited?.(session, project, filePath);
+      }
+      return JSON.stringify(result);
     }
     if (name === 'code_audit') {
       const a = z.object({ paths: z.array(pathArg).max(200).optional(), categories: z.array(z.enum(['security', 'secrets', 'quality', 'venv-ruff'])).max(4).optional() }).strict().parse(args);
@@ -553,7 +568,11 @@ export class HostTools {
     }
     if (name === 'diagram_generate') {
       const a = z.object({ format: z.enum(['drawio', 'mermaid-svg', 'mermaid-png']), outputPath: pathArg, source: z.union([z.string().min(1).max(200000), z.record(z.unknown())]) }).strict().parse(args);
-      return JSON.stringify(await this.diagrams.generate(session, project, a as any, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(fn) }));
+      const result = await this.diagrams.generate(session, project, a as any, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(fn) });
+      if (result.status === 'written' && typeof result.path === 'string') {
+        this.options.onFileEdited?.(session, project, result.path);
+      }
+      return JSON.stringify(result);
     }
     if (name === 'api_mock_server') {
       const a = z.object({ operation: z.enum(['start', 'status', 'stop']), id: z.string().uuid().optional(), specPath: pathArg.optional() }).strict().parse(args);
@@ -883,6 +902,8 @@ export class HostTools {
   editApprovalStatus() { return this.sessionEditGrant ? { mode: 'session-project' as const, ...this.sessionEditGrant } : { mode: 'ask' as const }; }
   revokeEditApproval() { this.sessionEditGrant = undefined; this.editGrant = undefined; this.editPolicyEpoch++; this.editPolicyAbort.abort(); this.editPolicyAbort = new AbortController(); }
   revokePostEditHookTrust() { return this.postEditHooks.revokeTrust(); }
+  hasConfiguredHooks(project: string) { return this.postEditHooks.hasConfiguredHooks(project); }
+  refreshConfiguredHooks(project: string) { return this.postEditHooks.refreshConfiguredHooks(project); }
   async close() {
     this.revokeEditApproval();
     this.accepting = false; this.editGrant = undefined; this.runs.clear();
