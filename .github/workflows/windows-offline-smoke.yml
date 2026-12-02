@@ -182,6 +182,7 @@ jobs:
             '^0\.4\.0$' { '0.3.16-rebuild1'; break }
             '^0\.4\.1$' { '0.4.0-rebuild6'; break }
             '^0\.4\.3$' { '0.4.2-rebuild3'; break }
+            '^0\.4\.5$' { '0.4.4-rebuild1'; break }
             '^(0\.[34]\.\d+)-rebuild(\d+)$' { $n = [int]$Matches[2]; if ($n -gt 1) { "$($Matches[1])-rebuild$($n - 1)" } else { $Matches[1] }; break }
             '^0\.([34])\.(\d+)$' { "0.$($Matches[1]).$([int]$Matches[2] - 1)"; break }
             default { throw "Unsupported artifact version: $env:NED_ARTIFACT_VERSION" }
