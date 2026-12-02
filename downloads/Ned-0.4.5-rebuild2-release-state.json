@@ -20,7 +20,7 @@
     "sha256": "f21e24949799fe3449e97a140af165acb99f216cb4ded1d8258cf33cf157dd27"
   },
   "releaseReady": false,
-  "isPrerelease": true,
+  "isPrerelease": false,
   "releaseAssetCount": 7,
   "assets": [
     {
