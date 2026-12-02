@@ -13,10 +13,10 @@ import { DataApps } from '../distribution/data-apps';
 import { ProjectCheckpoints } from '../distribution/checkpoints';
 import { WorktreeSandbox } from '../distribution/worktree-sandbox';
 import { randomUUID } from 'node:crypto';
-import { HostTools } from '../distribution/host-tools';
+import { HostTools, hostTools } from '../distribution/host-tools';
+import { extensionTools } from '../src/main/mcp-extensions';
 import { SpecWorkflow } from '../distribution/spec-workflow';
 import { AstAuditTools } from '../distribution/ast-audit';
-import { DocumentTools } from '../distribution/document-tools';
 import { DiagramTools, buildDrawioXml, mermaidToDrawioSpec } from '../distribution/diagram-tools';
 import { ApiTools } from '../distribution/api-tools';
 import { OfflineSkills } from '../src/main/skills';
@@ -258,33 +258,16 @@ test('AstAuditTools performs structural search/rewrite and catches security/secr
   assert.equal(audit.findings.filter((f: any) => f.rule === 'SEC-HARDCODED-SECRET').length, 1);
 });
 
-test('DocumentTools creates and reads Korean HWPX documents and blocks macro formats', async t => {
-  const { root, project } = await makeTempWorkspace(t, 'ned-doc-');
-  const stageNode = path.resolve('.cache/workspace-tools-stage/node');
-  const hasKordoc = await lstat(path.join(stageNode, 'node_modules/kordoc/dist/index.js')).then(() => true, () => false);
-  const docs = new DocumentTools(root, '', {
-    approve: async () => true,
-    ...(hasKordoc ? { nodeDir: stageNode } : {}),
-  });
-  t.after(() => docs.close());
-
-  await assert.rejects(
-    docs.write('ses1', project, { format: 'xlsx', outputPath: 'macro.xlsm', spec: {} }),
-    /확장자는 \.xlsx/,
-  );
-
-  const written = await docs.write('ses1', project, {
-    format: 'hwpx',
-    outputPath: 'reports/weekly.hwpx',
-    spec: { title: '주간 업무 보고', markdown: '# 주간 업무 보고\n\n- 사내 PyPI 연동 완료\n- 한글 문서 자동화 검증' },
-  });
-  assert.equal(written.status, 'written');
-  assert.ok(written.bytes > 100);
-
-  const readBack = await docs.readExtended(project, { path: 'reports/weekly.hwpx' });
-  assert.equal(readBack.status, 'ok');
-  assert.match(readBack.markdown, /주간 업무 보고/);
-  assert.match(readBack.markdown, /사내 PyPI/);
+test('Office/HWP/PDF document tools are removed and browser_check is consolidated to Playwright only', () => {
+  assert.equal(hostTools.some(tool => tool.name === 'document_read' || tool.name === 'document_write'), false);
+  assert.equal(extensionTools.some(tool => tool.name === 'document_read'), false);
+  const browserCheck = extensionTools.find(tool => tool.name === 'browser_check');
+  assert.ok(browserCheck);
+  const props = (browserCheck.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+  assert.equal('backend' in props, false);
+  assert.equal('performance' in props, false);
+  assert.equal('url' in props, true);
+  assert.equal('screenshot' in props, true);
 });
 
 test('DiagramTools generates valid editable .drawio XML from structured spec and Mermaid flowchart', async t => {
@@ -372,19 +355,14 @@ test('ApiTools runs local OpenAPI mock server, verifies schema contracts, and ga
 test('skill-routing automatically selects 0.4.0 skills and conditionally gates specialized 0.4.0 tools', async () => {
   const skills = new OfflineSkills(path.resolve('vendor/skills'));
   await skills.load();
-  assert.equal(skills.catalog().length, 79);
+  assert.equal(skills.catalog().length, 50);
 
   const pypiCtx = await automaticSkillContext(skills, [{ role: 'user', content: '사내 PyPI로 numpy 설치하고 패키지 API 문서 확인해줘' }]);
   assert.match(pypiCtx ?? '', /python-intranet-venv/);
 
-  const hwpCtx = await automaticSkillContext(skills, [{ role: 'user', content: '주간보고 HWPX 양식 채우고 엑셀 보고서 만들어줘' }]);
-  assert.match(hwpCtx ?? '', /korean-office-docs/);
-
   const diagCtx = await automaticSkillContext(skills, [{ role: 'user', content: '시스템 아키텍처 drawio 설계도 그려줘' }]);
   assert.match(diagCtx ?? '', /architecture-diagramming/);
 
-  assert.equal(specializedToolRequested('ned_host_document_write', '함수 버그 고쳐줘'), false);
-  assert.equal(specializedToolRequested('ned_host_document_write', '엑셀 보고서 생성해줘'), true);
   assert.equal(specializedToolRequested('ned_host_diagram_generate', '일반 리팩터링'), false);
   assert.equal(specializedToolRequested('ned_host_diagram_generate', 'Mermaid 다이어그램 그려줘'), true);
   assert.equal(specializedToolRequested('ned_host_api_mock_server', '일반 코드 수정'), false);
@@ -394,7 +372,6 @@ test('skill-routing automatically selects 0.4.0 skills and conditionally gates s
     messages: [{ role: 'user', content: '이 함수의 null 체크 버그를 고쳐줘' }],
     tools: [
       { function: { name: 'ned_host_patch_file' } },
-      { function: { name: 'ned_host_document_write' } },
       { function: { name: 'ned_host_diagram_generate' } },
       { function: { name: 'ned_host_api_mock_server' } },
     ],
@@ -514,17 +491,6 @@ test('code_audit and document_read(docling) require approval for project Python,
   // Explicit venv-ruff requires host approval.
   await assert.rejects(auditTool.audit(project, { categories: ['venv-ruff'] }), /취소/);
   assert.equal(approvePrompts, 1);
-
-  // document_read(mode: "docling") requires host approval before invoking project Python.
-  await writeFile(path.join(project, 'doc.pdf'), '%PDF-1.4\n');
-  let docApprove = 0;
-  const docs = new DocumentTools(root, root, {
-    approve: async () => { docApprove++; return false; },
-    resolveVenvPython: async () => ({ kind: 'venv', prefix: path.join(project, '.venv'), python: 'python3' }),
-  });
-  t.after(() => docs.close());
-  await assert.rejects(docs.readExtended(project, { path: 'doc.pdf', mode: 'docling' }), /취소/);
-  assert.equal(docApprove, 1);
 
   // Missing Content-Type header must NOT be forged as application/json by requestJSON.
   const { createServer } = await import('node:http');
@@ -895,21 +861,7 @@ test('0.4.4 hardening: mock slot cap, document/diagram write reservation, HWPX Z
   assert.equal(created.status, 'written');
   assert.equal(reserved.has('ok.drawio'), false);
 
-  // 3. HWPX Python fallback rejects ZIP bomb exceeding 64 MiB uncompressed limit.
-  const bombPath = path.join(project, 'bomb.hwpx');
-  const bombReq = path.join(project, 'bomb-req.json');
-  execFileSync('python3', ['-c', `
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1], 'w', compression=zipfile.ZIP_DEFLATED) as z:
-    z.writestr('Contents/section0.xml', b'<p><t>' + (b'A' * (65 * 1024 * 1024)) + b'</t></p>')
-`, bombPath]);
-  await writeFile(bombReq, JSON.stringify({ action: 'read', input: bombPath, python: 'python3', nodeDir: '' }));
-  assert.throws(
-    () => execFileSync(process.execPath, [path.resolve('distribution/kordoc-worker.mjs'), bombReq], { encoding: 'utf8', stdio: 'pipe' }),
-    /64 MiB/,
-  );
-
-  // 4. trustedCaCertificates returns deduplicated non-empty CA PEMs.
+  // 3. trustedCaCertificates returns deduplicated non-empty CA PEMs.
   const { trustedCaCertificates } = await import('../src/main/tls-ca');
   const cas = trustedCaCertificates();
   assert.ok(Array.isArray(cas) && cas.length > 0);

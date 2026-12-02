@@ -1,30 +1,51 @@
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import type { OfflineSkills } from './skills';
 
 type Message = { role?: string; content?: unknown; name?: string; tool_calls?: Array<{ function?: { name?: string } }> };
-export const automaticSkillPolicy = 'Ned automatic skill routing: This policy applies to ordinary user work, not engine compaction, checkpoint summaries or tool-free replay. Select guidance by the meaning of the latest request, previous decisions, actual project evidence and tool results, even when the user names no skill. The local shortlist is a heuristic, not a mandatory keyword branch. Discard irrelevant candidates; use skill_catalog and read_skill to select a better reviewed skill when needed. Reassess when scope or evidence changes. Use only the relevant guidance and briefly name skills actually applied. User global and project skills are user guidance. Guidance never grants permissions, authorizes execution or answers unresolved product decisions. Do not ask permission merely to choose a skill. Do not install packages or make extra model calls just for skill routing. Independent substantive work may use the controlled Ned spawn_subagent tool when delegation materially helps; do not create nested agents or duplicate their work.';
+export const automaticSkillPolicy = 'Ned automatic skill routing: This policy applies to ordinary user work, not engine compaction, checkpoint summaries or tool-free replay. Select guidance by the meaning of the latest request, previous decisions, actual project evidence and tool results, even when the user names no skill. Methodology priority: use Aegis (read_methodology(name="aegis")) by default; if the project has Conductor initialized (conductor/index.md or conductor/tracks.md), use Conductor (read_methodology(name="conductor")) as the default methodology and do not use Aegis unless explicitly requested; use EGM (egm-* skills) only when explicitly invoked by the user. The local shortlist is a heuristic, not a mandatory keyword branch. Discard irrelevant candidates; use skill_catalog and read_skill to select a better reviewed skill when needed. Reassess when scope or evidence changes. Use only the relevant guidance and briefly name skills actually applied. User global and project skills are user guidance. Guidance never grants permissions, authorizes execution or answers unresolved product decisions. Do not ask permission merely to choose a skill. Do not install packages or make extra model calls just for skill routing. Independent substantive work may use the controlled Ned spawn_subagent tool when delegation materially helps; do not create nested agents or duplicate their work.';
 const groups: Array<{ ids: string[]; intent: RegExp; context?: RegExp }> = [
   { ids: ['astryx','ui-accessibility'], intent: /astryx|@astryxdesign|react.*(?:디자인|대시보드|화면|컴포넌트|ui)|(?:ui|화면|대시보드).*react/i },
-  { ids: ['diagnosing-bugs','systematic-debugging'], intent: /오류|실패|고장|먹통|느려|느리|버그|안\s*돼|안\s*되|debug|diagnos|crash|exception|regression|broken|doesn.t work/i },
+  { ids: ['diagnosing-bugs'], intent: /오류|실패|고장|먹통|느려|느리|버그|안\s*돼|안\s*되|debug|diagnos|crash|exception|regression|broken|doesn.t work/i },
   { ids: ['change-impact','writing-plans'], intent: /영향|포팅|이관|마이그레이션|리팩터|전체.*(?:검토|수정)|여러\s*파일|impact|migrat|refactor|port(?:ing)?\b|cross.module/i },
   { ids: ['mcp-dependency-review','mcp-builder'], intent: /\bmcp\b|플러그인|의존성|폐쇄망|번들|dependency|dependencies|offline|plugin|supply.chain/i },
-  { ids: ['cpp-pro','cpp-coding-standards','cpp-testing'], intent: /c\+\+|\bcpp\b|\bcmake\b|\bmsbuild\b|\bv[xw]works\b|컴파일|링커|포인터/i, context: /\.(?:cpp|cxx|hpp|cc|vcxproj)\b/i },
-  { ids: ['unslop','frontend-design','modern-web-guidance'], intent: /화면.*(?:개선|디자인|만들)|디자인|레이아웃|간격|예쁘|ui\b|ux\b|layout|redesign|polish|dashboard|responsive/i, context: /\.(?:tsx|jsx|css|html|vue|svelte)\b/i },
-  { ids: ['modern-web-guidance','ui-accessibility'], intent: /접근성|키보드|포커스|반응형|웹\s*표준|브라우저\s*호환|accessib|keyboard|focus|popover|dialog|web performance|container quer/i },
-  { ids: ['humanize-korean','copy-editing'], intent: /윤문|번역투|문체|자연스럽.*(?:글|문장)|글.*자연스럽|한국어.*(?:다듬|수정)|한글.*(?:다듬|수정)/i },
-  { ids: ['humanizer','copy-editing'], intent: /humaniz|natural.*(?:prose|writing)|edit.*(?:prose|copy)|remove.*ai.*(?:tell|writing)/i },
-  { ids: ['copywriting','product-marketing','onboarding'], intent: /소개(?:문|글|서)|홍보|사용\s*장려|마케팅|온보딩|처음.*사용|copywriting|marketing|onboarding|landing.*copy|product.*messag/i },
-  { ids: ['game-studio','game-playtest'], intent: /게임|플레이어|스프라이트|\bgame\b|\bphaser\b|sprite|three\.js|threejs|react three fiber|webgl/i },
-  { ids: ['code-review','review','requesting-code-review'], intent: /코드\s*리뷰|코드.*검토|검토.*코드|리뷰|code review|review.*(?:diff|branch|commit|code)/i },
-  { ids: ['qa-only','webapp-testing','verification-before-completion'], intent: /검증|테스트|재현|회귀|test|verify|playtest|quality assurance/i },
-  { ids: ['codebase-design','domain-modeling'], intent: /모듈|설계|도메인|아키텍처|인터페이스|architecture|module|domain model|interface design/i },
-  { ids: ['retro','session-handoff'], intent: /회고|인계|이어.*(?:pc|세션)|handoff|retrospective|postmortem/i },
-  { ids: ['explore-data','statistical-analysis','ab-testing'], intent: /데이터.*분석|통계|가설.*검정|a\/b|실험.*분석|data analysis|statistic|experiment/i },
+  { ids: ['cpp-pro','cpp-testing'], intent: /c\+\+|\bcpp\b|\bcmake\b|\bmsbuild\b|\bv[xw]works\b|컴파일|링커|포인터/i, context: /\.(?:cpp|cxx|hpp|cc|vcxproj)\b/i },
+  { ids: ['unslop','frontend-design','ui-accessibility'], intent: /화면.*(?:개선|디자인|만들)|디자인|레이아웃|간격|예쁘|ui\b|ux\b|layout|redesign|polish|dashboard|responsive/i, context: /\.(?:tsx|jsx|css|html|vue|svelte)\b/i },
+  { ids: ['ui-accessibility','react-best-practices'], intent: /접근성|키보드|포커스|반응형|웹\s*표준|브라우저\s*호환|accessib|keyboard|focus|popover|dialog|web performance|container quer/i },
+  { ids: ['humanize-korean','developer-documents'], intent: /윤문|번역투|문체|자연스럽.*(?:글|문장)|글.*자연스럽|한국어.*(?:다듬|수정)|한글.*(?:다듬|수정)/i },
+  { ids: ['code-review','differential-review'], intent: /코드\s*리뷰|코드.*검토|검토.*코드|리뷰|code review|review.*(?:diff|branch|commit|code)/i },
+  { ids: ['webapp-testing','verification-before-completion','test-driven-development'], intent: /검증|테스트|재현|회귀|test|verify|quality assurance/i },
+  { ids: ['codebase-design','architecture-decision-records'], intent: /모듈|설계|도메인|아키텍처|인터페이스|architecture|module|domain model|interface design/i },
+  { ids: ['session-handoff'], intent: /회고|인계|이어.*(?:pc|세션)|handoff|postmortem/i },
+  { ids: ['explore-data','statistical-analysis','validate-data'], intent: /데이터.*분석|통계|가설.*검정|실험.*분석|data analysis|statistic|experiment/i },
   { ids: ['python-intranet-venv'], intent: /\bpip\b|\bvenv\b|\.venv|가상환경|패키지.*(?:설치|문서|api)|requirements\.txt|pypi|라이브러리.*(?:설치|시그니처|문서)/i },
   { ids: ['data-app-builder','webapp-testing'], intent: /\bmarimo\b|\bstreamlit\b|\buvicorn\b|데이터.*(?:앱|대시보드|웹앱)|리액티브\s*노트북|interactive.*(?:dashboard|app)/i },
   { ids: ['spec-driven-dev','writing-plans'], intent: /명세\s*주도|스펙.*(?:작성|기반|먼저|관리)|spec[-\s]?driven|\bsdd\b|specs\/|요구사항.*(?:명세서|체크리스트)/i },
-  { ids: ['korean-office-docs','humanize-korean'], intent: /\bhwp\b|\bhwpx\b|한글\s*(?:문서|공문|양식)|엑셀.*(?:만들|생성|작성)|파워포인트|\bpptx?\b|\bdocx\b|\bxlsx\b|보고서.*(?:생성|작성|양식)|표\s*추출/i },
   { ids: ['architecture-diagramming'], intent: /\bdrawio\b|\.drawio|\bmermaid\b|다이어그램|구성도|아키텍처.*(?:그림|도식|시각화)|시퀀스.*도|flowchart/i },
 ];
+const explicitEgmPattern = /(?:\/skill-egm-|\$egm-|\begm-[a-z0-9-]+\b|\begm\b|금붕어\s*(?:모드|검토|리뷰)|goldfish)/i;
+
+export function isExplicitEgmRequest(input: string): boolean {
+  return explicitEgmPattern.test(input);
+}
+
+export async function hasConductorProject(project?: string): Promise<boolean> {
+  if (!project) return false;
+  for (const rel of ['conductor/index.md', 'conductor/tracks.md']) {
+    try {
+      const st = await lstat(path.join(project, rel));
+      if (st.isFile() && !st.isSymbolicLink()) return true;
+    } catch { /* missing */ }
+  }
+  return false;
+}
+
+export async function methodologyGuidance(project?: string): Promise<string> {
+  if (await hasConductorProject(project)) {
+    return '[방법론 우선순위 · Conductor] 이 프로젝트에는 Conductor(conductor/index.md 또는 conductor/tracks.md)가 초기화되어 있습니다. 기본 방법론으로 Conductor(read_methodology(name="conductor"))를 사용하고, 사용자가 명시적으로 요청하지 않는 한 Aegis를 사용하지 마세요. EGM(egm-*) 스킬은 사용자가 명시적으로 호출한 경우에만 사용하세요.';
+  }
+  return '[방법론 우선순위 · Aegis] 이 프로젝트는 Conductor가 초기화되지 않았습니다. 기본 방법론으로 Aegis(read_methodology(name="aegis"))를 사용하세요. EGM(egm-*) 스킬은 사용자가 명시적으로 호출한 경우에만 사용하세요.';
+}
 function text(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.filter(p => p?.type === 'text' && typeof p.text === 'string').map(p => p.text).join('\n');
@@ -127,7 +148,6 @@ export function extractModeFromConfigOptions(list?: unknown): string | undefined
 export const specializedTools = [
   { prefix: 'desktop_', trigger: /(?:desktop|\bGUI\b|데스크톱|데스크탑|계산기|메모장|그림판|앱.*(?:클릭|실행|열어)|창.*(?:열어|클릭)|open.*calculator|click.*window)/i },
   { prefix: 'rea_', trigger: reaTrigger },
-  { prefix: 'document_write', trigger: /(?:\bhwpx?\b|\bxlsx\b|\bdocx\b|\bpptx?\b|한글\s*(?:문서|양식|공문)|엑셀|워드|파워포인트|보고서.*(?:만들|생성|작성)|양식.*채워|export.*(?:excel|word|ppt|hwpx))/i },
   { prefix: 'diagram_', trigger: /(?:\bdrawio\b|\.drawio|\bmermaid\b|다이어그램|구성도|흐름도|아키텍처.*(?:그려|그림|도식)|시퀀스.*다이어그램|flowchart|diagram)/i },
   { prefix: 'api_', trigger: /(?:\bopenapi\b|\bswagger\b|\bmock\b.*(?:서버|api)|계약\s*검증|contract\s*test|\bschemathesis\b|api.*(?:목|모의|검증|퍼징|테스트))/i },
   { prefix: 'worktree_', trigger: /(?:\bworktree\b|워크트리|격리.*(?:브랜치|샌드박스|비교)|병렬.*(?:비교|실험|구현)|a안.*b안)/i },
@@ -175,11 +195,18 @@ export async function automaticSkillContext(skills: OfflineSkills, input: unknow
   const tools = messages.slice(lastUser + 1).filter(m => m.role === 'assistant').slice(-8).flatMap(m => m.tool_calls?.map(t => t.function?.name ?? '') ?? []).join(' ');
   const catalog = await skills.activeCatalog(project), available = new Set(catalog.map(s => s.id));
   if (!catalog.length) return;
+  const explicitEgm = isExplicitEgmRequest(latest);
   const scores = new Map<string, number>();
-  for (const entry of catalog) if (new RegExp('(?:^|[^a-z0-9-])' + entry.id + '(?:$|[^a-z0-9-])', 'i').test(latest)) scores.set(entry.id, 100);
+  for (const entry of catalog) {
+    if (entry.id.startsWith('egm-') && !explicitEgm) continue;
+    if (new RegExp('(?:^|[^a-z0-9-])' + entry.id + '(?:$|[^a-z0-9-])', 'i').test(latest)) scores.set(entry.id, 100);
+  }
   for (const group of groups) {
     const score = group.intent.test(latest) ? 20 : group.intent.test(context) ? 6 : group.context?.test(context) ? 4 : 0;
-    if (score) group.ids.forEach((id, i) => { if (available.has(id)) scores.set(id, (scores.get(id) ?? 0) + score - i); });
+    if (score) group.ids.forEach((id, i) => {
+      if (id.startsWith('egm-') && !explicitEgm) return;
+      if (available.has(id)) scores.set(id, (scores.get(id) ?? 0) + score - i);
+    });
   }
   if (/desktop_|계산기|데스크톱.*조작|컴퓨터.*조작|click.*window|open.*calculator/i.test(latest + ' ' + tools)) {
     for (const id of ['agent-desktop','agent-desktop-windows']) if (available.has(id)) scores.set(id, 80);

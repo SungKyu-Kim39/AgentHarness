@@ -132,12 +132,21 @@ rl.on('line', line => {
   });
   t.after(() => extensions.close());
 
-  const result = await extensions.call('browser_check', { url: `http://127.0.0.1:${port}/`, backend: 'playwright', screenshot: true }, project);
+  const result = await extensions.call('browser_check', { url: `http://127.0.0.1:${port}/`, screenshot: true }, project);
   assert.equal(result.isError, undefined);
   const combined = result.content.filter(c => c.type === 'text').map(c => c.text).join('\n');
   assert.match(combined, /sibling-resolved/);
   assert.match(combined, /Source: playwright MCP/);
   assert.ok(result.content.some(c => c.type === 'image'));
+
+  // Consolidated browser_check rejects removed devtools backend and document_read is no longer exposed
+  await assert.rejects(
+    () => extensions.call('browser_check', { url: `http://127.0.0.1:${port}/`, backend: 'devtools' }, project),
+  );
+  await assert.rejects(
+    () => extensions.call('document_read', { path: 'README.md' }, project),
+    /등록되지 않은 확장 도구/,
+  );
 });
 
 test('browser_check records sanitized diagnostic markers without raw paths or secrets on worker exit', async t => {
@@ -183,7 +192,7 @@ test('browser_check records sanitized diagnostic markers without raw paths or se
   t.after(() => extensions.close());
 
   await assert.rejects(
-    () => extensions.call('browser_check', { url: `http://127.0.0.1:${port}/`, backend: 'playwright' }, project),
+    () => extensions.call('browser_check', { url: `http://127.0.0.1:${port}/` }, project),
     /MCP 프로세스가 종료되었습니다\. \[MODULE_NOT_FOUND, Cannot find module\]/,
   );
   const rawDiag = await readFile(path.join(state, 'diagnostics/mcp-extensions-status.json'), 'utf8');

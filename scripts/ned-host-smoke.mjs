@@ -50,6 +50,40 @@ export function verifyUserMcpPreload(bytes) {
   return { passed: true, exposed: 'nedMcp.request', channel: 'ned-user-mcp' };
 }
 
+/** The sandboxed status HUD preload can use Electron's runtime IPC only. */
+export function verifyHudPreload(bytes) {
+  const reply = Symbol('Ned HUD IPC reply');
+  let api;
+  let invoked;
+  let registeredChannel;
+  let removedChannel;
+  const electron = {
+    contextBridge: { exposeInMainWorld(name, value) { if (name === 'nedHud') api = value; } },
+    ipcRenderer: {
+      invoke(...args) { invoked = args; return reply; },
+      on(channel) { registeredChannel = channel; },
+      removeListener(channel) { removedChannel = channel; },
+    },
+  };
+  const context = vm.createContext({ exports: {}, require(id) {
+    if (id !== 'electron') throw new Error('Unexpected HUD preload dependency: ' + id);
+    return electron;
+  } });
+  new vm.Script(Buffer.from(bytes).toString('utf8'), { filename: 'hud-preload.cjs' }).runInContext(context, { timeout: 1000 });
+  if (typeof api?.snapshot !== 'function' || typeof api?.close !== 'function' || typeof api?.onUpdate !== 'function') {
+    throw new Error('HUD preload did not expose the expected status bridge');
+  }
+  if (api.snapshot() !== reply || invoked?.[0] !== 'ned-hud' || invoked[1] !== 'snapshot') {
+    throw new Error('HUD preload snapshot IPC mismatch');
+  }
+  const off = api.onUpdate(() => {});
+  off();
+  if (registeredChannel !== 'ned-hud-update' || removedChannel !== 'ned-hud-update') {
+    throw new Error('HUD preload update subscription mismatch');
+  }
+  return { passed: true, exposed: 'nedHud', channel: 'ned-hud' };
+}
+
 if (process.argv[1] === import.meta.filename) {
   console.log(JSON.stringify(verifyBundledHost(await readFile(process.argv[2]))));
 }

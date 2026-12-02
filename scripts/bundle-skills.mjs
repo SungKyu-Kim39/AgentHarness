@@ -19,8 +19,6 @@ const sources = {
   wshobson: ['wshobson/agents', '9c61ab243def98f72da12abd41cfcf5bcd91af9d', '.cache/skill-research/wshobson'],
   trailofbits: ['trailofbits/skills', 'e4dd0bb5b15535f7c5a0834187dffba6ac37e4ff', '.cache/skill-research/trailofbits'],
   anthropicWork: ['anthropics/knowledge-work-plugins', 'e605d8ddbfb688da57dfaaceebd93f12a64ef1d3', '.cache/skill-research/anthropicWork'],
-  marketing: ['coreyhaines31/marketingskills', '9d6d7ce8d18eb155dc2f9762435f097e60cdad7c', '.cache/skill-research/marketing'],
-  vercelInterface: ['vercel-labs/web-interface-guidelines', '434b7f91364665f2f733b310ec54809bf8f37937', '.cache/skill-research/vercelInterface'],
 };
 const sourceArchiveHashes = {
   agentDesktop: 'b8e5c536ba6e66f2e82b6863c198e06f1d11fcdfc100d44de0a871a38a82dc7f',
@@ -29,18 +27,13 @@ const sourceArchiveHashes = {
   wshobson: 'b5bcfff7fcba3c8ae961a860e03b0900a3c8bdfc1773ca0e2d787bc8c5f2c5f2',
   trailofbits: 'ef7634604172b06f8fec967c726d0402f8f616d2dff9eae7eb1156e1c6e3ae4b',
   anthropicWork: '45429c6ef7dba465cba93eec02d4cf09822b9c783630e94c7c5312d7d5fc3fe9',
-  marketing: '48a1f6187dff0eb9176e6d38906dbcb5e2581a08716c56f8cc3ee2f17f0791d6',
-  vercelInterface: 'f0f61f41f0b53522eb065b268e18a617bf2cacb54d9502ed6b7411cb62de8745',
 };
 const definitions = [
   ['agent-desktop','agentDesktop','skills/agent-desktop','데스크톱 UI 작업','승인한 창의 접근성 트리·qualified ref·의미 기반 동작·결과 확인'],
   ['agent-desktop-windows','agentDesktop','skills/agent-desktop-windows','Windows UI 자동화','Windows UIA 지원 범위·권한·대화형 세션·안전한 재관찰'],
-  ['goal-framing','aegis','skills/goal-framing','요구사항 구체화','자연어 아이디어를 목적·범위·수용 기준으로 정리'],
   ['writing-plans','aegis','skills/writing-plans','구현 계획','여러 파일 변경을 검증 가능한 단계로 나누기'],
   ['test-driven-development','aegis','skills/test-driven-development','테스트 주도 개발','실패 재현·회귀 테스트·최소 구현'],
-  ['systematic-debugging','aegis','skills/systematic-debugging','원인 기반 디버깅','오류 로그와 재현으로 원인을 검증'],
   ['verification-before-completion','aegis','skills/verification-before-completion','완료 전 검증','실제 실행 근거와 미실행 검증 구별'],
-  ['requesting-code-review','aegis','skills/requesting-code-review','코드 리뷰','변경 영향·버그·회귀 위험 검토'],
   ['skill-creator','openai','skills/.system/skill-creator','스킬 작성','팀의 반복 개발 절차를 프로젝트 스킬로 제안'],
   ['security-best-practices','openai','skills/.curated/security-best-practices','보안 구현 검토','언어·프레임워크에 맞는 보안 점검'],
   ['security-threat-model','openai','skills/.curated/security-threat-model','위협 모델','신뢰 경계·데이터 흐름·공격 경로 검토'],
@@ -50,7 +43,6 @@ const definitions = [
   ['developer-documents','local','skills/developer-documents','개발 문서','요구사항·설계·운영·검증 문서의 구조화'],
   ['ui-accessibility','local','skills/ui-accessibility','UI 사용성·접근성','키보드·포커스·상태·반응형 동작 검토'],
   ['react-best-practices','vercel','skills/react-best-practices','React 품질','렌더링·데이터 흐름·성능 검토'],
-  ['composition-patterns','vercel','skills/composition-patterns','컴포넌트 구조','재사용 가능한 구성과 복잡성 관리'],
   ['postgres-best-practices','postgres','skills/supabase-postgres-best-practices','PostgreSQL 품질','SQL·인덱스·트랜잭션·권한 검토'],
   ['rag-search-quality','qdrant','skills/qdrant-search-quality','검색 품질','임베딩·청킹·관련성·회귀 평가; OpenViking에 원리 적용'],
   ['cpp-pro','jeffallan','skills/cpp-pro','C++ 구현·성능','C++ 코드·자원 수명·동시성·빌드 문제; 기존 SDK·컴파일러 표준 유지'],
@@ -67,12 +59,9 @@ const definitions = [
   ['validate-data','anthropicWork','data/skills/validate-data','분석 결과 검증','조인·분모·기간·편향·계산·시각화·결론의 근거와 재현성 검토'],
   ['data-visualization','anthropicWork','data/skills/data-visualization','데이터 시각화','로컬 결과의 차트·축·단위·불확실성·접근성; 외부 CDN 없는 산출물'],
   ['statistical-analysis','anthropicWork','data/skills/statistical-analysis','통계 해석','분포·이상치·가설 검정·효과 크기·신뢰 구간·표본·인과 해석의 한계'],
-  ['ab-testing','marketing','skills/ab-testing','A/B 실험 설계·판정','가설·무작위 배정·MDE·검정력·표본 수·가드레일·중지 규칙; 로컬 계산 예제'],
-  ['web-design-guidelines','vercelInterface','.','UI 품질 검토','로컬 고정 UI 규칙으로 접근성·포커스·폼·상태·반응형·성능·한국어 사용성 검토'],
   ['python-intranet-venv','local','skills/python-intranet-venv','사내 PyPI .venv 및 패키지 API 역추적','사내 PyPI 미러 라우팅으로 .venv를 구성하고 설치된 패키지의 실물 AST 시그니처와 독스트링을 오프라인 조회'],
   ['data-app-builder','local','skills/data-app-builder','대화형 데이터 앱 구축·프리뷰','marimo·Streamlit·Uvicorn 로컬 데이터 앱을 작성하고 루프백 프리뷰와 브라우저 점검으로 자가 검증'],
   ['spec-driven-dev','local','skills/spec-driven-dev','명세 주도 개발(SDD)','specs/<feature>/ 아래 spec.md·plan.md·tasks.md를 체계적으로 관리하고 완료 전 정합성 검증'],
-  ['korean-office-docs','local','skills/korean-office-docs','한글·오피스 문서 양방향 자동화','HWP·HWPX·PDF 표 읽기 및 XLSX·DOCX·PPTX·HWPX 보고서와 양식을 오피스 미설치 환경에서 생성·편집'],
   ['architecture-diagramming','local','skills/architecture-diagramming','오프라인 다이어그램 및 .drawio 설계도','실제 코드 근거로 편집 가능한 .drawio XML 설계도와 오프라인 Mermaid SVG/PNG 이미지 생성'],
 ];
 async function tree(root) {

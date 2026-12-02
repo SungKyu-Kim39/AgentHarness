@@ -20,6 +20,7 @@ import { migrateLegacy, migrationNeedsBootstrap } from './migration';
 import { PermissionPolicy, permissionModes, type PermissionMode } from './permission-policy';
 import { withTopmostDialogOwner } from './topmost-dialog';
 import { UserMcpWindow } from './user-mcp-window';
+import { HudWindow } from './hud-window';
 declare const NED_VERSION: string;
 app.setName('Ned');
 app.setAppUserModelId('com.lig.ned');
@@ -51,6 +52,7 @@ const configurationRestart = new ConfigurationRestart(replaceConfiguration, () =
 const startup = new StartupWindow();
 const studio = new OpenVikingStudio(event => { void atomicJSON(path.join(root,'openviking/studio-status.json'),{schemaVersion:1,recordedAt:new Date().toISOString(),...event}).catch(()=>{}); });
 const userMcpWindow = new UserMcpWindow();
+const hudWindow = new HudWindow();
 const messageBox = (options: Electron.MessageBoxOptions) => startup.duringDialog(() => withTopmostDialogOwner(owner => dialog.showMessageBox(owner, options)));
 const openDialog = (options: Electron.OpenDialogOptions) => startup.duringDialog(() => withTopmostDialogOwner(owner => dialog.showOpenDialog(owner, options)));
 if (!app.requestSingleInstanceLock()) app.exit(0);
@@ -66,7 +68,7 @@ async function shutdown() {
   try {
     // Ask the editor to close normally; its own close UI protects unsaved buffers.
     if (editor && editor.exitCode === null && editor.signalCode === null) throw new Error('편집기에서 저장을 확인한 뒤 창을 닫아 주세요. 편집기 종료와 함께 Ned 서비스도 종료됩니다.');
-    studio.close(); userMcpWindow.close(); await owner?.close(); await getRuntime().close(); await network.close();
+    hudWindow.close(); studio.close(); userMcpWindow.close(); await owner?.close(); await getRuntime().close(); await network.close();
     closed = true; startup.close(); tray?.destroy();
   } catch (error) {
     quitting = false;
@@ -206,9 +208,19 @@ async function start() {
     } catch (error) { await messageBox({ type: 'error', title: 'Ned 프로젝트 열기', message: errorMessage(error) }); }
   };
   permissions.onChange(updatePermissionMenu);
+  const updateHudMenu = (visible: boolean) => {
+    const item = trayMenu?.getMenuItemById('hud-toggle');
+    if (item) item.checked = visible;
+    if (tray && !tray.isDestroyed() && trayMenu) tray.setContextMenu(trayMenu);
+  };
+  hudWindow.setVisibilityListener(updateHudMenu);
   trayMenu = Menu.buildFromTemplate([
     { label: 'Ned ' + NED_VERSION + ' · Zed + OpenCode', enabled: false },
     { label: '프로젝트 폴더 열기', click: openProject },
+    { id: 'hud-toggle', label: '상태 관제 바 표시', type: 'checkbox', checked: false, click: () => {
+      if (quitting || configurationRestart.pending) return;
+      hudWindow.toggle(() => runtime.hudSnapshot(), listener => runtime.onHudChange(listener), icon);
+    } },
     { label: '사용자 MCP 관리', click: () => { if (!quitting && !configurationRestart.pending) userMcpWindow.open(runtime.userMcp, icon); } },
     { id: 'permissions', label: '권한', submenu: [
       ...permissionModes.map(mode => ({ id: 'permission-' + mode.value, label: mode.name, type: 'radio' as const, checked: permissions.mode === mode.value, click: () => setPermission(mode.value) })),
@@ -292,6 +304,6 @@ start().catch(async error => {
   await app.whenReady();
   startup.close();
   await messageBox({ type: 'error', title: 'Ned 시작 실패', message: errorMessage(error) });
-  try { studio.close(); await owner?.close(); await getRuntime().close(); await network.close(); } catch {}
+  try { hudWindow.close(); studio.close(); userMcpWindow.close(); await owner?.close(); await getRuntime().close(); await network.close(); } catch {}
   closed = true; app.quit();
 });

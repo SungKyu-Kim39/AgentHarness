@@ -1,6 +1,6 @@
 # Ned 소개·안내·상세 가이드: 자연어 요청을 분석해 적정한 도구와 스킬을 자동으로 연결하는 사내 AI 개발 환경
 
-이 문서는 별도의 외부 링크나 다른 문서 참조 없이 한 편만으로 Ned 0.4.4의 핵심 가치, 동작 구조, 자동 도구·스킬 연결 방식, 실전 활용법과 안전 원칙을 모두 이해할 수 있도록 작성한 독립 안내서입니다. 사용자가 추가한 MCP는 Ned 트레이에서 등록하고, 입력창의 `/mcp-<명령 ID>`로 선택한 요청에서 사용합니다. 사내 위키, 메일, PDF 등으로 그대로 복사해 배포해도 깨지는 링크가 없습니다.
+이 문서는 별도의 외부 링크나 다른 문서 참조 없이 한 편만으로 Ned 0.4.5의 핵심 가치, 동작 구조, 자동 도구·스킬 연결 방식, 실전 활용법과 안전 원칙을 모두 이해할 수 있도록 작성한 독립 안내서입니다. 사용자가 추가한 MCP는 Ned 트레이에서 등록하고, 입력창의 `/mcp-<명령 ID>`로 선택한 요청에서 사용합니다. 사내 위키, 메일, PDF 등으로 그대로 복사해 배포해도 깨지는 링크가 없습니다.
 
 ---
 
@@ -9,12 +9,12 @@
 일반 편집기(Zed 등)에 사내 LLM 모델만 연결해도 코드에 대해 질문하거나 수정안을 받을 수는 있습니다. 하지만 실제 개발 업무에 들어가면 곧바로 한계에 부딪힙니다.
 
 - C/C++ 함수의 정확한 정의와 참조를 찾으려면 언어 서버와 심볼 분석 도구를 따로 연결해야 합니다.
-- PDF·Word·Excel·HWP/HWPX 사양서나 CSV 데이터를 읽고 결과 보고서를 만들려면 문서 변환·생성·데이터 조회 도구를 따로 구성해야 합니다.
+- 로컬 CSV·Parquet 데이터 분석이나 다이어그램·OpenAPI 검증을 수행하려면 관련 도구를 따로 구성해야 합니다.
 - 기존 설계 결정이나 반복되는 오류 해결 경험을 다음 작업에 활용하려면 지식 저장소와 임베딩 파이프라인을 별도로 운영해야 합니다.
 - 디버깅, 대규모 리팩터링, 코드 리뷰, UI 개선, 한국어 문서 윤문처럼 작업 유형마다 에이전트에게 매번 긴 절차와 주의사항을 반복해서 설명해야 합니다.
 - 폐쇄망 PC에서는 직원마다 npm이나 pip로 도구를 설치하고 설정을 맞추는 일 자체가 큰 부담입니다.
 
-Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 OpenCode 에이전트 엔진 + 40여 종의 검증된 로컬 개발·분석 도구(호스트·MCP·Workspace Tools) + 기본 스킬 79개 + OpenViking 개인화 지식 저장소**를 하나의 설치본으로 묶은 통합 개발 환경입니다.
+Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 OpenCode 에이전트 엔진 + 검증된 로컬 개발·분석 도구(호스트·MCP·Workspace Tools) + 기본 스킬 50개 + OpenViking 개인화 지식 저장소**를 하나의 설치본으로 묶은 통합 개발 환경입니다.
 
 그중에서도 Ned의 가장 큰 차별점은 **사용자가 도구 이름이나 스킬 목록을 외울 필요 없이 평소처럼 자연어로 요청하면, Ned가 요청의 의도와 작업 문맥을 분석해 필요한 스킬 지침·전문 도구·과거 기억을 자동으로 붙여 준다는 점**입니다.
 
@@ -28,13 +28,14 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
 [사용자 자연어 요청]
         │
         ▼
-(1) 자동 스킬 라우팅 (ModelGateway · automaticSkillContext)
+(1) 방법론 우선순위 판별 및 자동 스킬 라우팅 (ModelGateway · automaticSkillContext)
+    - 기본 방법론은 Aegis, 프로젝트에 conductor/index.md 또는 conductor/tracks.md가 있으면 Conductor 우선, EGM(egm-*)은 명시적 호출 전용
     - 별도 LLM 호출 없이 요청 의도·최근 대화·파일 확장자를 로컬에서 즉시 분석
-    - 기본 스킬 79개 + 재시작 없이 실시간 탐색한 사용자 글로벌·프로젝트(.ned/skills) 스킬 중 관련 지침 최대 3개 자동 주입
+    - 기본 스킬 50개 + 재시작 없이 실시간 탐색한 사용자 글로벌·프로젝트(.ned/skills) 스킬 중 관련 지침 최대 3개 자동 주입
         │
         ▼
 (2) 전문 도구 조건부 노출 및 호스트 이중 검증 (hideUnrequestedTools · toolRequested)
-    - 일반 코딩 시 데스크톱 GUI·리버싱·문서 생성·다이어그램·OpenAPI·worktree 도구를 숨겨 오호출 방지
+    - 일반 코딩 시 데스크톱 GUI·리버싱·다이어그램·OpenAPI·worktree 도구를 숨겨 오호출 방지
     - 관련 요청·슬래시 스킬·위임된 하위 에이전트 문맥 시 자동 활성화하고 후속 턴 유지
         │
         ▼
@@ -43,25 +44,27 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
     - 과거 대화에서 백그라운드 VLM으로 추출한 관련 기억·프로필만 자동 첨부
         │
         ▼
-(4) 에이전트 도구 선택 및 조합 (전용 OpenCode 엔진)
+(4) 에이전트 도구 선택 및 조합 (전용 OpenCode 엔진 · 역할별 멀티모델 라우팅)
     - 주입된 스킬 지침·기억·도구 명세를 바탕으로 탐색 → 분석 → 수정 → 검증 순서 실행
+    - 요약 압축(compaction.model) 및 서브에이전트 역할(subagents.roles)에 별도 사내 모델 지정 가능
         │
         ▼
-(5) 호스트 안전 가드 및 권한 집행 (Ned HostTools)
+(5) 호스트 안전 가드·권한 집행 및 Post-Edit 자동 검증 훅 (Ned HostTools)
     - 사용자 선택 권한 모드(승인 요청 / 파일 자동 승인 / 전체 권한) 적용
     - 프로젝트 경로 격리, 미저장 버퍼 가드, 복구 스냅샷·Shadow Git 체크포인트, 고위험 셸 가드 강제
+    - SHA-256 신뢰 승인을 마친 .ned/hooks.json이 있으면 파일 수정 직후 검증 명령을 자동 실행해 실패 로그만 피드백
 ```
 
 ### 단계별로 중요한 설계 특징
 
-1. **추가 대기 시간이 없는 로컬 자동 라우팅**
-   사내 모델은 동시 사용자가 몰릴 때 대기열이 길어질 수 있습니다. Ned는 스킬을 고르기 위해 별도의 모델 호출을 추가로 발생시키지 않습니다. 로컬 호스트 게이트웨이에서 요청 본문과 최근 대화 문맥을 즉시 분석해, 본 요청 한 번에 필요한 스킬 지침을 함께 실어 보냅니다. 앱을 재시작하지 않아도 새로 추가한 글로벌 스킬과 현재 프로젝트의 `.ned/skills` 지침까지 실시간으로 탐색해 반영합니다.
+1. **추가 대기 시간이 없는 로컬 자동 라우팅 및 상태 관제 바(HUD)**
+   사내 모델은 동시 사용자가 몰릴 때 대기열이 길어질 수 있습니다. Ned는 스킬을 고르기 위해 별도의 모델 호출을 추가로 발생시키지 않습니다. 로컬 호스트 게이트웨이에서 요청 본문과 최근 대화 문맥을 즉시 분석해, 본 요청 한 번에 필요한 스킬 지침을 함께 실어 보냅니다. 앱을 재시작하지 않아도 새로 추가한 글로벌 스킬과 현재 프로젝트의 `.ned/skills` 지침까지 실시간으로 탐색해 반영합니다. 알림 영역의 **상태 관제 바 표시** 메뉴를 켜면 컨텍스트 점유율(%), 모델 대기/생성 경과 시간, 하위 에이전트·변경 파일·Post-Edit 훅·지식 상태를 작은 플로팅 HUD로 상시 확인할 수 있습니다.
 2. **도구 과다 노출 방지와 문맥 유지**
-   모든 도구를 매번 모델에 한꺼번에 노출하면 일반 코드 수정 요청에서도 엉뚱한 GUI 조작이나 리버싱·문서 생성 도구를 호출할 위험이 커집니다. Ned는 파일·Git·빌드·심볼·문서 읽기·데이터·지식·체크포인트·AST 같은 핵심 개발 도구는 상시 연결하되, Windows GUI 조작(`desktop_*`), 문서 쓰기(`document_write`), 다이어그램(`diagram_*`), OpenAPI(`api_*`), `worktree_sandbox`처럼 특수 목적이 뚜렷한 도구군은 관련 자연어 요청이나 슬래시 스킬이 있을 때만 자동으로 열어 줍니다. 직전 턴 문맥은 물론 위임된 하위 에이전트의 작업 지시 문맥도 일관되게 유지해 "응, 공학용으로 바꿔서 계속해" 같은 짧은 후속 지시나 하위 조사 작업에서도 도구를 이어서 사용할 수 있습니다. REA 도구는 선택한 대화 모드가 REA일 때 열립니다.
+   모든 도구를 매번 모델에 한꺼번에 노출하면 일반 코드 수정 요청에서도 엉뚱한 GUI 조작이나 리버싱·다이어그램 도구를 호출할 위험이 커집니다. Ned는 파일·Git·빌드·심볼·데이터·지식·체크포인트·AST 같은 핵심 개발 도구는 상시 연결하되, Windows GUI 조작(`desktop_*`), 다이어그램(`diagram_*`), OpenAPI(`api_*`), `worktree_sandbox`처럼 특수 목적이 뚜렷한 도구군은 관련 자연어 요청이나 슬래시 스킬이 있을 때만 자동으로 열어 줍니다. 직전 턴 문맥은 물론 위임된 하위 에이전트의 작업 지시 문맥도 일관되게 유지해 "응, 공학용으로 바꿔서 계속해" 같은 짧은 후속 지시나 하위 조사 작업에서도 도구를 이어서 사용할 수 있습니다. REA 도구는 선택한 대화 모드가 REA일 때 열립니다.
 3. **쓰면 쓸수록 똑똑해지는 개인화 RAG 기억**
    OpenViking이 활성화된 상태에서 Ned 주 대화를 진행하면, 일정 턴(기본 6턴)마다 또는 세션 전환·종료 시 백그라운드 VLM이 대화에서 재사용할 만한 선호·규칙·해결 이력을 자동 추출해 저장합니다. 다음 작업에서 비슷한 주제로 질문하면 관련 기억을 자동으로 회상해 맥락에 붙여 줍니다.
 4. **지침과 실행 권한의 엄격한 분리**
-   자동으로 붙는 스킬 문서나 과거 기억은 어디까지나 작업 절차와 참고 자료입니다. 어떤 스킬 문구나 저장된 기억도 파일 수정·명령 실행 권한을 임의로 부여하거나 호스트의 안전 검사를 건너뛸 수 없습니다.
+   자동으로 붙는 스킬 문서나 과거 기억, 프로젝트 설정 파일(`.ned/hooks.json`)은 스스로 실행 권한을 부여할 수 없습니다. 어떤 스킬 문구나 저장된 기억도 파일 수정·명령 실행 권한을 임의로 부여하거나 호스트의 안전 검사를 건너뛸 수 없으며, `.ned/hooks.json`은 파일 SHA-256 해시마다 전체 권한 모드에서도 명시적 승인을 거칩니다.
 
 ---
 
@@ -69,7 +72,7 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
 
 사용자가 도구 이름이나 영문 명령어를 외울 필요는 없습니다. 아래 표는 실제 업무에서 자주 쓰는 자연어 요청 유형에 따라 Ned가 어떤 스킬 지침과 도구를 자동으로 연결해 활용하는지 정리한 상세 매핑입니다.
 
-### 3.1 코드 탐색·부분 수정·안전 삭제
+### 3.1 코드 탐색·부분 수정·안전 삭제·Post-Edit 자동 검증 훅
 
 - **자연어 요청 예시**: "이 함수에서 빈 경로를 받을 때 오류 메시지를 명확하게 고쳐줘", "사용하지 않는 구 설정 파일을 지워줘"
 - **자동 연결 도구**: `list_files`, `read_file`, `search_text`, `patch_file`, `propose_edit`, `delete_file`
@@ -77,27 +80,28 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
   - 기존 파일의 일부를 고칠 때는 파일 전체를 덮어쓰는 대신 `patch_file`로 필요한 구간만 부분 편집해 수정 속도와 정확도를 높입니다.
   - 수정·삭제 직전에 Zed 편집기의 미저장 버퍼와 디스크 해시를 대조해 사용자가 저장하지 않은 편집 내용을 덮어쓰지 않도록 막습니다.
   - 모든 수정·삭제 전 원본은 `%APPDATA%\Ned\snapshots`에 스냅샷으로 보존하며, `.git`·`.zed`·`.ned`·`.vscode`·`opencode.json` 등 실행·내부 관리 경로의 임의 수정은 차단합니다.
+  - 프로젝트에 신뢰 승인된 `.ned/hooks.json`이 있으면 수정 직후 확장자에 맞는 `tsc`, `pytest`, `ruff` 등의 검증 명령을 자동 실행하고, 실패한 경우에만 마스킹·축약된 오류 로그를 에이전트에 피드백합니다.
 
 ### 3.2 오류 분석·버그 수정·디버깅
 
 - **자연어 요청 예시**: "실행하면 가끔 크래시 나는 원인을 찾아 고쳐줘", "이 테스트가 왜 실패하는지 추적해줘"
-- **자동 부착 스킬**: `diagnosing-bugs`, `systematic-debugging`
+- **자동 부착 스킬**: `diagnosing-bugs`
 - **자동 연결 도구**: `read_file`, `search_text`, `git_inspect`, `semantic_symbols`, `run_python` 또는 `run_terminal`, `patch_file`
 - **동작 특징**: 증상만 보고 추측성 수정을 반복하지 않고, 재현 조건 확인 → 가설 검증 → 최소 수정 → 회귀 확인 순서로 진행하도록 지침을 자동으로 붙입니다.
 
 ### 3.3 C/C++ 의미 분석·대규모 이식·MSBuild 빌드
 
 - **자연어 요청 예시**: "이 C++ 통신 모듈을 Windows로 이식할 영향 범위를 조사하고 VS2022로 빌드해줘. 기존 VxWorks 지원은 유지해야 해"
-- **자동 부착 스킬**: `cpp-pro`, `cpp-coding-standards`, `cpp-testing`, `change-impact`, `writing-plans`
+- **자동 부착 스킬**: `cpp-pro`, `cpp-testing`, `change-impact`, `writing-plans`
 - **자동 연결 도구**: `semantic_symbols`(Serena + 번들 clangd), `graphify_analyze`(AST 구조 분석), `read_methodology`(Aegis/Conductor), `inspect_build`, `build_project`(VS2017/2019/2022 MSBuild)
 - **동작 특징**: 단순 문자열 검색이 아니라 clangd 기반 정의·참조 조사와 AST 구조 분석을 결합하고, `compile_commands.json`이나 SDK 헤더 부재로 인한 분석 한계도 숨기지 않고 보고합니다.
 
 ### 3.4 코드 리뷰·설계 검토·병렬 하위 에이전트
 
 - **자연어 요청 예시**: "이번 브랜치 변경분을 코드 리뷰해줘", "모듈 구조를 다시 설계하고 두 영역으로 나눠 조사해줘"
-- **자동 부착 스킬**: `code-review`, `review`, `requesting-code-review`, `codebase-design`, `domain-modeling`, `qa-only`, `verification-before-completion`
+- **자동 부착 스킬**: `code-review`, `differential-review`, `codebase-design`, `architecture-decision-records`, `verification-before-completion`
 - **자동 연결 도구**: `git_inspect`, `spawn_subagent`(조사 `research` · 지정 파일 구현 `worker` · 독립 검토 `goldfish`), `subagent_status`, `stop_subagent`
-- **동작 특징**: 넓은 작업은 최대 2개의 실제 하위 에이전트에 조사나 겹치지 않는 파일 수정을 병렬 위임할 수 있으며, EGM Goldfish 검토자는 부모 대화와 기억을 차단한 백지 상태에서 독립 검토를 수행합니다.
+- **동작 특징**: 넓은 작업은 최대 2개의 실제 하위 에이전트에 조사나 겹치지 않는 파일 수정을 병렬 위임할 수 있으며, 설정 JSON의 `subagents.roles`로 역할별 전용 모델을 지정할 수 있습니다. EGM(`egm-*`) 및 Goldfish 검토는 사용자가 명시적으로 호출했을 때만 실행됩니다.
 
 ### 3.5 Python·Conda·사내 PyPI `.venv` 및 패키지 API 역추적·데이터 앱 프리뷰
 
@@ -110,7 +114,7 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
 
 - **자연어 요청 예시**: "변경된 파일 diff를 보여주고 내가 고친 두 파일만 커밋해줘", "방금 수정하기 전 체크포인트로 되돌려줘", "별도 worktree에서 리팩터링 실험을 돌려줘"
 - **자동 연결 도구**: `git_inspect`, `git_stage`, `git_commit`, `project_checkpoint`, `worktree_sandbox`, `spawn_subagent(isolation="worktree")`
-- **동작 특징**: 번들 Git을 사용하며 사용자가 지정한 파일만 스테이징·커밋합니다. 0.4.0부터는 `<project>/.git` 이력을 전혀 더럽히지 않는 별도 Shadow Git 저장소(`%APPDATA%\Ned\checkpoints\`)에 수정 전 체크포인트를 자동 생성해 파일 단위·전체 복원을 지원하고, `worktree_sandbox`로 격리된 작업 트리에서 병렬 실험·구현을 수행합니다.
+- **동작 특징**: 번들 Git을 사용하며 사용자가 지정한 파일만 스테이징·커밋합니다. `<project>/.git` 이력을 전혀 더럽히지 않는 별도 Shadow Git 저장소(`%APPDATA%\Ned\checkpoints\`)에 수정 전 체크포인트를 자동 생성해 파일 단위·전체 복원을 지원하고, `worktree_sandbox`로 격리된 작업 트리에서 병렬 실험·구현을 수행합니다.
 
 
 체크포인트는 Git 변환 없이 UTF-8 파일의 바이트를 저장하고 `.gitignore`를 적용합니다. 생성 당시 목록이 불완전하거나 rebuild5까지 생성해 범위를 알 수 없는 기록을 복원하면, 생성 후 추가됐다고 확인할 수 없는 파일은 보존합니다.
@@ -121,21 +125,21 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
 
 - **자연어 요청 예시**: "PowerShell로 빌드 산출물 크기를 확인하고 테스트 스크립트를 실행해줘"
 - **자동 연결 도구**: `run_terminal`, `terminal_status`, `stop_terminal`
-- **동작 특징**: 일반 개발·빌드·테스트·로컬 HTTP 확인·조회 명령은 전체 권한 모드에서 승인창 없이 빠르게 실행되지만, 디스크 포맷·전원 제어·시스템 레지스트리/방화벽/서비스 변경·OS/프로필/드라이브 루트 강제 삭제·UAC 권한 상승(`-Verb RunAs`)·난독화 실행(`-EncodedCommand`)·강제 원격 푸시(`git push --force`) 같은 치명적 명령은 전체 권한 모드에서도 명시적 승인 팝업을 띄웁니다.
+- **동작 특징**: 일반 개발·빌드·테스트·로컬 HTTP 확인·조회 명령은 전체 권한 모드에서 승인창 없이 빠르게 실행되지만, 디스크 포맷·전원 제어·시스템 레지스트리/방화벽/서비스 변경·OS/프로필/드라이브 루트 강제 삭제·UAC 권한 상승(`-Verb RunAs`)·난독화 실행(`-EncodedCommand`, `-e`)·강제 원격 푸시(`git push --force`) 같은 치명적 명령은 전체 권한 모드에서도 명시적 승인 팝업을 띄웁니다.
 
-### 3.8 사내 문서 읽기·양방향 생성(HWP/HWPX·MS Office) 및 로컬 데이터·통계 분석
+### 3.8 로컬 데이터·통계 분석 및 사내 DRM 문서 연동
 
-- **자연어 요청 예시**: "이 HWPX 양식과 PDF 표를 읽고 분석 결과를 Excel·Word·HWPX 보고서로 만들어줘", "이 CSV 로그에서 오류율과 A/B 차이를 분석해줘"
-- **자동 부착 스킬**: `korean-office-docs`, `explore-data`, `statistical-analysis`, `ab-testing`
-- **자동 연결 도구**: `document_read`(MarkItDown + `kordoc` HWP/HWPX + `pdfplumber` 표 추출 + 선택적 `.venv` Docling), `document_write`(조건부 노출: `xlsx`·`docx`·`pptx`·`hwpx` 생성 및 HWPX 템플릿 치환), `data_query`(DuckDB Local 읽기 전용 SQL)
-- **동작 특징**: 문서 변환·생성·SQL 질의 모두 100% 로컬 격리 환경에서 UTF-8 파이프로 실행되며, `document_write`는 문서 작성·보고서·HWP/Office 요청 시에만 활성화됩니다.
+- **자연어 요청 예시**: "이 CSV 로그에서 오류율과 분포 이상치를 분석해줘", "Parquet 파일에서 상위 20건 집계 SQL을 돌려줘"
+- **자동 부착 스킬**: `explore-data`, `statistical-analysis`, `validate-data`
+- **자동 연결 도구**: `data_query`(DuckDB Local 읽기 전용 SQL)
+- **동작 특징**: CSV·TSV·Parquet·로컬 `.duckdb` 질의를 100% 로컬 격리 환경에서 실행합니다. 사내 Office·한글(HWP)·PDF 문서는 DRM 보호 환경이므로 내장 문서 읽기·쓰기 도구는 제외했으며, 사내에서 별도 개발한 전용 문서 MCP를 트레이의 **사용자 MCP 관리**에 등록해 `/mcp-<명령 ID>`로 연동합니다.
 
 ### 3.9 웹 화면·Astryx UI 제작 및 로컬 브라우저 검증
 
 - **자연어 요청 예시**: "React 대시보드 화면을 Astryx 디자인으로 다듬고 접근성을 점검해줘", "로컬 개발 서버 5173 포트의 콘솔 오류와 화면을 확인해줘"
-- **자동 부착 스킬**: `astryx`, `unslop`, `frontend-design`, `modern-web-guidance`, `ui-accessibility`
-- **자동 연결 도구**: `browser_check`(번들 Playwright 또는 Chrome DevTools MCP)
-- **동작 특징**: 로컬 루프백 주소의 개발 서버에 대한 GET/HEAD 요청만 허용하는 격리 브라우저로 접근성 스냅샷, 콘솔 오류, 화면 캡처, 성능 trace를 수집합니다.
+- **자동 부착 스킬**: `astryx`, `unslop`, `frontend-design`, `ui-accessibility`, `react-best-practices`
+- **자동 연결 도구**: `browser_check`(번들 Playwright MCP 단일 백엔드)
+- **동작 특징**: 로컬 루프백 주소의 개발 서버에 대한 GET/HEAD 요청만 허용하는 격리 브라우저로 접근성 스냅샷, 콘솔 오류, 선택적 화면 캡처를 수집합니다.
 
 ### 3.10 Windows 데스크톱 앱 자동화 (조건부 자동 활성화)
 
@@ -152,10 +156,10 @@ Ned는 Windows 10·11 x64 폐쇄망 환경을 위해 **Zed 편집기 + 전용 Op
 
 REA 도구를 쓰려면 대화 모드를 **REA**로 전환합니다. 같은 REA 대화에서는 중단 후 “이어서 분석해줘”라는 요청으로 다시 시작할 수 있습니다.
 
-### 3.12 한국어 기술 문서 윤문·온보딩·작업 인계
+### 3.12 한국어 기술 문서 윤문·개발 문서·작업 인계
 
 - **자연어 요청 예시**: "이 안내 문서의 번역투를 자연스러운 한국어로 다듬어줘", "지금까지 진행한 내용을 다음 담당자에게 인계할 문서로 정리해줘"
-- **자동 부착 스킬**: `humanize-korean`, `copy-editing`, `copywriting`, `onboarding`, `retro`, `session-handoff`
+- **자동 부착 스킬**: `humanize-korean`, `developer-documents`, `session-handoff`
 - **동작 특징**: 원문의 수치·코드·검증 범위를 훼손하지 않으면서 자연스러운 한국어 문체로 정리하거나, 다음 세션에서 바로 이어갈 수 있는 인계 문서를 작성합니다.
 
 ### 3.13 프로젝트 지식 색인 및 개인화 대화 기억
@@ -183,19 +187,19 @@ REA 도구를 쓰려면 대화 모드를 **REA**로 전환합니다. 같은 REA 
 자연어로 목표와 제약만 알려 주면 Ned가 내부적으로 어떤 흐름을 밟는지 4가지 대표 사례로 살펴보겠습니다.
 
 ### 사례 1. "실행할 때 간헐적으로 멈추는 원인을 찾아 고치고 테스트해줘"
-1. Ned가 요청의 오류·원인 추적 의도를 인식해 `diagnosing-bugs`와 `systematic-debugging` 스킬을 자동 주입합니다.
+1. Ned가 요청의 오류·원인 추적 의도를 인식해 `diagnosing-bugs` 스킬을 자동 주입합니다.
 2. 과거에 비슷한 장애를 해결한 기록이 있으면 OpenViking 개인 기억을 자동 회상합니다.
-3. 에이전트가 `search_text`, `read_file`, `git_inspect`, `ast_search`로 의심 코드를 확인한 뒤 `patch_file`로 최소 범위만 수정합니다(수정 직전 Shadow Git 체크포인트 자동 보존).
+3. 에이전트가 `search_text`, `read_file`, `git_inspect`, `ast_search`로 의심 코드를 확인한 뒤 `patch_file`로 최소 범위만 수정합니다(수정 직전 Shadow Git 체크포인트 자동 보존, `.ned/hooks.json` 승인 시 수정 직후 테스트 훅 자동 실행).
 4. `run_python` 또는 `run_terminal`로 관련 테스트를 실제 실행하고, 통과한 검사와 미실행 검사를 구분해 보고합니다.
 
-### 사례 2. "사양서 PDF·HWPX를 읽고 기존 C++ 파서 코드와 다른 부분을 정리한 뒤 보고서를 Excel로 만들어줘"
-1. 에이전트가 `document_read`(MarkItDown·`kordoc`·`pdfplumber`)로 로컬 PDF 표와 HWPX 원문을 읽습니다.
-2. C++ 파서 파일은 `semantic_symbols`(Serena + clangd)와 `read_file`로 구조와 함수 정의를 확인합니다.
-3. 두 근거를 대조한 결과를 `document_write`로 구조화된 `.xlsx` 보고서로 생성합니다.
+### 사례 2. "CSV 로그에서 오류율 추이를 분석하고 시스템 흐름도를 `.drawio`로 그려줘"
+1. 에이전트가 `data_query`(DuckDB Local)로 로컬 CSV 데이터를 집계하고 `explore-data`·`statistical-analysis` 지침에 따라 이상치를 점검합니다.
+2. 관련 서비스 코드를 `semantic_symbols`(Serena + clangd)와 `read_file`로 확인합니다.
+3. 실제 코드 근거를 바탕으로 `diagram_generate`로 편집 가능한 `.drawio` 설계도를 생성합니다.
 
 ### 사례 3. "이 React 화면의 간격과 접근성을 개선하고 로컬 서버에서 직접 확인해줘"
-1. Ned가 `unslop`, `modern-web-guidance`, `ui-accessibility`(Astryx 요청 시 `astryx`) 스킬을 자동 주입합니다.
-2. `patch_file`로 컴포넌트를 수정하고 `browser_check`(Playwright/DevTools)로 로컬 개발 페이지의 접근성 스냅샷과 콘솔 오류를 확인합니다.
+1. Ned가 `unslop`, `frontend-design`, `ui-accessibility`(Astryx 요청 시 `astryx`) 스킬을 자동 주입합니다.
+2. `patch_file`로 컴포넌트를 수정하고 `browser_check`(Playwright)로 로컬 개발 페이지의 접근성 스냅샷과 콘솔 오류를 확인합니다.
 
 ### 사례 4. "이건 기억하지 마. 임시 테스트 계정 설정이 들어 있는 파일에서 오타만 찾아줘"
 1. Ned가 `"이건 기억하지 마"` 표현을 감지해 해당 턴의 개인 기억 회상과 자동 수집·커밋을 모두 건너뜁니다.
@@ -249,7 +253,7 @@ REA 도구를 쓰려면 대화 모드를 **REA**로 전환합니다. 같은 REA 
 
 ## 7. 빠른 시작 체크리스트
 
-1. 반입 TGZ 압축을 새 폴더에 풀고 `Ned-0.4.4-win-x64.exe`를 실행합니다. (업데이트 시 실행 중인 Ned와 개인 Zed를 먼저 종료합니다.)
+1. 반입 TGZ 압축을 새 폴더에 풀고 `Ned-0.4.5-win-x64.exe`를 실행합니다. (업데이트 시 실행 중인 Ned와 개인 Zed를 먼저 종료합니다.)
 2. 최초 설치라면 `%APPDATA%\Ned\config-import.json`에 사내 LLM과 OpenViking 임베딩 모델 정보를 입력합니다. (이후 설정 변경은 트레이의 **설정 JSON 가져와 적용 (자동 재시작)** 사용)
 3. 알림 영역의 **Ned → 프로젝트 폴더 열기**로 작업 폴더를 열고, Zed에서 `Ctrl+Shift+A`로 Ned 대화를 시작합니다.
 4. 처음에는 익숙한 코드 설명이나 작은 버그 수정처럼 결과를 직접 판단할 수 있는 자연어 요청으로 시작해, Ned가 어떤 스킬과 도구를 자동으로 연결하는지 확인해 보세요.

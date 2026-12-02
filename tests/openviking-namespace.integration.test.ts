@@ -42,7 +42,7 @@ test('real 0.5.4 account migrates through 0.5.5 with project/personal search, re
   const config = configSchema.parse({ schemaVersion: 2, model: { baseUrl, apiKey: 'synthetic-llm', id: 'llm-test' }, openViking: { enabled: true, embedding: { baseUrl, apiKey: 'synthetic-embedding', id: 'embed-test', dimension: 4 } } });
   const bundle = path.join(root, 'resources/ned/skills'); await mkdir(bundle, { recursive: true });
   const manifest = JSON.parse(await readFile(path.join(inputSkills, 'manifest.json'), 'utf8'));
-  manifest.skills = manifest.skills.filter((s: { id: string }) => ['cpp-testing', 'ab-testing'].includes(s.id));
+  manifest.skills = manifest.skills.filter((s: { id: string }) => ['cpp-testing', 'explore-data'].includes(s.id));
   for (const entry of manifest.skills) await cp(path.join(inputSkills, entry.directory), path.join(bundle, entry.directory), { recursive: true });
   const bytes = JSON.stringify(manifest); await writeFile(path.join(bundle, 'manifest.json'), bytes);
   await writeFile(path.join(bundle, '../skills-lock.json'), JSON.stringify({ schemaVersion: 1, count: 2, manifestSha256: sha(bytes) }));
@@ -108,8 +108,8 @@ with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(sys.argv[2], 'w') a
   assert.deepEqual(await readFile(path.join(root, 'openviking/namespace-backups', journal.id, 'original/viking', previousVikingAccount, 'user/default/resources/rules.md')), originalBytes);
   const accounts = await readdir(path.join(root, 'openviking/data/viking')); assert.ok(accounts.includes('ned')); assert.ok(!accounts.includes(previousVikingAccount));
   const names = await readdir(path.join(root, 'openviking/data/viking/ned/agent/skills'));
-  assert.ok(names.includes('ned-cpp-testing') && names.includes('ned-ab-testing')); assert.ok(names.every(n => !n.startsWith(previousVikingAccount)));
-  for (const name of ['ned-cpp-testing', 'ned-ab-testing']) {
+  assert.ok(names.includes('ned-cpp-testing') && names.includes('ned-explore-data')); assert.ok(names.every(n => !n.startsWith(previousVikingAccount)));
+  for (const name of ['ned-cpp-testing', 'ned-explore-data']) {
     const files = await readdir(path.join(root, 'openviking/data/viking/ned/agent/skills', name));
     assert.ok(files.includes('L-VIBE-BUNDLE.json'));
   }

@@ -11,7 +11,7 @@ import { Data, Resource } from 'resedit';
 import { verifyAsciiTree, verifyAsciiTar } from './package-paths.mjs';
 import { verifyManifest, fileHash, payloadInventory } from './installer-audit.mjs';
 import { brandEditor, verifyEditorIcon } from './ned-editor-branding.mjs';
-import { verifyBundledHost, verifyUserMcpPreload } from './ned-host-smoke.mjs';
+import { verifyBundledHost, verifyUserMcpPreload, verifyHudPreload } from './ned-host-smoke.mjs';
 import { prepareRelease, refreshReleaseHost } from './ned-release.mjs';
 import {nedSigning} from './ned-signing.mjs';
 import {installSourceEditor,verifySourceEditor} from './ned-source-editor.mjs';
@@ -112,7 +112,7 @@ async function packageApp(compileInstaller=true) {
   await mkdir(output,{recursive:true});
   const config={
     appId:'com.lig.ned',productName:'Ned',electronVersion:(await json(path.join(root,'upstream-lock.json'))).electronVersion,
-    directories:{app:path.join(cache,'app'),output},files:['main.cjs','studio-preload.cjs','user-mcp-preload.cjs','package.json'],asar:true,npmRebuild:false,publish:null,
+    directories:{app:path.join(cache,'app'),output},files:['main.cjs','studio-preload.cjs','user-mcp-preload.cjs','hud-preload.cjs','package.json'],asar:true,npmRebuild:false,publish:null,
     win:{target:'dir',signAndEditExecutable:false,icon:path.join(root,'assets/ned-icon.ico')},
     extraResources:[
       {from:path.join(root,'vendor/runtime'),to:'runtime',filter:['windows-x64/openviking/**/*','windows-x64/rea/**/*','windows-x64/mcp/**/*','windows-x64/agent-desktop/**/*','windows-x64/ghidra/**/*']},
@@ -190,6 +190,7 @@ async function audit() {
     if (app.name!=='ned'||app.version!==version) throw new Error('Wrong app in installer');
     const hostModuleSmoke=verifyBundledHost(extractFile(path.join(resources,'app.asar'),'main.cjs'));
     const userMcpPreloadSmoke=verifyUserMcpPreload(extractFile(path.join(resources,'app.asar'),'user-mcp-preload.cjs'));
+    const hudPreloadSmoke=verifyHudPreload(extractFile(path.join(resources,'app.asar'),'hud-preload.cjs'));
     for(const file of compared)
       if(await fileHash(path.join(extracted,file))!==payloadHashes[file]) throw new Error('Installer bytes differ: '+file);
     const editorBranding=await json(path.join(resources,'ned/editor-branding.json'));
@@ -229,7 +230,7 @@ async function audit() {
       await writeFile(path.join(output,'payload-manifest.json'),bytes);
       payloadComparison={files:Object.keys(actual).length,allStagedBytesVerified:true,manifestSha256:createHash('sha256').update(bytes).digest('hex'),generatedInstallerFiles};
     }
-    const report={auditSourceCommit:verifierCommit,buildRevision:revision||undefined,runtimeOptimization,payloadComparison,sourceCommit:buildCommit,schemaVersion:1,product:'Ned',version,verifiedFrom:'installer-archive',os:process.platform,createdAt:new Date().toISOString(),installer:{name:path.basename(installer),bytes:(await stat(installer)).size,sha256:await fileHash(installer)},paths,components,editorBranding,sourceEditor,astryx,hostModuleSmoke,userMcpPreloadSmoke,windowsAcceptance:false};
+    const report={auditSourceCommit:verifierCommit,buildRevision:revision||undefined,runtimeOptimization,payloadComparison,sourceCommit:buildCommit,schemaVersion:1,product:'Ned',version,verifiedFrom:'installer-archive',os:process.platform,createdAt:new Date().toISOString(),installer:{name:path.basename(installer),bytes:(await stat(installer)).size,sha256:await fileHash(installer)},paths,components,editorBranding,sourceEditor,astryx,hostModuleSmoke,userMcpPreloadSmoke,hudPreloadSmoke,windowsAcceptance:false};
     await writeFile(path.join(output,'installer-audit.json'),JSON.stringify(report,null,2)+'\n');return report;
   } finally {await rm(extracted,{recursive:true,force:true});}
 }

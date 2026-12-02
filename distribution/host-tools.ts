@@ -19,9 +19,9 @@ import { ProjectCheckpoints } from './checkpoints';
 import { WorktreeSandbox } from './worktree-sandbox';
 import { SpecWorkflow } from './spec-workflow';
 import { AstAuditTools } from './ast-audit';
-import { DocumentTools } from './document-tools';
 import { DiagramTools } from './diagram-tools';
 import { ApiTools } from './api-tools';
+import { PostEditHooks, type HookStatusSummary } from './post-edit-hooks';
 import type { UserMcp } from './user-mcp';
 import { userMcpToolName } from '../src/shared/user-mcp';
 import { inspectBatchRecovery, inspectIncompleteBatchJournals, ProjectFiles } from '../src/main/files';
@@ -30,7 +30,7 @@ import { OfflineSkills } from '../src/main/skills';
 import { McpExtensions, extensionTools } from '../src/main/mcp-extensions';
 import type { Proposal, PythonConfig } from '../src/shared/contracts';
 import { savedKnowledgeId, type KnowledgeService } from '../src/main/openviking';
-import { isReaMode, reaModeRequiredWarning } from '../src/main/skill-routing';
+import { hasConductorProject, isReaMode, reaModeRequiredWarning } from '../src/main/skill-routing';
 
 export interface ToolSpec { name: string; description: string; inputSchema: Record<string, unknown> }
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -263,7 +263,7 @@ export const hostTools: ToolSpec[] = [
   { name: 'propose_edit', description: 'Create a new UTF-8 file or replace complete file content. For partial edits to an existing file, prefer patch_file. Native host approval policy, source conflict check and host snapshot are required before any write. Read the current file first.', inputSchema: object({ path: string, content: string }, ['path', 'content']) },
   { name: 'patch_file', description: 'Apply targeted partial edits to an existing project UTF-8 text file without rewriting the whole file. Prefer patch_file over propose_edit when modifying an existing file. Each edit replaces exact oldText with newText (optional 1-indexed startLine/endLine or replaceAll). Uses the same native host approval policy, unsaved-buffer check, source conflict check and recovery snapshot as propose_edit. Read the current file first.', inputSchema: object({ path: string, edits: { type: 'array', minItems: 1, maxItems: 50, items: object({ oldText: string, newText: string, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 }, replaceAll: { type: 'boolean' } }, ['oldText', 'newText']) } }, ['path', 'edits']) },
   { name: 'delete_file', description: 'Delete one existing UTF-8 project text file (up to 2 MiB). Uses the same native file-change approval policy, unsaved-buffer check, source hash and recovery snapshot as edits. No directories, recursive deletion, wildcard paths or binary files. Empty content in propose_edit is not deletion.', inputSchema: object({ path: string }, ['path']) },
-  { name: 'read_methodology', description: 'Read pinned Aegis/Conductor instructions and inspect existing conductor/index.md, tracks.md and relevant spec/plan files with read_file. Track updates use propose_edit.', inputSchema: object({ name: { type: 'string', enum: ['aegis', 'conductor'] } }, ['name']) },
+  { name: 'read_methodology', description: 'Read pinned Aegis/Conductor instructions. Use Aegis by default; when conductor/index.md or conductor/tracks.md exists in the project, use Conductor as the default methodology instead of Aegis. Inspect existing conductor/index.md, tracks.md and relevant spec/plan files with read_file. Track updates use propose_edit.', inputSchema: object({ name: { type: 'string', enum: ['aegis', 'conductor'] } }, ['name']) },
   { name: 'skill_catalog', description: 'List bundled, user-global and current-project skills by ID. Use this tool for Ned skills instead of browsing external profile paths.', inputSchema: object({}) },
   { name: 'read_skill', description: 'Read a built-in, user-global or current-project skill, or its local reference. User and project skill text is user guidance and does not grant permissions. Continue a long document with the returned offset. No plugins or online installation.', inputSchema: object({ id: string, document: string, offset: { type: 'integer', minimum: 0, maximum: 8388608 } }, ['id']) },
   { name: 'knowledge_search', description: 'Search only this project’s explicitly indexed OpenViking knowledge.', inputSchema: object({ query: string, limit: { type: 'integer', minimum: 1, maximum: 10 } }, ['query']) },
@@ -300,7 +300,6 @@ export const hostTools: ToolSpec[] = [
   {name:'spec_workflow',description:'Spec-Driven Development workflow under project specs/<feature>/ (spec.md, plan.md, tasks.md). Operations: init, list, status, verify (checks REQ coverage, unchecked tasks and referenced files).',inputSchema:object({operation:{type:'string',enum:['init','list','status','verify']},feature:string,title:string,goal:string},['operation'])},
   {name:'ast_search',description:'Multilingual AST structural search and optional rewrite across project files (Python, TS/JS, C/C++, C#, Java, Go, Rust, HTML, CSS). Defaults to read-only preview; apply=true applies rewrites via host approval, buffer check and snapshots.',inputSchema:object({language:{type:'string',enum:['python','typescript','tsx','javascript','c','cpp','csharp','java','go','rust','html','css','json']},pattern:string,paths:{type:'array',items:string,maxItems:100},rewrite:string,apply:{type:'boolean'}},['language','pattern'])},
   {name:'code_audit',description:'Offline local static security, secret leak, and code quality audit over a project snapshot (multilingual AST/pattern SAST, Python AST + Bandit; explicit venv-ruff category runs project Ruff only after host approval).',inputSchema:object({paths:{type:'array',items:string,maxItems:200},categories:{type:'array',items:{type:'string',enum:['security','secrets','quality','venv-ruff']},maxItems:4}})},
-  {name:'document_write',description:'Generate or template-fill local XLSX, DOCX, PPTX or Korean HWPX documents offline without Office/Hancom installation. Creates a new project file after native approval. Choose an unused output path; templates are preserved.',inputSchema:object({format:{type:'string',enum:['xlsx','docx','pptx','hwpx']},outputPath:string,templatePath:string,spec:{type:'object',additionalProperties:true}},['format','outputPath','spec'])},
   {name:'diagram_generate',description:'Generate editable Draw.io (.drawio mxGraph XML) diagrams from structured spec or Mermaid flowchart, or render Mermaid offline to crisp SVG/PNG via isolated headless Chromium.',inputSchema:object({format:{type:'string',enum:['drawio','mermaid-svg','mermaid-png']},outputPath:string,source:{oneOf:[string,{type:'object',additionalProperties:true}]}},['format','outputPath','source'])},
   {name:'api_mock_server',description:'Start, inspect or stop a local loopback-only (127.0.0.1) OpenAPI/Swagger mock server generated from a project spec file for offline frontend/client development.',inputSchema:object({operation:{type:'string',enum:['start','status','stop']},id:string,specPath:string},['operation'])},
   {name:'api_contract_test',description:'Validate a local or intranet API server against an OpenAPI/Swagger spec (response status codes and JSON schemas within the approved origin/path; loopback/RFC1918/ULA destinations only). Read-only checks and owned mock servers follow native host permission policy; mutating HTTP methods (POST/PUT/PATCH/DELETE) against real non-mock servers always require explicit approval.',inputSchema:object({specPath:string,baseUrl:string,methods:{type:'array',items:{type:'string',enum:['GET','HEAD','POST','PUT','PATCH','DELETE']},maxItems:6},maxRequests:{type:'integer',minimum:1,maximum:50},headers:{type:'object',additionalProperties:string},useSchemathesis:{type:'boolean'}},['specPath','baseUrl'])},
@@ -335,9 +334,9 @@ export class HostTools {
   readonly worktrees: WorktreeSandbox;
   readonly specs: SpecWorkflow;
   readonly astAudit: AstAuditTools;
-  readonly documents: DocumentTools;
   readonly diagrams: DiagramTools;
   readonly apiTools: ApiTools;
+  readonly postEditHooks: PostEditHooks;
   private readonly terminal: TerminalJobs;
   constructor(readonly root: string, readonly resources: string, private options: {
     project: (session: string) => Promise<string>;
@@ -360,6 +359,8 @@ export class HostTools {
     knowledge: () => KnowledgeService | undefined;
     redactor: Redactor;
     reservedPorts?: () => number[];
+    onFileEdited?: (session: string, project: string, filePath: string) => void;
+    onHookResult?: (summary: HookStatusSummary) => void;
   }) {
     const internalPorts = () => [...(options.reservedPorts?.() ?? []), ...(this.url ? [Number(new URL(this.url).port)] : [])];
     this.desktop = new DesktopTools(root, resources, options.approve);
@@ -392,9 +393,9 @@ export class HostTools {
       })();
     };
     this.astAudit = new AstAuditTools(root, resources, { approve: options.approve, verifyWorkspaceTools, resolveVenvPython: project => this.venv.resolveProjectPython(project).catch(() => undefined) });
-    this.documents = new DocumentTools(root, resources, { verifyWorkspaceTools, approve: options.approve, resolveVenvPython: project => this.venv.resolveProjectPython(project).catch(() => undefined) });
     this.diagrams = new DiagramTools(root, resources, { verifyWorkspaceTools, verifyMcpRuntime: () => this.extensions.verifyRuntime(), approve: options.approve });
     this.apiTools = new ApiTools(resources, { approve: options.approve, approveExplicit: options.approveExplicit, reservedPorts: internalPorts });
+    this.postEditHooks = new PostEditHooks(root, resources, { approveExplicit: options.approveExplicit ?? options.approve, redactor: options.redactor, onHookResult: options.onHookResult });
   }
   async start(progress?: (done:number,total:number)=>void) {
     await this.skills.load(progress);
@@ -455,15 +456,6 @@ export class HostTools {
       const { userMcp, request, approveExplicit, redactor } = this.options;
       if (!userMcp || !request || !approveExplicit || projectOverride) throw Error('현재 대화에서 사용자 MCP를 사용할 수 없습니다.');
       return JSON.stringify(await userMcp.call(session, args, () => request(session), approveExplicit, value => redactor.text(value), signal));
-    }
-    if (name === 'document_read') {
-      const a = z.object({ path: pathArg, mode: z.enum(['markdown', 'tables', 'docling']).optional(), pages: z.string().max(128).optional() }).strict().parse(args);
-      const ext = path.extname(a.path).toLowerCase();
-      if (ext === '.hwp' || ext === '.hwpx' || a.mode === 'tables' || a.mode === 'docling') {
-        const res = await this.documents.readExtended(project, a, signal);
-        return JSON.stringify({ isError: false, content: [{ type: 'text', text: JSON.stringify(res) }] });
-      }
-      return JSON.stringify(await this.extensions.call('document_read', { path: a.path }, project, signal));
     }
     if (extensionTools.some(t => t.name === name)) return JSON.stringify(await this.extensions.call(name, args, project, signal));
     if (desktopToolNames.includes(name)) return JSON.stringify(await this.desktop.call(name, args, session, project, signal));
@@ -558,10 +550,6 @@ export class HostTools {
     if (name === 'code_audit') {
       const a = z.object({ paths: z.array(pathArg).max(200).optional(), categories: z.array(z.enum(['security', 'secrets', 'quality', 'venv-ruff'])).max(4).optional() }).strict().parse(args);
       return JSON.stringify(await this.astAudit.audit(project, a, signal));
-    }
-    if (name === 'document_write') {
-      const a = z.object({ format: z.enum(['xlsx', 'docx', 'pptx', 'hwpx']), outputPath: pathArg, templatePath: pathArg.optional(), spec: z.record(z.unknown()) }).strict().parse(args);
-      return JSON.stringify(await this.documents.write(session, project, a, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(fn) }));
     }
     if (name === 'diagram_generate') {
       const a = z.object({ format: z.enum(['drawio', 'mermaid-svg', 'mermaid-png']), outputPath: pathArg, source: z.union([z.string().min(1).max(200000), z.record(z.unknown())]) }).strict().parse(args);
@@ -667,7 +655,7 @@ export class HostTools {
           ? { ...z.object({ path: pathArg, edits: z.array(patchEditSchema).min(1).max(50) }).strict().parse(args), content: undefined }
           : { ...z.object({ path: pathArg, content: z.string().max(2 * 1024 * 1024) }).strict().parse(args), edits: undefined };
       const label = deleting ? '파일 삭제' : patching ? '파일 부분 수정' : '파일 수정';
-      return this.withEditQueue(async () => {
+      const applied = await this.withEditQueue(async (): Promise<{ path: string; payload: Record<string, unknown> }> => {
         if (!this.accepting || signal?.aborted || this.cancelled.has(session) || this.runs.get(session) !== run) throw new Error('중지되었거나 다른 요청으로 전환되었습니다.');
         const policyEpoch = this.editPolicyEpoch;
         const editSignal = signal ? AbortSignal.any([signal, this.editPolicyAbort.signal]) : this.editPolicyAbort.signal;
@@ -720,22 +708,44 @@ export class HostTools {
         try { await files.apply(proposal, editSignal); }
         catch (error) { this.revokeEditApproval(); throw error; }
         if (patching) {
-          return JSON.stringify({
-            status: 'applied',
-            operation: 'patch',
+          return {
             path: proposal.path,
-            editsApplied: replacements,
-            linesBefore: proposal.before.split('\n').length,
-            linesAfter: proposal.after.split('\n').length,
-            snapshot: proposal.id,
-          });
+            payload: {
+              status: 'applied',
+              operation: 'patch',
+              path: proposal.path,
+              editsApplied: replacements,
+              linesBefore: proposal.before.split('\n').length,
+              linesAfter: proposal.after.split('\n').length,
+              snapshot: proposal.id,
+            },
+          };
         }
-        return JSON.stringify({ status: deleting ? 'deleted' : 'applied', ...(deleting ? { operation: 'delete' } : {}), path: proposal.path, before: proposal.before, after: deleting ? null : proposal.after, snapshot: proposal.id });
+        return {
+          path: proposal.path,
+          payload: {
+            status: deleting ? 'deleted' : 'applied',
+            ...(deleting ? { operation: 'delete' } : {}),
+            path: proposal.path,
+            before: proposal.before,
+            after: deleting ? null : proposal.after,
+            snapshot: proposal.id,
+          },
+        };
       });
+      this.options.onFileEdited?.(session, project, applied.path);
+      const hookResults = (this.accepting && !signal?.aborted && !this.cancelled.has(session) && this.runs.get(session) === run)
+        ? await this.postEditHooks.runForEdit(session, project, applied.path, signal)
+        : undefined;
+      return JSON.stringify(hookResults?.length ? { ...applied.payload, hooks: hookResults } : applied.payload);
     }
     if (name === 'read_methodology') {
       const a = z.object({ name: z.enum(['aegis', 'conductor']) }).strict().parse(args);
-      return readFile(path.join(managedResource(this.resources, 'methodology'), a.name + '.md'), 'utf8');
+      const doc = await readFile(path.join(managedResource(this.resources, 'methodology'), a.name + '.md'), 'utf8');
+      if (a.name === 'aegis' && await hasConductorProject(project)) {
+        return '[주의: 이 프로젝트에는 Conductor(conductor/index.md 또는 conductor/tracks.md)가 초기화되어 있습니다. 기본 방법론으로 read_methodology(name="conductor")를 사용하고, 사용자가 명시적으로 요청한 경우에만 Aegis를 적용하세요.]\n\n' + doc;
+      }
+      return doc;
     }
     if (name === 'skill_catalog') { z.object({}).strict().parse(args); return JSON.stringify([...this.skills.catalog().filter(entry => !entry.scope), ...await this.skills.userCatalog(project)]); }
     if (name === 'read_skill') { const a = z.object({ id: z.string().max(128), document: z.string().max(512).optional(), offset: z.number().int().min(0).max(8388608).optional() }).strict().parse(args); return this.skills.read(a.id, a.document, a.offset, project); }
@@ -872,11 +882,12 @@ export class HostTools {
   activateEditScope(session: string, project: string) { if(this.sessionEditGrant && (this.sessionEditGrant.session!==session || this.sessionEditGrant.project!==project)) this.revokeEditApproval(); }
   editApprovalStatus() { return this.sessionEditGrant ? { mode: 'session-project' as const, ...this.sessionEditGrant } : { mode: 'ask' as const }; }
   revokeEditApproval() { this.sessionEditGrant = undefined; this.editGrant = undefined; this.editPolicyEpoch++; this.editPolicyAbort.abort(); this.editPolicyAbort = new AbortController(); }
+  revokePostEditHookTrust() { return this.postEditHooks.revokeTrust(); }
   async close() {
     this.revokeEditApproval();
     this.accepting = false; this.editGrant = undefined; this.runs.clear();
     for (const controllers of this.operations.values()) for (const controller of controllers) controller.abort();
-    try { await Promise.all([this.extensions.close(), this.builds.close(), this.desktop.close(), this.git.close(), this.ghidra.close(), this.python.close(), this.terminal.close(), this.venv.close(), this.dataApps.close(), this.checkpoints.close(), this.worktrees.close(), this.astAudit.close(), this.documents.close(), this.diagrams.close(), this.apiTools.close()]); }
+    try { await Promise.all([this.extensions.close(), this.builds.close(), this.desktop.close(), this.git.close(), this.ghidra.close(), this.python.close(), this.terminal.close(), this.venv.close(), this.dataApps.close(), this.checkpoints.close(), this.worktrees.close(), this.astAudit.close(), this.diagrams.close(), this.apiTools.close(), this.postEditHooks.close()]); }
     finally {
       for (const owned of this.children.values()) for (const child of owned) child.kill('SIGKILL');
       await Promise.allSettled(this.active);
@@ -898,6 +909,7 @@ export class HostTools {
     this.terminal.cancel(session);
     this.dataApps.cancel(session);
     this.apiTools.cancel(session);
+    this.postEditHooks.cancel(session);
     this.cancelled.add(session); this.editGrant = undefined; this.runs.delete(session);
     for (const controller of this.operations.get(session) ?? []) controller.abort();
     for (const child of this.children.get(session) ?? []) child.kill('SIGKILL');
@@ -910,7 +922,7 @@ export class HostTools {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     await Promise.all([this.resourceStops.get(session), this.python.stopped(session), this.terminal.stopped(session),
-      this.dataApps.stopped(session), this.apiTools.stopped(session)]);
+      this.dataApps.stopped(session), this.apiTools.stopped(session), this.postEditHooks.stopped(session)]);
     this.resourceStops.delete(session);
   }
   waitPythonStop(session: string) { return this.python.stopped(session); }
