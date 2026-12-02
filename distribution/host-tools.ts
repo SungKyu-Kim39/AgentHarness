@@ -455,7 +455,7 @@ export class HostTools {
     if (name === userMcpToolName) {
       const { userMcp, request, approveExplicit, redactor } = this.options;
       if (!userMcp || !request || !approveExplicit || projectOverride) throw Error('현재 대화에서 사용자 MCP를 사용할 수 없습니다.');
-      return JSON.stringify(await userMcp.call(session, args, () => request(session), approveExplicit, value => redactor.text(value), signal));
+      return JSON.stringify(await userMcp.call(session, args, () => request(session), approveExplicit, value => redactor.text(value), signal, project));
     }
     if (extensionTools.some(t => t.name === name)) return JSON.stringify(await this.extensions.call(name, args, project, signal));
     if (desktopToolNames.includes(name)) return JSON.stringify(await this.desktop.call(name, args, session, project, signal));
