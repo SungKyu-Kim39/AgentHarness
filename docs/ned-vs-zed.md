@@ -1,8 +1,8 @@
 # Ned와 Zed는 어떻게 다른가
 
-Ned의 편집 화면은 Zed입니다. 파일을 열고 코드를 수정하며 패널을 배치하는 기능은 Zed가 담당합니다. Ned는 여기에 전용 OpenCode 엔진, 사내 모델 설정, 자연어 요청에 맞는 자동 스킬·도구 연결, 개발 도구와 Workspace Tools, 스킬 79개, OpenViking 개인화 지식 저장소를 연결하고 한 번에 설치할 수 있도록 묶었습니다. 이 글은 **Ned 0.4.4** 기본 배포 구성을 기준으로 설명합니다.
+Ned의 편집 화면은 Zed입니다. 파일을 열고 코드를 수정하며 패널을 배치하는 기능은 Zed가 담당합니다. Ned는 여기에 전용 OpenCode 엔진, 사내 모델 설정(역할별 멀티모델 라우팅 포함), 자연어 요청에 맞는 자동 스킬·도구 연결, 개발 도구와 Workspace Tools, 핵심 기본 스킬 50개, OpenViking 개인화 지식 저장소를 연결하고 한 번에 설치할 수 있도록 묶었습니다. 이 글은 **Ned 0.4.5** 기본 배포 구성을 기준으로 설명합니다.
 
-자연어 요청이 어떤 스킬과 도구로 자동 연결되는지 링크 없는 독립 문서로 보려면 [자연어 자동 도구 연결 소개·안내·상세 가이드](ned-auto-routing-guide.md)를, Aegis·Conductor·Serena·Graphify·REA·OpenViking·agent-desktop과 스킬 79개의 요청 예시를 보려면 [Ned 상세 사용 안내서](ned-user-guide.md)를 참고하세요. 이 글에서는 구성과 운영의 차이를 요약합니다.
+자연어 요청이 어떤 스킬과 도구로 자동 연결되는지 링크 없는 독립 문서로 보려면 [자연어 자동 도구 연결 소개·안내·상세 가이드](ned-auto-routing-guide.md)를, Aegis·Conductor·Serena·Graphify·REA·OpenViking·agent-desktop과 스킬 50개의 요청 예시를 보려면 [Ned 상세 사용 안내서](ned-user-guide.md)를 참고하세요. 이 글에서는 구성과 운영의 차이를 요약합니다.
 
 ## 여러 직원에게 같은 환경을 배포하려면
 
@@ -12,18 +12,18 @@ Ned는 배포 담당자가 도구와 런타임을 미리 준비합니다. 사용
 
 Zed 자체도 AI 기능과 외부 에이전트 연결을 지원합니다. 비교할 때는 기능의 존재뿐 아니라 기본 배포 구성과 도구를 연결·관리하는 주체를 함께 살펴봐야 합니다.
 
-| 항목 | Zed를 직접 구성할 때 | Ned 0.4.4 기본 배포판 |
+| 항목 | Zed를 직접 구성할 때 | Ned 0.4.5 기본 배포판 |
 | --- | --- | --- |
-| 코드 편집 | Zed에서 탐색·편집·저장 | 같은 Zed 편집 기능 사용 (AI는 부분 편집 `patch_file` 우선, 수정 전 Shadow Git 자동 체크포인트 지원) |
+| 코드 편집 | Zed에서 탐색·편집·저장 | 같은 Zed 편집 기능 사용 (AI는 부분 편집 `patch_file` 우선, 수정 전 Shadow Git 자동 체크포인트 및 `.ned/hooks.json` Post-Edit 검증 훅 지원) |
 | 에이전트 | Zed 자체 AI 또는 사용자가 연결한 에이전트 | Ned 전용 OpenCode 또는 기본 Zed Agent 선택 |
-| 모델 설정 | 연결 방식에 맞춰 개별 설정 | 중앙 JSON에서 여러 LLM과 단일 임베딩(·선택 VLM·사내 PyPI) 설정 |
+| 모델 설정 | 연결 방식에 맞춰 개별 설정 | 중앙 JSON에서 여러 LLM·단일 임베딩·선택 VLM·요약(`compaction.model`)·서브에이전트 역할(`subagents.roles`) 모델 분리 설정 |
 | 도구 준비 | 필요한 도구·런타임 선정과 설치 | 검토한 런타임과 Workspace Tools를 단일 반입 묶음에 포함 |
-| 자연어 도구·스킬 연결 | 사용자가 매번 프롬프트·도구 직접 지정 | 요청 의도·최근 문맥으로 관련 스킬 79개(+글로벌·`.ned/skills`)와 전문 도구를 자동 연결 |
+| 자연어 도구·스킬 연결 | 사용자가 매번 프롬프트·도구 직접 지정 | 요청 의도·최근 문맥으로 핵심 기본 스킬 50개(+글로벌·`.ned/skills`)와 전문 도구를 자동 연결 |
 | 하위 작업 | 선택한 하네스와 도구에 따름 | Ned의 조사·지정 파일 구현(`git worktree` 격리 포함)·EGM Goldfish 하위 Agent 또는 Zed 자체 하위 Agent |
-| 작업 지침 | 개인이나 조직이 준비 | 기본 스킬 79개와 Aegis·Conductor 어댑터, Spec-Driven 워크플로, 사용자 글로벌·프로젝트 스킬 |
-| 코드·자료 분석 | 선택한 도구 구성에 따름 | Serena·clangd, Graphify, REA·Ghidra 12.1.4, `ast-grep-py`·`bandit`, HWP/Office 양방향 문서·`.drawio`/Mermaid·OpenAPI Mock/검증, 개발 MCP 6종 |
+| 작업 지침 | 개인이나 조직이 준비 | 기본 스킬 50개와 Aegis·Conductor 어댑터(기본 Aegis, `conductor/` 초기화 시 Conductor 우선, EGM 명시 호출 전용), Spec-Driven 워크플로 |
+| 코드·자료 분석 | 선택한 도구 구성에 따름 | Serena·clangd, Graphify, REA·Ghidra 12.1.4, `ast-grep-py`·`bandit`, `.drawio`/Mermaid·OpenAPI Mock/검증, 개발 MCP 4종(Serena·Git·Playwright·DuckDB) |
 | 지식·기억 | 별도 서비스 연결과 운영 | OpenViking 0.5.5 실행·종료, 문서 색인, 명시적 노트, 백그라운드 개인화 대화 기억 자동 추출·회상 |
-| 권한 | 에이전트와 클라이언트 설정에 따름 | 호스트에서 승인 요청·파일 자동 승인·전체 권한(고위험 셸 가드 포함) 선택 |
+| 관제·권한 | 에이전트와 클라이언트 설정에 따름 | 알림 영역 플로팅 상태 관제 바(HUD), 호스트 승인 요청·파일 자동 승인·전체 권한(고위험 셸 가드 포함) 선택 |
 | 빌드·터미널·Python | 터미널 또는 연결한 도구 사용 | 설치된 VS2017/2019/2022 MSBuild, Conda·사내 PyPI `.venv`·패키지 API 역추적·루프백 데이터 앱 프리뷰, CMD/PowerShell 관리형 실행 |
 | 외부 앱 조작 | 별도 도구 구성 필요 | agent-desktop의 제한된 앱 실행·창 관찰·UI 동작 (관련 요청 시 자동 노출) |
 | 사용자 환경 | 개인 Zed 설정 관리 | Ned 전용 프로필에 설정·대화·지식·스킬·UI 배치 보관 |
@@ -36,7 +36,7 @@ Zed 자체도 AI 기능과 외부 에이전트 연결을 지원합니다. 비교
 ```mermaid
 flowchart LR
     User[사용자 자연어 요청] --> Zed[Zed 편집기와 대화 화면]
-    subgraph Ned[Ned 0.4.4 통합 환경]
+    subgraph Ned[Ned 0.4.5 통합 환경]
         Zed -->|ACP 연결| Engine[전용 OpenCode 엔진]
         Engine -->|자동 스킬·기억 주입| Gateway[호스트 모델 게이트웨이]
         Engine --> Tools[Ned 도구 중계·권한 가드]
@@ -53,7 +53,7 @@ flowchart LR
 
 Zed는 편집과 대화 화면을, OpenCode는 세션과 에이전트 실행을 맡습니다. Ned 호스트는 키를 보관하고 자연어 의도에 맞춘 자동 스킬·도구·기억 연결, 프로젝트 접근과 도구 승인, 서비스 실행·종료를 관리합니다. 사내 LLM과 임베딩 API가 계산을 담당하므로 모델 가중치는 EXE에 들어 있지 않습니다.
 
-스킬은 작업 절차를 안내하고, 연결된 도구는 실제 파일과 실행 결과를 제공합니다. Aegis·Conductor의 지침과 관련 트랙을 읽어 계획을 세울 수 있고, Serena·clangd로 심볼을 조사하거나 Graphify·REA·Ghidra로 정적 분석을 수행할 수 있습니다. 개발 MCP는 Serena, Git, Playwright, MarkItDown, Chrome DevTools, DuckDB Local입니다. 도구마다 Ned에서 허용한 기능만 연결합니다.
+스킬은 작업 절차를 안내하고, 연결된 도구는 실제 파일과 실행 결과를 제공합니다. 기본 방법론은 Aegis이며 `conductor/`가 초기화된 프로젝트는 Conductor를 기본 방법론으로 사용합니다. Serena·clangd로 심볼을 조사하거나 Graphify·REA·Ghidra로 정적 분석을 수행할 수 있습니다. 개발 MCP는 Serena, Git, Playwright, DuckDB Local 4종이며 사내 DRM 문서는 별도의 사내 사용자 MCP(`/mcp-<id>`)로 연동합니다. 도구마다 Ned에서 허용한 기능만 연결합니다.
 
 Ned Agent는 [서브에이전트](subagents.md)로 조사와 구현, EGM Goldfish 독립 검토를 실제 하위 세션에 나눠 맡길 수 있습니다. 부모 권한을 상속하고 동시에 두 작업을 실행합니다. 기본 Zed Agent는 OpenCode·Ned 도구와 연결하지 않으며 Zed 자체 하네스와 하위 Agent를 사용합니다. [두 Agent 안내](zed-native-agent.md)에서 경계를 비교할 수 있습니다.
 
@@ -67,7 +67,7 @@ Ned Agent는 [서브에이전트](subagents.md)로 조사와 구현, EGM Goldfis
 
 ### 자연어 요청에 맞는 지침과 도구를 자동으로 붙입니다
 
-기본 스킬 79개는 계획, Spec-Driven, 디버깅, 리뷰, 문서(HWP/Office), 다이어그램, UI, Astryx, EGM, 데이터 앱·분석 등의 관점을 제공합니다. Ned는 요청과 최근 대화 문맥으로 관련 지침(재시작 없이 새로 추가한 사용자 글로벌·프로젝트 `.ned/skills` 포함)을 자동 선택하고, 데스크톱·리버싱·문서 작성·다이어그램·OpenAPI·worktree 전문 도구는 관련 요청이나 슬래시 스킬·하위 에이전트 위임 문맥이 있을 때만 조건부로 노출합니다. 선택을 위해 별도 모델을 호출하거나 모든 스킬을 한꺼번에 읽지는 않습니다.
+기본 스킬 50개는 계획, Spec-Driven, 디버깅, 리뷰, 다이어그램, UI, Astryx, EGM(명시 호출 전용), 데이터 앱·분석 등의 핵심 관점을 제공합니다. Ned는 요청과 최근 대화 문맥으로 관련 지침(재시작 없이 새로 추가한 사용자 글로벌·프로젝트 `.ned/skills` 포함)을 자동 선택하고, 데스크톱·리버싱·다이어그램·OpenAPI·worktree 전문 도구는 관련 요청이나 슬래시 스킬·하위 에이전트 위임 문맥이 있을 때만 조건부로 노출합니다. 선택을 위해 별도 모델을 호출하거나 모든 스킬을 한꺼번에 읽지는 않습니다.
 
 지침을 읽은 뒤에는 실제 프로젝트와 도구 결과로 판단합니다. 예를 들어 테스트 계획을 작성한 단계와 테스트를 실행해 통과한 단계는 구분해 기록합니다.
 
@@ -97,7 +97,7 @@ OpenViking 0.5.5는 Ned와 함께 백그라운드에서 실행됩니다. 사용�
 
 프로젝트는 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 선택합니다. 이 창은 실제 Windows의 바탕화면·즐겨찾기를 탐색하고, 편집기 내부 Open Folder는 내부 경로 선택창을 사용합니다. 설치 위치는 D 드라이브 등으로 바꿀 수 있지만 사용자 데이터는 `%APPDATA%\Ned`에 유지됩니다.
 
-[자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md) · [소개와 활용](ned-introduction.md) · [설치 안내](offline-setup.md) · [0.4.4 변경 사항](changes-0.4.4.md) · [0.4.4 검증 기록](validation-0.4.4.md) · [라이선스](license-policy.md)
+[자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md) · [소개와 활용](ned-introduction.md) · [설치 안내](offline-setup.md) · [0.4.5 변경 사항](changes-0.4.5.md) · [0.4.5 검증 기록](validation-0.4.5.md) · [라이선스](license-policy.md)
 
 ## 기본 Zed Agent만 사용하고 싶다면
 

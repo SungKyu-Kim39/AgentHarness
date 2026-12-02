@@ -16,7 +16,7 @@ const manifest = JSON.parse(await readFile(path.join(bundle,'manifest.json'),'ut
 const lock = JSON.parse(await readFile(path.join(root,'skills-lock.json'),'utf8'));
 const allIds = new Set(spec.skills.map(s=>s.id));
 manifest.skills = manifest.skills.filter(s=>!allIds.has(s.id));
-if(manifest.skills.length !== 36) throw Error('Expected the reviewed 36-skill baseline before expansion');
+if(manifest.skills.length !== 34) throw Error('Expected the reviewed 34-skill baseline before expansion');
 
 async function sourceFile(key,relative) {
   const source = spec.sources[key];

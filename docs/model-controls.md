@@ -81,3 +81,30 @@ Zed에서 직접 저장하는 동작은 AI 수정 승인과 별개입니다. 현
 승인 요청 모드에서는 파일 수정창의 체크박스로 이번 요청에 한해 후속 수정을 허용할 수 있습니다. 호스트가 실제 사용자 메시지 ID와 프로젝트·세션을 확인하므로 다음 요청이 이전 승인을 이어받지 않습니다. 새 요청·중지·재시작과 변경 실패 시 해제하며 충돌·스냅샷 검사는 계속합니다. 이 임시 승인에는 지식·MCP·명령 실행 권한이 포함되지 않습니다.
 
 0.3.3부터 제공하는 **현재 대화·프로젝트 자동 승인**은 같은 대화의 새 메시지에도 적용됩니다. 다른 대화·프로젝트 사용, 중지·재시작 또는 **파일 수정 자동 승인 모두 해제**로 끝납니다. 저장하지 않은 버퍼도 계속 확인합니다. 임시 승인을 엔진의 `always`나 영구 설정으로 저장하지 않습니다.
+
+## 역할별 멀티모델 라우팅
+
+여러 사내 모델이 등록된 환경에서는 주 대화 모델과 별도로 **요약 압축(`compaction.model`)**, **서브에이전트 역할(`subagents.roles`)**, **OpenViking VLM(`openViking.vlm`)**에 전용 모델을 지정할 수 있습니다. `compaction.model`과 `subagents.roles`에는 `providers`에 등록한 `providerID/modelKey` 또는 고유 표시 이름을 지정합니다.
+
+```json
+{
+  "model": { "providerID": "main", "model": "glm-5-3-max" },
+  "compaction": {
+    "model": "fast/qwen3-8-flash",
+    "maxOutputTokens": 8192,
+    "retryOnLength": true,
+    "disableQwenThinking": true
+  },
+  "subagents": {
+    "roles": {
+      "research": "fast/qwen3-8-flash",
+      "goldfish": "fast/qwen3-8-flash",
+      "worker": "main/glm-5-3-max"
+    }
+  }
+}
+```
+
+- `compaction.model`을 지정하면 세션 요약 요청만 해당 모델의 주소·키·모델 ID·출력 한도로 우회 전송합니다. `disableQwenThinking`도 주 모델이 아니라 실제 요약 대상 모델 ID(`/qwen/i`) 기준으로 판별하므로, thinking 비활성화를 지원하지 않는 주 모델(예: GLM-5.3)과 경량 Qwen 요약 모델을 충돌 없이 함께 사용할 수 있습니다.
+- `subagents.roles`에서 지정하지 않은 역할은 기존처럼 부모 대화의 모델을 그대로 상속합니다.
+- 설정을 가져올 때 등록되지 않은 모델 식별자가 적혀 있으면 검증 단계에서 즉시 거절하고 기존 암호화 설정을 보존합니다.

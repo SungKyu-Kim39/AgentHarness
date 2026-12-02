@@ -1,6 +1,7 @@
 import { createServer, request as httpRequest, type ClientRequest, type Server } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { randomBytes } from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import type { AgentConfig } from '../shared/contracts';
 import { isCompaction, summaryRequest, summaryOutcome, summaryUsage, withSummaryUsage } from './compaction-policy';
 import { hideUnrequestedTools } from './skill-routing';
@@ -21,6 +22,56 @@ export interface ModelFailure {
   httpError?: ReturnType<typeof classifyModelHttpError>;
   requestShape?: ReturnType<typeof modelRequestShape>;
 }
+export interface CompactionTarget {
+  baseUrl: string;
+  apiKey: string;
+  id: string;
+  outputLimit?: number;
+}
+export interface ModelActivityEvent {
+  requestId: string;
+  model: string;
+  sessionId?: string;
+  parentSessionId?: string;
+  compacting: boolean;
+  phase: 'waiting' | 'streaming' | 'completed' | 'failed';
+  startedAt: number;
+  elapsedMs: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  contextLimit?: number;
+}
+export interface ModelGatewayOptions {
+  compactionTarget?: CompactionTarget;
+  contextLimit?: number;
+  onActivity?: (event: ModelActivityEvent) => void;
+}
+function extractUsageNumbers(usage: unknown): { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined {
+  if (!usage || typeof usage !== 'object') return undefined;
+  const record = usage as Record<string, unknown>;
+  const promptTokens = typeof record.prompt_tokens === 'number' && Number.isFinite(record.prompt_tokens)
+    ? record.prompt_tokens
+    : typeof record.input_tokens === 'number' && Number.isFinite(record.input_tokens)
+      ? record.input_tokens
+      : undefined;
+  const completionTokens = typeof record.completion_tokens === 'number' && Number.isFinite(record.completion_tokens)
+    ? record.completion_tokens
+    : typeof record.output_tokens === 'number' && Number.isFinite(record.output_tokens)
+      ? record.output_tokens
+      : undefined;
+  const totalTokens = typeof record.total_tokens === 'number' && Number.isFinite(record.total_tokens)
+    ? record.total_tokens
+    : promptTokens !== undefined && completionTokens !== undefined
+      ? promptTokens + completionTokens
+      : undefined;
+  if (promptTokens === undefined && completionTokens === undefined && totalTokens === undefined) return undefined;
+  return {
+    ...(promptTokens !== undefined ? { promptTokens } : {}),
+    ...(completionTokens !== undefined ? { completionTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+  };
+}
 const localSessionId = (header: string | string[] | undefined) =>
   typeof header === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(header) ? header : undefined;
 const duration = (value: unknown, fallback: number | false): number | false =>
@@ -36,19 +87,42 @@ export class ModelGateway {
     private skillContext?: (messages: unknown, requestBytes: number, sessionId?: string, parentSessionId?: string) => Promise<string | undefined>, private outputLimit = 4096, private behavior: 'ned' | 'native' = 'ned',
     private reaRequested?: (sessionId?: string, parentSessionId?: string) => boolean,
     private toolRequestContext?: (sessionId?: string, parentSessionId?: string) => string | undefined,
-    private userMcpContext?: (sessionId: string) => Promise<{ grant: string; names: string[]; guidance: string } | undefined>) {}
+    private userMcpContext?: (sessionId: string) => Promise<{ grant: string; names: string[]; guidance: string } | undefined>,
+    private options?: ModelGatewayOptions) {}
   async start() {
     this.server = createServer(async (req, res) => {
       if (req.headers.authorization !== `Bearer ${this.token}`) { res.writeHead(401).end(); return; }
       if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(403).end(); return; }
       const abort = new AbortController(); this.requests.add(abort);
+      const requestId = randomBytes(8).toString('hex');
       const started = Date.now(); const timers = new Map<string, ReturnType<typeof setTimeout>>();
       let upstream: ClientRequest | undefined, finished = false, phase = 'request';
       let requestBytes = 0, responseBytes = 0, streaming = false, upstreamStatus: number | undefined;
       let httpError: ModelFailure['httpError'], requestShape: ModelFailure['requestShape'];
+      let activityStarted = false;
+      let activeModelId = this.config.model.id;
+      let activeCompacting = false;
+      let activeSessionId: string | undefined;
+      let activeParentSessionId: string | undefined;
+      const emitActivity = (activityPhase: ModelActivityEvent['phase'], usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number }) => {
+        if (!this.options?.onActivity) return;
+        this.options.onActivity({
+          requestId,
+          model: activeModelId,
+          ...(activeSessionId ? { sessionId: activeSessionId } : {}),
+          ...(activeParentSessionId ? { parentSessionId: activeParentSessionId } : {}),
+          compacting: activeCompacting,
+          phase: activityPhase,
+          startedAt: started,
+          elapsedMs: Math.max(0, Date.now() - started),
+          ...(usage ?? {}),
+          ...(this.options.contextLimit ? { contextLimit: this.options.contextLimit } : {}),
+        });
+      };
       const cleanup = () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); this.requests.delete(abort); };
       const fail = (code: string, message: string, http = 502, error?: unknown) => {
         if (finished) return; finished = true; cleanup();
+        if (activityStarted) emitActivity('failed');
         const osCode = (error as NodeJS.ErrnoException)?.code;
         this.diagnostic?.({ schemaVersion: 1, recordedAt: new Date().toISOString(), code, phase, elapsedMs: Date.now()-started,
           requestBytes, responseBytes, streaming, ...(upstreamStatus ? { upstreamStatus } : {}),
@@ -64,7 +138,7 @@ export class ModelGateway {
         const old = timers.get(name); if (old) clearTimeout(old); timers.delete(name);
         if (ms !== false) timers.set(name, setTimeout(() => fail(code, '사내 모델 응답 대기 시간이 초과되었습니다.', 504), ms));
       };
-      abort.signal.addEventListener('abort', () => { if (!finished) { finished = true; cleanup(); upstream?.destroy(); if (!res.destroyed) res.destroy(); } }, { once: true });
+      abort.signal.addEventListener('abort', () => { if (!finished) { finished = true; cleanup(); if (activityStarted) emitActivity('failed'); upstream?.destroy(); if (!res.destroyed) res.destroy(); } }, { once: true });
       res.once('close', () => { if (!finished) abort.abort(); });
       try {
         const chunks: Buffer[] = [];
@@ -78,12 +152,21 @@ export class ModelGateway {
         catch { fail('LV_MODEL_REQUEST_JSON', '모델 요청 JSON이 올바르지 않습니다.', 400); return; }
         if (body?.model !== this.config.model.id) { finished = true; cleanup(); res.writeHead(403).end(); return; }
         const compacting = this.behavior === 'ned' && isCompaction(body), policy = this.config.compaction;
-        const summaryLimit = Math.min(this.outputLimit, policy?.maxOutputTokens ?? 8192);
+        const compactionTarget = compacting ? this.options?.compactionTarget : undefined;
+        const upstreamModel = compactionTarget ?? { baseUrl: this.config.model.baseUrl, apiKey: this.config.model.apiKey, id: this.config.model.id, outputLimit: this.outputLimit };
+        activeCompacting = compacting;
+        activeModelId = upstreamModel.id;
+        const summaryLimit = Math.min(upstreamModel.outputLimit ?? this.outputLimit, policy?.maxOutputTokens ?? 8192);
         const original = body;
-        const withoutThinking = (policy?.disableQwenThinking ?? true) && /qwen/i.test(this.config.model.id);
-        if (compacting) body = summaryRequest(original, summaryLimit, false, withoutThinking);
+        const withoutThinking = (policy?.disableQwenThinking ?? true) && /qwen/i.test(upstreamModel.id);
+        if (compacting) {
+          body = summaryRequest(original, summaryLimit, false, withoutThinking);
+          body.model = upstreamModel.id;
+        }
         const sessionId = localSessionId(req.headers['x-opencode-session-id']);
         const parentSessionId = localSessionId(req.headers['x-opencode-parent-session-id']);
+        activeSessionId = sessionId;
+        activeParentSessionId = parentSessionId;
         if (this.behavior === 'ned' && this.skillContext && !compacting) {
           hideUnrequestedTools(body, this.reaRequested?.(sessionId, parentSessionId), this.toolRequestContext?.(sessionId, parentSessionId));
         }
@@ -115,11 +198,13 @@ export class ModelGateway {
           else body.messages = [{ role: 'system', content: guidance }, ...body.messages];
         }
         if (abort.signal.aborted) return;
-        const target = new URL(this.config.model.baseUrl.replace(/\/$/, '') + '/chat/completions');
+        const target = new URL(upstreamModel.baseUrl.replace(/\/$/, '') + '/chat/completions');
         const totalMs = duration(this.transport.timeout, false);
         const headerMs = duration(this.transport.headerTimeout, false);
         const chunkMs = duration(this.transport.chunkTimeout, false);
         phase = 'headers';
+        activityStarted = true;
+        emitActivity('waiting');
         timer('total', totalMs, 'LV_MODEL_TOTAL_TIMEOUT');
         let attempt = 0, previousUsage: unknown;
         const dispatch = (requestBody: unknown) => {
@@ -130,7 +215,7 @@ export class ModelGateway {
         upstream = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, {
           method: 'POST', agent: false,
           ...(target.protocol === 'https:' ? { ca: trustedCaCertificates() } : {}),
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.config.model.apiKey}`, 'Content-Length': String(bytes.length) },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${upstreamModel.apiKey}`, 'Content-Length': String(bytes.length) },
         }, response => {
           if (finished) { response.destroy(); return; }
           const old = timers.get('headers'); if (old) clearTimeout(old); timers.delete('headers');
@@ -151,7 +236,21 @@ export class ModelGateway {
           phase = 'body';
           const type = String(response.headers['content-type'] ?? 'application/json');
           streaming = /^text\/event-stream(?:;|$)/i.test(type);
+          emitActivity('streaming');
           const buffered: Buffer[] = [];
+          const sseDecoder = new StringDecoder('utf8');
+          let sseTail = '';
+          let streamUsage: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined;
+          const inspectSseLine = (line: string) => {
+            if (!line.startsWith('data:') || !line.includes('"usage"')) return;
+            const raw = line.slice(5).trim();
+            if (!raw || raw === '[DONE]') return;
+            try {
+              const parsed = JSON.parse(raw);
+              const extracted = extractUsageNumbers(parsed?.usage);
+              if (extracted) streamUsage = extracted;
+            } catch { /* ignore partial or non-JSON SSE lines */ }
+          };
           timer('chunk', chunkMs, 'LV_MODEL_CHUNK_TIMEOUT');
           if (streaming && !compacting) res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
           let attemptBytes = 0;
@@ -162,12 +261,24 @@ export class ModelGateway {
               attemptBytes += chunk.length;
               if (attemptBytes > 32 * 1024 * 1024) { fail('LV_MODEL_RESPONSE_SIZE', '모델 응답 크기 제한을 초과했습니다.'); response.destroy(); return; }
               buffered.push(chunk);
+            } else if (this.options?.onActivity) {
+              const text = sseTail + sseDecoder.write(chunk);
+              const lines = text.split(/\r?\n/);
+              sseTail = lines.pop() ?? '';
+              if (sseTail.length > 65536) sseTail = sseTail.slice(-16384);
+              for (const line of lines) inspectSseLine(line);
             }
           });
           response.once('aborted', () => { if (currentAttempt === attempt) fail('LV_MODEL_UPSTREAM_RESET', '사내 모델이 응답을 끝내기 전에 연결을 종료했습니다.'); });
           response.once('error', error => { if (currentAttempt === attempt) fail('LV_MODEL_UPSTREAM_RESET', '사내 모델 응답 연결이 끊겼습니다.', 502, error); });
           response.once('end', () => {
             if (finished || currentAttempt !== attempt) return;
+            if (streaming && !compacting) {
+              const finalText = sseTail + sseDecoder.end();
+              if (finalText) {
+                for (const line of finalText.split(/\r?\n/)) inspectSseLine(line);
+              }
+            }
             if (compacting) {
               const result = summaryOutcome(Buffer.concat(buffered), streaming);
               if (result === 'length' && attempt === 1 && (policy?.retryOnLength ?? true) && !abort.signal.aborted) {
@@ -175,7 +286,11 @@ export class ModelGateway {
                 this.diagnostic?.({ schemaVersion: 1, recordedAt: new Date().toISOString(), code: 'NED_COMPACTION_RETRY', phase: 'body',
                   elapsedMs: Date.now() - started, requestBytes, responseBytes, streaming, attempts: attempt });
                 const old = timers.get('chunk'); if (old) clearTimeout(old); timers.delete('chunk');
-                phase = 'headers'; dispatch(summaryRequest(original, summaryLimit, true, withoutThinking)); return;
+                phase = 'headers';
+                emitActivity('waiting');
+                const retryBody = summaryRequest(original, summaryLimit, true, withoutThinking);
+                retryBody.model = upstreamModel.id;
+                dispatch(retryBody); return;
               }
               if (result !== 'complete') {
                 fail(result === 'length' ? 'NED_COMPACTION_OUTPUT_LIMIT' : 'NED_COMPACTION_INCOMPLETE', result === 'length'
@@ -183,7 +298,11 @@ export class ModelGateway {
                   : '완전한 요약을 확인하지 못했습니다. 기존 대화는 유지하며 잘린 결과나 도구 호출은 적용하지 않습니다.', 422); return;
               }
             }
+            const completedUsage = !streaming || compacting
+              ? extractUsageNumbers(summaryUsage(Buffer.concat(buffered), streaming))
+              : streamUsage;
             finished = true; cleanup();
+            emitActivity('completed', completedUsage);
             if (streaming && compacting) res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(withSummaryUsage(Buffer.concat(buffered), true, previousUsage));
             else if (streaming) res.end();
             else res.writeHead(200, { 'Content-Type': type }).end(compacting ? withSummaryUsage(Buffer.concat(buffered), false, previousUsage) : Buffer.concat(buffered));

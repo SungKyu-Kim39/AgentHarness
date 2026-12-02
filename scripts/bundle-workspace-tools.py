@@ -1,4 +1,4 @@
-"""Build-PC only: stage pinned Windows x64 workspace tools (Office, PDF tables, AST, Bandit, kordoc, Mermaid).
+"""Build-PC only: stage pinned Windows x64 workspace tools (AST, Bandit, Mermaid).
 
 Produces a deterministic SHA-256 manifest.json under resources/runtime/windows-x64/workspace-tools.
 All packages are verified against workspace-tools-lock.json (SHA-256) and workspace-tools-node-lock.json (npm ci).
@@ -83,7 +83,7 @@ def stage_node(target_node: Path):
     (node_cache / 'package.json').write_text(json.dumps({**data['packages'][''], 'private': True}, indent=2) + '\n', encoding='utf-8')
     existing = (node_cache / 'package-lock.json').read_bytes() if (node_cache / 'package-lock.json').exists() else None
     (node_cache / 'package-lock.json').write_bytes(pinned)
-    if existing != pinned or not (node_cache / 'node_modules/kordoc/package.json').exists() or not (node_cache / 'node_modules/mermaid/dist/mermaid.min.js').exists():
+    if existing != pinned or not (node_cache / 'node_modules/mermaid/dist/mermaid.min.js').exists():
         subprocess.run(['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=node_cache, check=True)
 
     if target_node.exists():
@@ -91,9 +91,8 @@ def stage_node(target_node: Path):
     target_nm = target_node / 'node_modules'
     target_nm.mkdir(parents=True, exist_ok=True)
 
-    # Copy kordoc and its minimal runtime dependencies (skip huge unrelated mermaid dev/chunk files)
-    nm = node_cache / 'node_modules'
     # Copy mermaid single standalone minified bundle + package.json + LICENSE (~5MB instead of 40MB chunks)
+    nm = node_cache / 'node_modules'
     mermaid_dst = target_nm / 'mermaid'
     (mermaid_dst / 'dist').mkdir(parents=True, exist_ok=True)
     shutil.copyfile(nm / 'mermaid/dist/mermaid.min.js', mermaid_dst / 'dist/mermaid.min.js')
@@ -102,37 +101,6 @@ def stage_node(target_node: Path):
         if (nm / 'mermaid' / lic).is_file():
             shutil.copyfile(nm / 'mermaid' / lic, mermaid_dst / lic)
             break
-
-    # Resolve kordoc's dependency closure from package-lock.json so only kordoc runtime deps are copied
-    packages_meta = data.get('packages', {})
-    visited = set()
-    queue = ['kordoc']
-    while queue:
-        pkg_name = queue.pop(0)
-        if pkg_name in visited:
-            continue
-        visited.add(pkg_name)
-        meta = packages_meta.get(f'node_modules/{pkg_name}')
-        if not meta:
-            continue
-        for dep in (meta.get('dependencies') or {}).keys():
-            if dep not in visited:
-                queue.append(dep)
-
-    for pkg_name in sorted(visited):
-        src_dir = nm / pkg_name
-        if not src_dir.is_dir():
-            continue
-        dst_dir = target_nm / pkg_name
-        for p in sorted(src_dir.rglob('*')):
-            if not p.is_file():
-                continue
-            rel = p.relative_to(src_dir).as_posix()
-            if not rel.isascii() or rel.endswith('.map'):
-                continue
-            out = dst_dir / rel
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(p, out)
 
 
 def main():

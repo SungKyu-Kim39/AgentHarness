@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { verifyBundledHost, verifyUserMcpPreload } from './ned-host-smoke.mjs';
+import { verifyBundledHost, verifyUserMcpPreload, verifyHudPreload } from './ned-host-smoke.mjs';
 import { hostAliases } from './ned-host-build.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const upstream = path.join(root, '.cache/opencode/source');
@@ -65,7 +65,9 @@ if (process.argv[2] !== 'agent') {
     define: { NED_VERSION: JSON.stringify(version+(process.env.NED_BUILD_REVISION?" · "+process.env.NED_BUILD_REVISION:"")) } });
   await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/studio-preload.ts')], outfile: path.join(output, 'studio-preload.cjs') });
   await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/user-mcp-preload.ts')], outfile: path.join(output, 'user-mcp-preload.cjs'), external: ['electron'] });
+  await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/hud-preload.ts')], outfile: path.join(output, 'hud-preload.cjs'), external: ['electron'] });
   verifyUserMcpPreload(await readFile(path.join(output, 'user-mcp-preload.cjs')));
+  verifyHudPreload(await readFile(path.join(output, 'hud-preload.cjs')));
   verifyBundledHost(await readFile(path.join(output, 'main.cjs')));
   await writeFile(path.join(output, 'package.json'), JSON.stringify({ name: 'ned', productName: 'Ned', version, main: 'main.cjs', private: true, description: 'Managed offline Zed and OpenCode workspace', author: 'SungKyu Kim', license: 'MIT' }, null, 2));
 }

@@ -71,16 +71,36 @@ export const pythonConfigSchema = z.object({
   allowPackageInstall: z.boolean().default(false),
 }).strict();
 export type PythonConfig = z.infer<typeof pythonConfigSchema>;
+const modelReferenceSchema = z.string().trim().min(1).max(256);
+export const subagentsConfigSchema = z.object({
+  roles: z.object({
+    research: modelReferenceSchema.optional(),
+    worker: modelReferenceSchema.optional(),
+    goldfish: modelReferenceSchema.optional(),
+  }).strict().optional(),
+}).strict();
+export type SubagentsConfig = z.infer<typeof subagentsConfigSchema>;
 const rawConfigSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]).default(2), model: z.union([modelSchema, selectionSchema]).optional(),
   providers: z.record(z.string().min(1).max(128).refine(value => !/[\/#]/.test(value)), providerSchema).optional(),
   models: z.array(namedModelSchema).min(1).max(32).optional(), defaultModel: z.string().max(128).optional(), defaultVariant: variantID.optional(), openViking: openVikingSchema.optional(),
-  compaction: z.object({ maxOutputTokens: z.number().int().min(256).max(65536).default(8192), retryOnLength: z.boolean().default(true), disableQwenThinking: z.boolean().default(true) }).strict().optional(),
+  compaction: z.object({ maxOutputTokens: z.number().int().min(256).max(65536).default(8192), retryOnLength: z.boolean().default(true), disableQwenThinking: z.boolean().default(true), model: modelReferenceSchema.optional() }).strict().optional(),
+  subagents: subagentsConfigSchema.optional(),
   python: pythonConfigSchema.optional(),
 }).strict();
 type RawConfig = z.infer<typeof rawConfigSchema>;
 type ConfiguredModel = z.infer<typeof namedModelSchema>;
 export type AgentConfig = Omit<RawConfig, 'model' | 'models'> & { model: z.infer<typeof modelSchema>; models?: ConfiguredModel[] };
+export interface ResolvedConfiguredModel {
+  name: string;
+  providerID?: string;
+  modelKey?: string;
+  baseUrl: string;
+  apiKey: string;
+  id: string;
+  outputLimit?: number;
+  contextLimit?: number;
+}
 function buildProviderModels(providers: NonNullable<RawConfig['providers']>) {
   const raw = Object.entries(providers).flatMap(([providerID, provider]) =>
     Object.entries(provider.models).map(([modelKey, definition]) => {
@@ -94,29 +114,79 @@ function buildProviderModels(providers: NonNullable<RawConfig['providers']>) {
         baseUrl: provider.settings.baseURL,
         apiKey: (provider.settings.apiKey ?? provider.settings.APIKey)!,
         id: definition.modelID ?? modelKey,
+        outputLimit: definition.limit?.output,
+        contextLimit: definition.limit?.context,
       };
     }),
   );
   return raw.map((m, index) => ({ ...m, name: `${m.baseName.slice(0, 119)} [${index + 1}]` }));
 }
-function matchProviderModel<T extends { name: string; baseName: string; rawModelName?: string; providerID: string; modelKey: string }>(entries: readonly T[], target: string): T | undefined {
+function matchProviderModel<T extends { name: string; baseName: string; rawModelName?: string; providerID: string; modelKey: string; id?: string }>(entries: readonly T[], target: string): T | undefined {
   const exact = entries.find(m => m.name === target || `${m.providerID}/${m.modelKey}` === target);
   if (exact) return exact;
   const byBase = entries.filter(m => m.baseName === target);
   if (byBase.length === 1) return byBase[0];
-  const byKey = entries.filter(m => m.modelKey === target || m.rawModelName === target);
+  const byKey = entries.filter(m => m.modelKey === target || m.rawModelName === target || (m.id !== undefined && m.id === target));
   if (byKey.length === 1) return byKey[0];
   return undefined;
+}
+function matchConfiguredModel(
+  providerEntries: ReturnType<typeof buildProviderModels>,
+  models: ConfiguredModel[] | undefined,
+  singleModel: z.infer<typeof modelSchema> | undefined,
+  target: string,
+): ResolvedConfiguredModel | undefined {
+  if (providerEntries.length) {
+    const matched = matchProviderModel(providerEntries, target);
+    return matched ? {
+      name: matched.name,
+      providerID: matched.providerID,
+      modelKey: matched.modelKey,
+      baseUrl: matched.baseUrl,
+      apiKey: matched.apiKey,
+      id: matched.id,
+      outputLimit: matched.outputLimit,
+      contextLimit: matched.contextLimit,
+    } : undefined;
+  }
+  if (models?.length) {
+    const byName = models.find(m => m.name === target);
+    if (byName) return { ...byName };
+    const byId = models.filter(m => m.id === target);
+    if (byId.length === 1) return { ...byId[0] };
+    return undefined;
+  }
+  if (singleModel && singleModel.id === target) {
+    return { ...singleModel, name: singleModel.id };
+  }
+  return undefined;
+}
+export function resolveConfiguredModel(config: AgentConfig, selector?: string): ResolvedConfiguredModel | undefined {
+  if (!selector) return undefined;
+  const providerEntries = config.providers ? buildProviderModels(config.providers) : [];
+  return matchConfiguredModel(providerEntries, config.models, config.model, selector);
 }
 export const configSchema = rawConfigSchema.superRefine((data, ctx) => {
   if (!data.model && !data.models?.length && !Object.keys(data.providers ?? {}).length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['providers'], message: 'LLM 모델을 한 개 이상 등록하세요.' });
   if (data.models && new Set(data.models.map(m => m.name)).size !== data.models.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['models'], message: 'LLM 표시 이름은 고유해야 합니다.' });
   const providerEntries = data.providers ? buildProviderModels(data.providers) : [];
+  const legacySingleModel = data.model && typeof data.model === 'object' && 'baseUrl' in data.model ? data.model : undefined;
   if (data.defaultModel) {
     const matched = providerEntries.length
       ? !!matchProviderModel(providerEntries, data.defaultModel)
       : !!data.models?.some(m => m.name === data.defaultModel);
     if (!matched) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['defaultModel'], message: '등록된 모델 이름을 선택하세요.' });
+  }
+  if (data.compaction?.model && !matchConfiguredModel(providerEntries, data.models, legacySingleModel, data.compaction.model)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compaction', 'model'], message: 'compaction.model에는 등록된 모델(예: providerID/modelKey 또는 모델 표시 이름)을 지정하세요.' });
+  }
+  if (data.subagents?.roles) {
+    for (const role of ['research', 'worker', 'goldfish'] as const) {
+      const target = data.subagents.roles[role];
+      if (target && !matchConfiguredModel(providerEntries, data.models, legacySingleModel, target)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['subagents', 'roles', role], message: `subagents.roles.${role}에는 등록된 모델(예: providerID/modelKey 또는 모델 표시 이름)을 지정하세요.` });
+      }
+    }
   }
   let selectedDefinition: z.infer<typeof providerModel> | undefined;
   if (data.model && (typeof data.model === 'string' || 'providerID' in data.model)) {

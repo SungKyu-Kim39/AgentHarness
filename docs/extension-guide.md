@@ -1,6 +1,6 @@
 # Ned에서 새 스킬과 MCP를 추가하는 방법
 
-Ned 0.4.4에서는 프로젝트 작업 지침을 스킬로 추가하고, 사내 서버가 제공하는 도구를 사용자 MCP로 연결할 수 있습니다.
+Ned 0.4.5에서는 프로젝트 작업 지침을 스킬로 추가하고, 사내 서버가 제공하는 도구를 사용자 MCP로 연결할 수 있습니다.
 
 ## 사용자 MCP 등록 및 사용
 
@@ -72,6 +72,37 @@ description: 팀의 코드 리뷰 기준으로 변경 사항을 확인한다.
 `.ned/skills`에 둔 프로젝트 스킬은 해당 프로젝트를 열었을 때 `skill_catalog`, `read_skill`, `/skill-review-checklist`, 자연어 자동 스킬 라우팅(`review-checklist 기준으로 검토해줘`)에서 바로 인식되며, 같은 이름의 사용자 글로벌 스킬보다 우선합니다. 안전을 위해 AI 도구가 `.ned` 폴더 내부 파일을 임의로 수정·삭제하는 것은 호스트에서 차단합니다.
 
 스킬 형식 없이 일반 Markdown 문서(예: `docs/team-guide.md`)로 두고 필요할 때 경로를 지정해 읽게 하는 방식도 그대로 사용할 수 있습니다. 실행 스크립트·설치 명령·API 키를 지침에 넣지 않으며, 문서에 쓰인 명령은 권한을 부여하지 않습니다. 개인 대화·기밀 문서를 공용 지침 폴더에 복사할 때는 저장소의 공유 범위도 확인하세요.
+
+## 프로젝트별 Post-Edit 자동 검증 훅(`.ned/hooks.json`)
+
+파일 수정(`propose_edit`, `patch_file`, `delete_file`) 직후 프로젝트의 타입 검사·린트·테스트를 자동 실행하고 실패 로그만 에이전트에 피드백하려면 프로젝트 루트에 `.ned/hooks.json`을 둡니다.
+
+```json
+{
+  "schemaVersion": 1,
+  "postEdit": [
+    {
+      "name": "typecheck",
+      "extensions": [".ts", ".tsx"],
+      "command": "node",
+      "args": ["./node_modules/typescript/bin/tsc", "--noEmit"],
+      "timeoutMs": 60000
+    },
+    {
+      "name": "ruff",
+      "extensions": [".py"],
+      "command": "ruff",
+      "args": ["check", "{file}"],
+      "timeoutMs": 30000
+    }
+  ]
+}
+```
+
+- **보안 및 신뢰 경계**: 프로젝트 설정 파일은 스스로 실행 권한을 부여하지 않습니다. Ned 호스트는 `.ned/hooks.json`의 SHA-256 해시를 계산해 `%APPDATA%\Ned\trusted-hooks.json`과 대조합니다. 처음 실행하거나 파일 내용이 한 바이트라도 바뀌면 **전체 권한 모드에서도 반드시 명시적 승인창**을 띄워 실행 파일·인자·SHA-256을 확인합니다.
+- **실행 방식**: 셸 문자열 해석 없이 `command`와 `args` 배열을 `OwnedCommand`(Windows Job Object)로 직접 실행합니다. `{file}` 인자는 수정된 프로젝트 상대 경로로 치환됩니다.
+- **피드백 범위**: 통과한 훅은 상태와 소요 시간만 간결히 보고하고, 실패한 훅만 시크릿 마스킹과 4,000자 상한을 적용한 오류 로그를 도구 결과에 첨부합니다. 파일 수정 자체를 임의로 되돌리지는 않습니다.
+- **사내 DRM 문서 안내**: 사내 Office·한글(HWP)·PDF 문서는 DRM 보호 환경이므로 내장 문서 읽기·쓰기 도구는 포함하지 않습니다. 사내 문서 연동이 필요하면 위 **사용자 MCP 등록 및 사용** 절차로 사내 전용 문서 MCP(`/mcp-<id>`)를 등록해 사용하세요.
 
 ## 기본 스킬로 배포하려면
 

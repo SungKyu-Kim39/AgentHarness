@@ -10,7 +10,7 @@ import { NativeRuntime } from '../distribution/native-control';
 import { configSchema } from '../src/shared/contracts';
 import { automaticSkillContext } from '../src/main/skill-routing';
 
-const additions = ['agent-desktop', 'agent-desktop-windows', 'cpp-pro', 'cpp-testing', 'legacy-modernizer', 'codebase-onboarding', 'api-design', 'database-migrations', 'error-handling-patterns', 'architecture-decision-records', 'differential-review', 'session-handoff', 'explore-data', 'validate-data', 'data-visualization', 'statistical-analysis', 'ab-testing', 'web-design-guidelines', 'astryx'];
+const additions = ['agent-desktop', 'agent-desktop-windows', 'cpp-pro', 'cpp-testing', 'legacy-modernizer', 'codebase-onboarding', 'api-design', 'database-migrations', 'error-handling-patterns', 'architecture-decision-records', 'differential-review', 'session-handoff', 'explore-data', 'validate-data', 'data-visualization', 'statistical-analysis', 'astryx'];
 
 async function fixture(t: { after(fn: () => Promise<unknown>): void }) {
   const root = await mkdtemp(path.join(tmpdir(), 'ned-offline-skills-'));
@@ -33,7 +33,7 @@ test('the native broker reads every new offline skill and reference without invo
   const catalog = JSON.parse(await tools.call('skill_catalog', {}, 'test-session'));
   const lock = JSON.parse(await readFile('skills-lock.json','utf8'));
   assert.equal(catalog.length, lock.count);
-  assert.equal(lock.count,79);
+  assert.equal(lock.count, 50);
   const reviewed = JSON.parse(await readFile('reviewed-skills-lock.json','utf8')).skills.map((skill: { id: string })=>skill.id);
   for (const id of [...additions,...reviewed]) {
     assert.ok(catalog.some((skill: { id: string }) => skill.id === id));
@@ -101,11 +101,11 @@ test('a user global skill stays available after the installed resources are repl
   await writeFile(entry, source);
   await writeFile(path.join(folder, 'references', 'review.md'), 'review reference');
   await writeFile(path.join(folder, 'run.cmd'), '@echo off');
-  for (const id of ['goal-framing', 'invalid-global']) {
+  for (const id of ['writing-plans', 'invalid-global']) {
     await mkdir(path.join(data, 'skills', id));
     await writeFile(path.join(data, 'skills', id, 'SKILL.md'), source);
   }
-  await writeFile(path.join(data, 'skills', 'goal-framing', 'SKILL.md'), source.replace('team-review', 'goal-framing'));
+  await writeFile(path.join(data, 'skills', 'writing-plans', 'SKILL.md'), source.replace('team-review', 'writing-plans'));
 
   await tools.skills.load();
   const catalog = JSON.parse(await tools.call('skill_catalog', {}, 'first-session'));
@@ -122,7 +122,7 @@ test('a user global skill stays available after the installed resources are repl
   assert.match(await upgraded.call('read_skill', { id: 'team-review', document: 'references/review.md' }, 'other-project-session'), /review reference/);
   const guidance = await automaticSkillContext(upgraded.skills, [{ role: 'user', content: 'team-review 스킬을 적용해줘' }]);
   assert.match(guidance ?? '', /Automatically loaded user skill: team-review/);
-  for (const document of ['../goal-framing/SKILL.md', 'run.cmd']) {
+  for (const document of ['../writing-plans/SKILL.md', 'run.cmd']) {
     await assert.rejects(upgraded.call('read_skill', { id: 'team-review', document }, 'other-project-session'));
   }
   assert.equal(await readFile(entry, 'utf8'), source);

@@ -94,8 +94,7 @@ try {
   await call('git_inspect', { operation: 'log' }, /fixture/);
   await call('git_inspect', { operation: 'show' }, /fixture/);
   assert.match(await readFile(path.join(project, '.git/config'), 'utf8'), /untrusted-fsmonitor/);
-  await call('document_read', { path: 'note.md' }, /오프라인/);
-  for (const ext of ['docx', 'pptx', 'xlsx', 'pdf']) await call('document_read', { path: 'sample.' + ext }, /OFFICE\\?_FIXTURE/);
+  await assert.rejects(() => manager.call('document_read', { path: 'note.md' }, project), /등록되지 않은/);
   await call('data_query', { paths: ['data.csv'], sql: 'SELECT sum(value) AS total FROM input_0' }, /5/);
   await call('data_query', { paths: ['sample.parquet'], sql: 'SELECT value FROM input_0' }, /5/);
   const beforeDB = await readFile(path.join(project, 'sample.duckdb'));
@@ -105,7 +104,6 @@ try {
     const result = await manager.call('data_query', { paths: ['data.csv'], sql }, project);
     assert.equal(result.isError, true, sql); console.log('PASS denied SQL:', sql.slice(0, 85));
   }
-  await assert.rejects(() => manager.call('document_read', { path: '../secret.h' }, project));
   }
   if (phase === 'all' || phase === 'semantic') {
   const overview = await call('semantic_symbols', { operation: 'overview', path: 'sum.cpp' }, /sum/);
@@ -116,19 +114,16 @@ try {
   assert.doesNotMatch(text(bounded), /OUTSIDE_SECRET_FUNCTION/);
   }
   if (phase === 'all' || phase === 'browser') {
-  for (const backend of ['playwright', 'devtools']) {
-    const result = await call('browser_check', { url: `http://127.0.0.1:${pagePort}/`, backend, screenshot: true, performance: backend === 'devtools' }, /Ned 로컬 검증/);
-    assert.match(text(result), /LOCAL_CONSOLE_FIXTURE/);
-    assert.ok(result.content.some(c => c.type === 'image' && c.data && c.data.length > 100));
-    if (backend === 'devtools') assert.match(text(result), /trace|LCP/i);
-  }
+  const result = await call('browser_check', { url: `http://127.0.0.1:${pagePort}/`, screenshot: true }, /Ned 로컬 검증/);
+  assert.match(text(result), /LOCAL_CONSOLE_FIXTURE/);
+  assert.ok(result.content.some(c => c.type === 'image' && c.data && c.data.length > 100));
   assert.ok(hits > 0); assert.equal(rejectedHits, 0); assert.equal(mutations, 0);
   const before = hits;
   const denied = new McpExtensions(path.join(temporary, 'denied'), root, { approve: async () => false, paths: manager.options.paths });
-  await assert.rejects(() => denied.call('browser_check', { url: `http://127.0.0.1:${pagePort}/`, backend: 'playwright' }, project), /취소/);
+  await assert.rejects(() => denied.call('browser_check', { url: `http://127.0.0.1:${pagePort}/` }, project), /취소/);
   await denied.close(); assert.equal(hits, before);
   const reserved = new McpExtensions(path.join(temporary, 'reserved'), root, { approve: async () => true, paths: manager.options.paths, reservedPorts: () => [pagePort] });
-  await assert.rejects(() => reserved.call('browser_check', { url: `http://127.0.0.1:${pagePort}/`, backend: 'devtools' }, project), /개발 페이지/);
+  await assert.rejects(() => reserved.call('browser_check', { url: `http://127.0.0.1:${pagePort}/` }, project), /개발 페이지/);
   await reserved.close(); assert.equal(hits, before);
   }
   console.log('PASS real MCP integration phase:', phase);

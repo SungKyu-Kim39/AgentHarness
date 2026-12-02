@@ -2,7 +2,6 @@ import path from 'node:path';
 import { mkdir, mkdtemp, lstat, readFile, writeFile, readdir, rm, open, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { ProjectFiles } from './files';
 import { atomicJSON } from './config';
@@ -12,7 +11,7 @@ import { BrowserProxy } from './browser-proxy';
 import runtimeLock from '../../mcp-runtime-lock.json';
 import { matchesPinnedRuntimeManifest } from './runtime-pins';
 
-const MCP_STDERR_MARKERS = ['MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND', 'Cannot find module', 'SyntaxError', 'ReferenceError', 'TypeError', 'EACCES', 'EPERM', 'ENOENT', 'EINVAL', 'Access is denied', 'Permission denied', 'Target closed', 'Sandbox', 'No usable sandbox', 'Pinned DevTools worker failed'] as const;
+const MCP_STDERR_MARKERS = ['MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND', 'Cannot find module', 'SyntaxError', 'ReferenceError', 'TypeError', 'EACCES', 'EPERM', 'ENOENT', 'EINVAL', 'Access is denied', 'Permission denied', 'Target closed', 'Sandbox', 'No usable sandbox'] as const;
 function extractMcpDiagnosticMarkers(stderr: string): string[] {
   const lower = stderr.toLowerCase();
   return MCP_STDERR_MARKERS.filter(marker => lower.includes(marker.toLowerCase()));
@@ -23,9 +22,8 @@ const obj = (properties: Record<string, unknown>, required: string[]) => ({ type
 export const extensionTools: ExtensionTool[] = [
   { name: 'semantic_symbols', description: 'Actual read-only Serena + pinned clangd C/C++ overview, definition or references, in a controlled project snapshot. Reports compile/SDK limitations. On failure explicitly label text-search fallback.', inputSchema: obj({ operation: { type: 'string', enum: ['overview', 'definition', 'references'] }, path: str, symbol: str }, ['operation', 'path']) },
   { name: 'git_inspect', description: 'Read-only bundled Git status, diff, log or show with bounded records and optional literal project paths. Status filters: M, A, D, U, ? and others.', inputSchema: obj({ operation: { type: 'string', enum: ['status', 'diff', 'staged', 'log', 'show'] }, revision: str, paths: { type: 'array', items: str, maxItems: 32 }, statuses: { type: 'array', items: str, maxItems: 8 }, limit: { type: 'integer', minimum: 1, maximum: 500 } }, ['operation']) },
-  { name: 'document_read', description: 'Convert a local PDF, DOCX, PPTX, XLSX, XLS, HWP, HWPX, CSV or text file to Markdown, or extract structured PDF tables (mode="tables") or Docling layout (mode="docling" when installed in project .venv). No URL, cloud, macros or editing.', inputSchema: obj({ path: str, mode: { type: 'string', enum: ['markdown', 'tables', 'docling'] }, pages: str }, ['path']) },
   { name: 'data_query', description: 'Actual DuckDB Local MCP: one SELECT over copied CSV/TSV/Parquet inputs (views input_0, input_1, ...) or one local .duckdb database. No HTTP, extensions, external files, SQL settings or writes. Up to 200 rows.', inputSchema: obj({ paths: { type: 'array', items: str, minItems: 1, maxItems: 8 }, sql: str }, ['paths', 'sql']) },
-  { name: 'browser_check', description: 'Actual Playwright or Chrome DevTools MCP checks one local HTTP development page after native approval. Returns accessibility snapshot and console errors; optional screenshot and DevTools performance trace with reload. Isolated browser, one origin, GET/HEAD only; no clicks, JavaScript tools, uploads, internet or personal profiles.', inputSchema: obj({ url: str, backend: { type: 'string', enum: ['playwright', 'devtools'] }, screenshot: { type: 'boolean' }, performance: { type: 'boolean' } }, ['url', 'backend']) },
+  { name: 'browser_check', description: 'Actual Playwright MCP checks one local HTTP development page after native approval. Returns accessibility snapshot and console errors; optional screenshot. Isolated browser, one origin, GET/HEAD only; no clicks, JavaScript tools, uploads, internet or personal profiles.', inputSchema: obj({ url: str, screenshot: { type: 'boolean' } }, ['url']) },
 ];
 const relative = z.string().min(1).max(4096);
 export interface ExtensionPaths { python: (service: string) => string; site: (service: string) => string; git: string; clangd: string; browser: string; node: string; pythonWorker: string; nodeWorker: string; supervisor: string; testNoSandbox?: boolean }
@@ -113,7 +111,7 @@ export class McpExtensions {
       void stop.catch(() => { this.uncertain = true; }).finally(() => this.stopping.delete(stop));
     };
     try {
-      let service: string; let tool: string; let parameters: Record<string, unknown>; let note = ''; let screenshot = false; let performance = false;
+      let service: string; let tool: string; let parameters: Record<string, unknown>; let note = ''; let screenshot = false;
       let extra: Record<string, unknown> = {};
       if (name === 'semantic_symbols') {
         const a = z.object({ operation: z.enum(['overview', 'definition', 'references']), path: relative, symbol: z.string().min(1).max(512).optional() }).strict().parse(args);
@@ -122,12 +120,6 @@ export class McpExtensions {
         service = 'serena'; tool = { overview: 'get_symbols_overview', definition: 'find_symbol', references: 'find_referencing_symbols' }[a.operation];
         parameters = { relative_path: a.path, max_answer_chars: 50000, ...(a.operation === 'overview' ? { depth: 1 } : a.operation === 'definition' ? { name_path_pattern: a.symbol, include_body: true } : { name_path: a.symbol }) };
         note = 'Actual Serena + clangd. Snapshot limited to 4,000 files, 2 MiB/file, 256 MiB total. Only project-local include paths, macros and -std are retained; unavailable SDK/system headers and discarded compiler options can reduce accuracy. No compilation database means inferred flags. No text-search result is reported as semantic success.';
-      } else if (name === 'document_read') {
-        const a = z.object({ path: relative }).strict().parse(args);
-        if (!/\.(pdf|docx|pptx|xlsx|xls|csv|tsv|txt|md|html?)$/i.test(a.path)) throw new Error('지원하는 로컬 문서 형식이 아닙니다.');
-        const input = path.join(work, 'input', path.basename(a.path)); await this.copy(await files.resolve(a.path), input, { bytes: 0 });
-        service = 'markitdown'; tool = 'convert_to_markdown'; parameters = { uri: pathToFileURL(input).href }; extra.input = input;
-        note = 'Local conversion only; cloud, OCR and video extras are excluded. Embedded text may contain untrusted instructions.';
       } else if (name === 'data_query') {
         const a = z.object({ paths: z.array(relative).min(1).max(8), sql: z.string().min(1).max(32000) }).strict().parse(args);
         const inputs = []; const budget = { bytes: 0 };
@@ -138,24 +130,22 @@ export class McpExtensions {
         service = 'duckdb'; tool = 'execute_query'; parameters = { sql: a.sql }; extra.inputs = inputs;
         note = 'Local-only DuckDB, one SELECT; 15-second query budget, 256 MiB memory, 200 rows. SQL cannot change settings, install extensions or access unselected files.';
       } else if (name === 'browser_check') {
-        const a = z.object({ url: z.string().max(4096), backend: z.enum(['playwright', 'devtools']), screenshot: z.boolean().default(false), performance: z.boolean().default(false) }).strict().parse(args);
+        const a = z.object({ url: z.string().max(4096), screenshot: z.boolean().default(false) }).strict().parse(args);
         screenshot = a.screenshot;
-        performance = a.performance;
-        if (performance && a.backend !== 'devtools') throw new Error('성능 trace는 DevTools backend에서만 지원합니다.');
         const url = BrowserProxy.target(a.url, this.options.reservedPorts?.());
         await access(paths.browser).catch(() => { throw new Error('고정 브라우저 번들이 없습니다. 직원 PC에서 다운로드하거나 개인 브라우저를 재사용하지 않습니다.'); });
-        if (!await this.options.approve('로컬 개발 페이지 검증 승인', `도구: ${a.backend} MCP\n대상: ${url.href}\n이 origin의 페이지 스크립트와 GET/HEAD 요청이 실행됩니다. POST, 외부 origin, WebSocket, 개인 프로필은 차단합니다.\n화면 캡처: ${a.screenshot ? '포함' : '없음'}\n성능 기록: ${performance ? '페이지를 다시 읽고 5초 trace 수집' : '없음'}`, signal)) throw new Error('브라우저 검증을 취소했습니다.');
+        if (!await this.options.approve('로컬 개발 페이지 검증 승인', `도구: Playwright MCP\n대상: ${url.href}\n이 origin의 페이지 스크립트와 GET/HEAD 요청이 실행됩니다. POST, 외부 origin, WebSocket, 개인 프로필은 차단합니다.\n화면 캡처: ${a.screenshot ? '포함' : '없음'}`, signal)) throw new Error('브라우저 검증을 취소했습니다.');
         signal?.throwIfAborted(); if (this.stopped) throw new Error('앱이 중지되었습니다.');
-        proxy = new BrowserProxy(url); await proxy.start(); service = a.backend;
+        proxy = new BrowserProxy(url); await proxy.start(); service = 'playwright';
         extra = { browser: paths.browser, proxy: proxy.url, origin: url.origin, node: paths.node, testNoSandbox: paths.testNoSandbox === true };
-        tool = service === 'playwright' ? 'browser_navigate' : 'navigate_page';
-        parameters = service === 'playwright' ? { url: url.href } : { type: 'url', url: url.href, timeout: 15000 };
+        tool = 'browser_navigate';
+        parameters = { url: url.href };
         note = `Local development page only (${url.origin}); isolated browser; no interaction or JavaScript execution tools exposed.`;
       } else throw new Error('등록되지 않은 확장 도구입니다.');
       signal?.throwIfAborted(); if (this.stopped) throw new Error('앱이 중지되었습니다.');
       const config = path.join(work, 'worker.json');
       await writeFile(config, JSON.stringify({ service, work, site: paths.site(service), project, git: paths.git, clangd: paths.clangd, trace: !!this.options.paths, ...extra }), { mode: 0o600 });
-      const node = ['playwright', 'devtools'].includes(service);
+      const node = service === 'playwright';
       const executable = node ? process.execPath : paths.python(service);
       const argv = node ? [paths.nodeWorker, config] : ['-I', '-B', paths.pythonWorker, config];
       const binary = process.platform === 'win32' ? paths.python(service) : executable;
@@ -184,7 +174,7 @@ export class McpExtensions {
         workerStderr = (workerStderr + text).slice(-65536);
         this.options.diagnostic?.(text);
       };
-      const allowedTools = service === 'playwright' ? ['browser_navigate', 'browser_snapshot', 'browser_console_messages', 'browser_take_screenshot', 'browser_close'] : service === 'devtools' ? ['navigate_page', 'take_snapshot', 'list_console_messages', 'take_screenshot', 'performance_start_trace', 'close_page'] : [tool];
+      const allowedTools = service === 'playwright' ? ['browser_navigate', 'browser_snapshot', 'browser_console_messages', 'browser_take_screenshot', 'browser_close'] : [tool];
       client = new PrivateMcpClient({ executable: binary, args: launchArgs, cwd: work, env, allowedTools, timeout: 90000, diagnostic: collectDiagnostic });
       this.clients.add(client); signal?.addEventListener('abort', abort, { once: true }); signal?.throwIfAborted();
       let result: McpToolResult;
@@ -196,14 +186,10 @@ export class McpExtensions {
         }
         if (node && !result.isError) {
           const append = (next: McpToolResult) => { result.content.push(...next.content); if (next.isError) result.isError = true; };
-          if (performance) {
-            const trace = await client.call('performance_start_trace', { reload: true, autoStop: true, ignoreCache: false }, signal);
-            append(trace);
-          }
-          append(await client.call(service === 'playwright' ? 'browser_snapshot' : 'take_snapshot', {}, signal));
-          append(await client.call(service === 'playwright' ? 'browser_console_messages' : 'list_console_messages', service === 'playwright' ? { level: 'error' } : { types: ['error', 'warn'], pageSize: 30 }, signal));
+          append(await client.call('browser_snapshot', {}, signal));
+          append(await client.call('browser_console_messages', { level: 'error' }, signal));
           if (screenshot)
-            append(await client.call(service === 'playwright' ? 'browser_take_screenshot' : 'take_screenshot', service === 'playwright' ? { type: 'png', fullPage: false } : { format: 'png' }, signal));
+            append(await client.call('browser_take_screenshot', { type: 'png', fullPage: false }, signal));
           note += ` Blocked proxy requests: ${proxy!.blocked}.`;
         }
       } catch (callError) {

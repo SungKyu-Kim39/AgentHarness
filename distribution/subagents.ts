@@ -54,7 +54,6 @@ export const subagentReadTools = new Set([
   "rea_inspect",
   "rea_ghidra",
   "semantic_symbols",
-  "document_read",
   "data_query",
   "browser_check",
   "python_package_docs",
@@ -101,6 +100,7 @@ export class Subagents {
     private request: (id: string) => Promise<string>,
     private createWorktree?: (project: string, label: string, signal?: AbortSignal) => Promise<{ id: string; path: string }>,
     private discardWorktree?: (project: string, id: string) => Promise<unknown>,
+    private roleModel?: (role: SubagentRole) => { providerID: string; id: string } | undefined,
   ) {}
   private file() {
     return path.join(this.root, "subagents.json");
@@ -381,7 +381,7 @@ export class Subagents {
       state: "queued",
       createdAt: Date.now(),
       prompt: input.role === "goldfish" ? `Read read_skill id=egm-review-loop document=references/bundle/agents/${input.reviewer}.md in full first. Use only the target and explicitly supplied references. No parent history or memory is available. Return evidence and incomplete required reads.\n\n${input.prompt}` : input.prompt,
-      model: info.model,
+      model: this.roleModel?.(input.role) ?? info.model,
       abort: new AbortController(),
     };
     this.jobs.set(j.id, j);
@@ -694,6 +694,15 @@ export class Subagents {
     })();
     this.stopping.set(parent, operation);
     return operation;
+  }
+  summary() {
+    let running = 0, queued = 0, unconfirmed = 0;
+    for (const j of this.jobs.values()) {
+      if (j.state === "running") running++;
+      else if (j.state === "queued") queued++;
+      else if (j.state === "unconfirmed") unconfirmed++;
+    }
+    return { running, queued, unconfirmed };
   }
   async close() {
     this.closed = true;
