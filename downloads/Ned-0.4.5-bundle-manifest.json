@@ -1,0 +1,20 @@
+{
+  "product": "Ned",
+  "version": "0.4.5",
+  "auditSourceCommit": "0a5eb1ba54c9248b62db54689dce9cc522d4aba7",
+  "bundleSourceCommit": "b63376c98e8f1865235d60e07fa4e44384315d25",
+  "sourceCommit": "0a5eb1ba54c9248b62db54689dce9cc522d4aba7",
+  "archive": "Ned-0.4.5-windows-x64.tgz",
+  "bytes": 1920048197,
+  "sha256": "8a6a3ad394ae95e77140e5ad708858d64d1a6cfc4a75b0037b70918861be75f8",
+  "files": {
+    "encoding": "ascii",
+    "files": 54,
+    "directories": 2
+  },
+  "installer": {
+    "name": "Ned-0.4.5-win-x64.exe",
+    "bytes": 1541497574,
+    "sha256": "dda56c1cea6bae9cf61a200609347b3d4a433a637cc37a5b8a5986ec7f11cb1f"
+  }
+}
