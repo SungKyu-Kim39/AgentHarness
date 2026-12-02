@@ -19,6 +19,7 @@ import { automaticSkillContext, automaticSkillPolicy, isCompactionPrompt, isCont
 import { SessionMemoryManager, resolveMemoryPolicy, type OpenCodeSessionMessage } from '../src/main/session-memory';
 import { UserMcp } from './user-mcp';
 import { UserMcpHttp } from './user-mcp-http';
+import { UserMcpStdio } from './user-mcp-stdio';
 import { HudTracker, type HudSnapshot } from './ned/hud-state';
 
 export interface Credentials { url: string; password: string }
@@ -112,7 +113,11 @@ export class NativeRuntime {
   setExtraReservedPorts(ports: () => number[]) { this.extraPorts = ports; }
   constructor(readonly root: string, readonly resources: string, cipher: Cipher, private approve: (message: string, detail: string, signal?: AbortSignal) => Promise<boolean> = async () => false, private approveEdit?: (message: string, detail: string, signal?: AbortSignal) => Promise<EditDecision>, private permissions?: PermissionPolicy) {
     this.vault = new ConfigVault(root, cipher);
-    this.userMcp = new UserMcp(root, cipher, server => new UserMcpHttp(server.endpoint, undefined, () => this.localServicePorts()));
+    this.userMcp = new UserMcp(root, cipher, (server, cwd) =>
+      server.transport === 'stdio'
+        ? new UserMcpStdio(server.local, { resources, defaultCwd: cwd, blockedRoots: [root] })
+        : new UserMcpHttp(server.endpoint, undefined, () => this.localServicePorts()),
+    );
   }
   private localServicePorts() {
     const endpoints = [...this.models.map(model => model.gateway.baseUrl), this.current?.url, this.backend?.url, this.tools?.url];

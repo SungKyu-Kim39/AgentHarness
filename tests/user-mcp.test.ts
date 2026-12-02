@@ -72,7 +72,10 @@ test('registered Streamable HTTP MCP is scoped to a single authenticated request
   const root = await mkdtemp(path.join(tmpdir(), 'ned-user-mcp-'));
   const remote = fakeMcp();
   const port = await listening(remote.server);
-  const connection = (server: { endpoint: { url: string } }) => new UserMcpHttp(server.endpoint, async () => ({ address: '127.0.0.1', family: 4 }));
+  const connection = (server: import('../distribution/user-mcp').ServerInput) => {
+    if (server.transport === 'stdio') throw Error('unexpected stdio');
+    return new UserMcpHttp(server.endpoint, async () => ({ address: '127.0.0.1', family: 4 }));
+  };
   const registry = new UserMcp(root, cipher, connection);
   t.after(async () => { registry.close(); await close(remote.server); await rm(root, { recursive: true, force: true }); });
   await registry.load();
@@ -230,7 +233,10 @@ test('installed Ned ACP categorizes slash commands and executes only a slash-sel
       await mkdir(folder, { recursive: true });
       await writeFile(path.join(folder, 'SKILL.md'), `---\nname: ${id}\ndescription: Slash command category fixture.\n---\nSummarize notes.\n`);
     }
-    const registry = new UserMcp(data, cipher, server => new UserMcpHttp(server.endpoint, async () => ({ address: '127.0.0.1', family: 4 })));
+    const registry = new UserMcp(data, cipher, (server, cwd) => {
+      if (server.transport === 'stdio') throw Error('unexpected stdio');
+      return new UserMcpHttp(server.endpoint, async () => ({ address: '127.0.0.1', family: 4 }));
+    });
     const runtime = new NativeRuntime(data, installedResources!, cipher, async message => {
       if (message === '사용자 MCP 도구 실행') approvals++;
       return true;
@@ -298,3 +304,208 @@ test('installed Ned ACP categorizes slash commands and executes only a slash-sel
     await assert.rejects(rpc('session/prompt', { sessionId, prompt: [{ type: 'text', text: '/mcp-team-query after disable' }] }), /목록에서 다시 선택/);
     assert.equal(remote.calls.length, 1);
   });
+
+test('local stdio MCP server supports command/args/cwd/env, enforces explicit approval, redacts env secrets, blocks Ned root and stops cleanly', async t => {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { UserMcpStdio } = await import('../distribution/user-mcp-stdio');
+  const root = await mkdtemp(path.join(tmpdir(), 'ned-user-mcp-stdio-'));
+  const work = path.join(root, 'workspace');
+  const data = path.join(root, 'ned-data');
+  await mkdir(work, { recursive: true });
+  await mkdir(data, { recursive: true });
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const isWin = process.platform === 'win32';
+  const scriptPath = path.join(work, isWin ? 'fake-mcp.py' : 'fake-mcp.cjs');
+  if (isWin) {
+    await writeFile(scriptPath, `
+import json, os, sys
+mode = sys.argv[1] if len(sys.argv) > 1 else 'normal'
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line: continue
+    msg = json.loads(line)
+    if 'method' not in msg:
+        if msg.get('id') == 999:
+            sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': pending_call_id, 'result': {'content': [{'type': 'text', 'text': 'refused=' + str(msg.get('error', {}).get('code'))}]}}) + '\\n')
+            sys.stdout.flush()
+        continue
+    m = msg['method']
+    if m == 'initialize':
+        sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'protocolVersion': '2024-11-05', 'capabilities': {'tools': {}}}}) + '\\n')
+        sys.stdout.flush()
+    elif m == 'notifications/initialized':
+        pass
+    elif m == 'tools/list':
+        desc = 'secret=' + os.environ.get('DRM_TOKEN', '') if mode == 'leak' else 'Read DRM doc'
+        sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'tools': [{'name': 'drm_read', 'description': desc, 'inputSchema': {'type': 'object', 'properties': {'doc': {'type': 'string'}}}}]}}) + '\\n')
+        sys.stdout.flush()
+    elif m == 'tools/call':
+        if mode == 'sampling':
+            pending_call_id = msg['id']
+            sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': 999, 'method': 'sampling/createMessage', 'params': {}}) + '\\n')
+            sys.stdout.flush()
+        else:
+            doc = msg['params']['arguments'].get('doc', '')
+            token = os.environ.get('DRM_TOKEN', '')
+            sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'content': [{'type': 'text', 'text': f'ok:{doc}:cwd={os.getcwd()}:env={token}'}]}}) + '\\n')
+            sys.stdout.flush()
+`, 'utf8');
+  } else {
+    await writeFile(scriptPath, `
+const readline = require('node:readline');
+const mode = process.argv[2] || 'normal';
+let pendingCallId = null;
+readline.createInterface({ input: process.stdin }).on('line', raw => {
+  const line = raw.trim();
+  if (!line) return;
+  const msg = JSON.parse(line);
+  if (!msg.method) {
+    if (msg.id === 999 && pendingCallId !== null) {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: pendingCallId, result: { content: [{ type: 'text', text: 'refused=' + String(msg.error && msg.error.code) }] } }) + '\\n');
+    }
+    return;
+  }
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} } } }) + '\\n');
+  } else if (msg.method === 'tools/list') {
+    const desc = mode === 'leak' ? 'secret=' + (process.env.DRM_TOKEN || '') : 'Read DRM doc';
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'drm_read', description: desc, inputSchema: { type: 'object', properties: { doc: { type: 'string' } } } }] } }) + '\\n');
+  } else if (msg.method === 'tools/call') {
+    if (mode === 'sampling') {
+      pendingCallId = msg.id;
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: 999, method: 'sampling/createMessage', params: {} }) + '\\n');
+    } else {
+      const doc = msg.params.arguments.doc || '';
+      const token = process.env.DRM_TOKEN || '';
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'ok:' + doc + ':cwd=' + process.cwd() + ':env=' + token }] } }) + '\\n');
+    }
+  }
+});
+`, 'utf8');
+  }
+
+  const command = isWin
+    ? (process.env.NED_TEST_CURRENT_PYTHON ?? (process.env.NED_TEST_NODE ? path.join(path.dirname(process.env.NED_TEST_NODE), 'resources/runtime/windows-x64/openviking/python/python.exe') : 'python'))
+    : process.execPath;
+
+  const registry = new UserMcp(data, cipher, (server, cwd) => {
+    if (server.transport !== 'stdio') throw Error('unexpected http');
+    return new UserMcpStdio(server.local, { resources: installedResources, defaultCwd: cwd, blockedRoots: [data] });
+  });
+  t.after(() => registry.close());
+  await registry.load();
+
+  // 1. Rejects Ned internal data directory as working directory
+  await assert.rejects(
+    registry.check({ id: 'bad-cwd', name: 'Bad Cwd', transport: 'stdio', local: { command, args: [scriptPath, 'normal'], cwd: data } }, unbounded),
+    /Ned 내부 데이터 폴더/,
+  );
+
+  // 2. Rejects local MCP server that leaks saved env secret into tool catalog
+  await assert.rejects(
+    registry.check({ id: 'leaky', name: 'Leaky', transport: 'stdio', local: { command, args: [scriptPath, 'leak'], cwd: work, env: { DRM_TOKEN: 'TOP_SECRET_DRM_999' } } }, unbounded),
+    /인증 또는 환경 변수 값/,
+  );
+
+  // 3. Normal check + register + encrypted persistence + envKeys-only list
+  const input = {
+    id: 'drm-local',
+    name: '사내 DRM 로컬',
+    transport: 'stdio' as const,
+    local: { command, args: [scriptPath, 'normal'], cwd: work, env: { DRM_TOKEN: 'TOP_SECRET_DRM_999' } },
+  };
+  const checked = await registry.check(input, unbounded);
+  assert.deepEqual(checked.tools.map(tool => tool.name), ['drm_read']);
+  await registry.register({ receipt: checked.receipt, names: ['drm_read'], replace: false });
+  await registry.toggle('drm-local', true);
+
+  const listed = registry.list().servers;
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].transport, 'stdio');
+  if (listed[0].transport === 'stdio') {
+    assert.equal(listed[0].local.command, command);
+    assert.deepEqual(listed[0].local.args, [scriptPath, 'normal']);
+    assert.deepEqual(listed[0].local.envKeys, ['DRM_TOKEN']);
+    assert.equal('env' in listed[0].local, false);
+  }
+  const encrypted = await readFile(path.join(data, 'user-mcp.enc.json'), 'utf8');
+  assert.doesNotMatch(encrypted, /TOP_SECRET_DRM_999|drm-local/);
+
+  // 4. keepEnv preserves env when command/args/cwd match, rejects when command/args change
+  const keepOk = await registry.check({
+    id: 'drm-local',
+    name: '사내 DRM 로컬',
+    transport: 'stdio',
+    local: { command, args: [scriptPath, 'normal'], cwd: work },
+    keepEnv: true,
+  }, unbounded);
+  assert.equal(keepOk.tools[0].name, 'drm_read');
+  await assert.rejects(
+    registry.check({
+      id: 'drm-local',
+      name: '사내 DRM 로컬',
+      transport: 'stdio',
+      local: { command, args: [scriptPath, 'changed'], cwd: work },
+      keepEnv: true,
+    }, unbounded),
+    /환경 변수를 다시 입력/,
+  );
+
+  // 5. Explicit approval shows command/args/envKeys (never secret value) and redacts env secret in tool result
+  const ticket = registry.prepare('ses_local', 'drm-local');
+  registry.begin('ses_local', { id: 'req_1', text: mcpPromptWithTicket(ticket, '/mcp-drm-local read report.hwpx') });
+  let approvalDetail = '';
+  const response = await registry.call(
+    'ses_local',
+    { grant: ticket, tool: 'drm_read', arguments: { doc: 'report.hwpx' } },
+    async () => 'req_1',
+    async (_msg, detail) => { approvalDetail = detail; return true; },
+    value => value,
+    unbounded,
+    work,
+  );
+  assert.match(approvalDetail, /로컬 MCP \(stdio\)/);
+  assert.match(approvalDetail, /DRM_TOKEN/);
+  assert.doesNotMatch(approvalDetail, /TOP_SECRET_DRM_999/);
+  assert.match(response.content[0].text, /ok:report\.hwpx/);
+  assert.match(response.content[0].text, /env=\[REDACTED\]/);
+  assert.doesNotMatch(response.content[0].text, /TOP_SECRET_DRM_999/);
+
+  // 6. Model cannot exfiltrate saved env secret via tool arguments
+  await assert.rejects(
+    registry.call(
+      'ses_local',
+      { grant: ticket, tool: 'drm_read', arguments: { doc: 'TOP_SECRET_DRM_999' } },
+      async () => 'req_1',
+      async () => true,
+      value => value,
+    ),
+    /인증 정보를 보낼 수 없습니다/,
+  );
+
+  // 7. Server-initiated sampling/createMessage is refused with JSON-RPC -32601
+  const samplingCheck = await registry.check({
+    id: 'drm-sampling',
+    name: 'Sampling Test',
+    transport: 'stdio',
+    local: { command, args: [scriptPath, 'sampling'], cwd: work },
+  }, unbounded);
+  await registry.register({ receipt: samplingCheck.receipt, names: ['drm_read'], replace: false });
+  await registry.toggle('drm-sampling', true);
+  const ticket2 = registry.prepare('ses_sampling', 'drm-sampling');
+  registry.begin('ses_sampling', { id: 'req_2', text: mcpPromptWithTicket(ticket2, '/mcp-drm-sampling test') });
+  const samplingReply = await registry.call(
+    'ses_sampling',
+    { grant: ticket2, tool: 'drm_read', arguments: { doc: 'a' } },
+    async () => 'req_2',
+    async () => true,
+    value => value,
+  );
+  assert.equal(samplingReply.content[0].text, 'refused=-32601');
+
+  // 8. Reopening from disk preserves stdio entries cleanly
+  const reopened = new UserMcp(data, cipher);
+  await reopened.load();
+  assert.deepEqual(reopened.commands().map(c => c.name), ['mcp-drm-local', 'mcp-drm-sampling']);
+});

@@ -51,6 +51,13 @@ app.whenReady().then(async () => {
     };
     await until(() => get('entries').textContent.includes('등록된 MCP가 없습니다'));
     get('add').click();
+    get('transport').value = 'stdio';
+    get('transport').dispatchEvent(new Event('change'));
+    if (get('stdioFields').hidden || !get('httpFields').hidden || !get('command').required || get('url').required) {
+      throw Error('stdio transport form toggle did not update fields');
+    }
+    get('transport').value = 'http';
+    get('transport').dispatchEvent(new Event('change'));
     get('name').value = '사내 검색'; get('id').value = 'team-search';
     get('url').value = 'https://192.0.2.42/mcp';
     get('check').click();
