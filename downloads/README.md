@@ -1,6 +1,6 @@
 # Ned 0.4.5 rebuild1
 
-Windows x64 사전 릴리스입니다. Ned와 개인 Zed를 종료하고 TGZ를 새 폴더에 푼 뒤 EXE를 실행합니다. 기존 설정·대화·지식과 사용자 글로벌 스킬은 보존됩니다.
+Windows x64 정식 릴리스입니다. Ned와 개인 Zed를 종료하고 TGZ를 새 폴더에 푼 뒤 EXE를 실행합니다. 기존 설정·대화·지식과 사용자 글로벌 스킬은 보존됩니다.
 
 - [반입 TGZ](https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5-rebuild1/Ned-0.4.5-rebuild1-windows-x64.tgz) · 1920087453 bytes
 - [설치 EXE](https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5-rebuild1/Ned-0.4.5-rebuild1-win-x64.exe) · 1541507105 bytes
