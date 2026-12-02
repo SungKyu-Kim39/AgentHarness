@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "0.4.4",
+  "version": "0.4.5",
   "supervisorSha256": "e9b13ee63a9bfd44f8b8bb5753ce5ae7d3ba1242dcb5c34710cff88fd12a88b7",
   "launcherSha256": "0994851131e4e02d8f6e3485ac16577666f1a0a338ba8f71e5c7fd15d21872d4",
   "mcpNodeWorkerSha256": "44194a16a83fd6fb911c5c0cca2d68c5419ad0d623fe96db24e4d8fbf158b0fc",
@@ -11,7 +11,7 @@
     "sourceCommit": "5dab50279b91fdb0bb135793df699b57410c6e3d"
   },
   "optimizerSha256": "6b9a223237c968bb6669e35429a2f619b8d46716c1c830f497386e4ea7256de3",
-  "reportSha256": "52cdd3f0ad8242f615ef82368d683629b6ed713741a8f48f285e6a5edddcccd8",
+  "reportSha256": "313356d78c69c1a71a692e726feb91e1a6df4424466f7b5bf05161029fd8e1c4",
   "components": {
     "openviking": {
       "originalManifestSha256": "bd4d0e02913ce85d78d8b26b4cc016001043982ba280c2793b9bc0cf7a766d71",
@@ -39,9 +39,9 @@
       "files": 3659
     },
     "workspace-tools": {
-      "originalManifestSha256": "ca5b6e7e854ee7d9fd6430698dd95a83d38c7d44c2a844a2601dd01f865f62ae",
-      "manifestSha256": "ca5b6e7e854ee7d9fd6430698dd95a83d38c7d44c2a844a2601dd01f865f62ae",
-      "files": 5565
+      "originalManifestSha256": "c6effbbea4bff093ea21ba12fc937212652b090f8871249b7dde6ee349c1f084",
+      "manifestSha256": "c6effbbea4bff093ea21ba12fc937212652b090f8871249b7dde6ee349c1f084",
+      "files": 704
     }
   },
   "ghidraInputs": {
@@ -51,8 +51,8 @@
     "distribution/NedOfflineNetworkGuard.java": "f88062fdb7dabbdb416bfdf1b8e320f538aef643d3d34fa308595badcaa25e0a"
   },
   "workspaceToolsInputs": {
-    "workspace-tools-lock.json": "089d8921fd3b3e5d7676dd8b5f67d925758e8d86aaf52f3e8d9c6cde7d88f26e",
+    "workspace-tools-lock.json": "26a56e963143c5421df2c847e1125613cb04c3bcfeed6963ccba5b0620007d4d",
     "workspace-tools-node-lock.json": "988093096b4bf56fd12c4d40f8034f9fc1a17cf59f9646c78eafb0f0d6878baf",
-    "scripts/bundle-workspace-tools.py": "95b7679836c8592c58e2278ab835fdeab7ce8ea2362650da3260ae817ed2a793"
+    "scripts/bundle-workspace-tools.py": "a720e2d83939aa3c4fbd7f3891f75e0259b0d1e66a5b467a80d5d8469a90274f"
   }
 }
