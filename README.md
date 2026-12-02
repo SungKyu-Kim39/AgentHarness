@@ -2,7 +2,7 @@
 
 [0.4.5 변경 사항](docs/changes-0.4.5.md) · [0.4.5 검증](docs/validation-0.4.5.md) · [자연어 자동 도구 연결 소개·안내(무링크)](docs/ned-auto-routing-guide.md)
 
-최신 사전 릴리스는 [Ned 0.4.5 rebuild1](https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.4.5-rebuild1)입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](docs/validation-0.4.5-rebuild1.md).
+최신 정식 릴리스는 [Ned 0.4.5 rebuild1](https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.4.5-rebuild1)입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](docs/validation-0.4.5-rebuild1.md).
 
 Ned는 사내 Qwen 모델과 Zed 편집기, OpenCode 에이전트, 개발 도구와 지식 저장소를 한 번에 설치하는 Windows용 바이브 코딩 환경입니다. 직원이 도구마다 설치법을 익히고 설정 파일을 연결하는 수고를 줄이고, 평소처럼 자연어로 요청하면 상황에 맞는 스킬과 도구를 자동으로 연결해 실행하도록 만들었습니다.
 

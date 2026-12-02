@@ -1,6 +1,16 @@
 # Ned 개발 인계
 
-새 PC나 Codex 세션에서 개발을 이어갈 때 확인할 정보입니다. 최신 사전 릴리스는 **Ned 0.4.5 rebuild1**입니다. Zed, 전용 OpenCode 엔진, Aegis·Conductor·OpenViking과 개발 도구를 한 번에 설치해 사내 모델로 사용하는 폐쇄망 환경을 목표로 합니다.
+새 PC나 Codex 세션에서 개발을 이어갈 때 확인할 정보입니다. 최신 정식 릴리스는 **Ned 0.4.5 rebuild1**입니다. Zed, 전용 OpenCode 엔진, Aegis·Conductor·OpenViking과 개발 도구를 한 번에 설치해 사내 모델로 사용하는 폐쇄망 환경을 목표로 합니다.
+
+## 0.4.5 rebuild1 배포 기준
+
+소스 `3e90a02a3bdb8d4341b67cb2dfd2cea8166e497b`를 사용했습니다. 로컬 stdio MCP 서버(`Server name`, `Command`, `Arguments`, `cwd`, 암호화 `env`) 지원을 추가하고 Windows 새 설치·0.4.5 업데이트와 87개 설치본 검사를 통과했으며, GitHub 정식(Latest) 릴리스로 승격했습니다. [다운로드](downloads/README.md) · [검증 기록](docs/validation-0.4.5-rebuild1.md)
+
+
+## 0.4.5 배포 기준
+
+소스 `1f38484c65fb6250089894c51e5b2712c95367eb`를 사용했습니다. 역할별 멀티모델 라우팅, `.ned/hooks.json` Post-Edit 훅, 플로팅 상태 관제 바(HUD), 기본 스킬 50종 정리, Aegis/Conductor/EGM 우선순위, Playwright 단일화·내장 Office/HWP/PDF 도구 제거를 반영하고 Windows 새 설치·0.4.4-rebuild1 업데이트와 86개 설치본 검사를 통과했습니다. [다운로드](downloads/README.md) · [검증 기록](docs/validation-0.4.5.md)
+
 
 ## 0.4.4 rebuild1 배포 기준
 
