@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "product": "Ned",
+  "version": "0.4.5",
+  "sourceCommit": "0a5eb1ba54c9248b62db54689dce9cc522d4aba7",
+  "artifactCommit": "94469cf0a3181360544bfcedc42fcab91c518b40",
+  "releaseUrl": "https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.4.5",
+  "filesPublished": true,
+  "releaseAssetsPublished": true,
+  "publicDownloadsFullyVerified": true,
+  "windowsRunId": 46806992622,
+  "installer": {
+    "name": "Ned-0.4.5-win-x64.exe",
+    "bytes": 1541497574,
+    "sha256": "dda56c1cea6bae9cf61a200609347b3d4a433a637cc37a5b8a5986ec7f11cb1f"
+  },
+  "bundle": {
+    "name": "Ned-0.4.5-windows-x64.tgz",
+    "bytes": 1920048197,
+    "sha256": "8a6a3ad394ae95e77140e5ad708858d64d1a6cfc4a75b0037b70918861be75f8"
+  },
+  "releaseReady": false,
+  "isPrerelease": false,
+  "releaseAssetCount": 7,
+  "assets": [
+    {
+      "name": "Ned-0.4.5-bundle-manifest.json",
+      "bytes": 633,
+      "sha256": "84e84db063bbec5add4ca643e7161c7981ce5aaf62c54e9f3607b999a0490a89",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-bundle-manifest.json"
+    },
+    {
+      "name": "Ned-0.4.5-installer-audit.json",
+      "bytes": 17863,
+      "sha256": "be048addabd2c3433ecef4fe433d134f12abca8d4e710e687f6be0699c571b14",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-installer-audit.json"
+    },
+    {
+      "name": "Ned-0.4.5-payload-manifest.json",
+      "bytes": 10100015,
+      "sha256": "68049a0173a2e236672cbedef6e2d6fd99a276dcb74847995d0ffa061ec62c8c",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-payload-manifest.json"
+    },
+    {
+      "name": "Ned-0.4.5-win-x64.exe",
+      "bytes": 1541497574,
+      "sha256": "dda56c1cea6bae9cf61a200609347b3d4a433a637cc37a5b8a5986ec7f11cb1f",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-win-x64.exe"
+    },
+    {
+      "name": "Ned-0.4.5-win-x64.exe.sha256",
+      "bytes": 88,
+      "sha256": "206196889175fad1a02c701e95a5b4fafb2a89b9ca499345abf564bc8899d9d5",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-win-x64.exe.sha256"
+    },
+    {
+      "name": "Ned-0.4.5-windows-x64.tgz",
+      "bytes": 1920048197,
+      "sha256": "8a6a3ad394ae95e77140e5ad708858d64d1a6cfc4a75b0037b70918861be75f8",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-windows-x64.tgz"
+    },
+    {
+      "name": "Ned-0.4.5-windows-x64.tgz.sha256",
+      "bytes": 92,
+      "sha256": "5f21413703352bbe27c49df4bf2873c620d789954e379ccd27c9178261869036",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.4.5/Ned-0.4.5-windows-x64.tgz.sha256"
+    }
+  ]
+}
