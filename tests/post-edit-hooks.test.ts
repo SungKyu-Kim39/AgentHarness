@@ -229,3 +229,48 @@ test('PostEditHooks deduplicates concurrent trust prompts for the same project h
   assert.equal(r1?.[0].status, 'passed');
   assert.equal(r2?.[0].status, 'passed');
 });
+
+test('PostEditHooks tracks .ned/hooks.json presence and emits session ID, and HostTools notifies onFileEdited for spec_workflow init', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'ned-hooks-hud-root-'));
+  const project = await mkdtemp(path.join(os.tmpdir(), 'ned-hooks-hud-proj-'));
+  t.after(async () => {
+    await rm(root, { recursive: true, force: true });
+    await rm(project, { recursive: true, force: true });
+  });
+
+  const edited: string[] = [];
+  const hookEvents: Array<{ session?: string; status: string }> = [];
+  const tools = new HostTools(root, testResources, {
+    project: async () => project,
+    approve: async () => true,
+    approveExplicit: async () => true,
+    approveEdit: async () => ({ approved: true, autoApproveRequest: false }),
+    knowledge: () => undefined,
+    redactor: new Redactor(),
+    onFileEdited: (_session, _project, filePath) => { edited.push(filePath); },
+    onHookResult: summary => { hookEvents.push({ session: summary.session, status: summary.status }); },
+  });
+  t.after(async () => { await tools.close(); });
+
+  assert.equal(await tools.refreshConfiguredHooks(project), false);
+  assert.equal(tools.hasConfiguredHooks(project), false);
+
+  const specRaw = await tools.call('spec_workflow', { operation: 'init', feature: 'hud-check', title: 'HUD Check' }, 'ses_spec');
+  const specRes = JSON.parse(specRaw);
+  assert.equal(specRes.status, 'created');
+  assert.equal(edited.length, 3);
+  assert.ok(edited.includes('specs/hud-check/spec.md'));
+
+  await mkdir(path.join(project, '.ned'), { recursive: true });
+  await writeFile(path.join(project, '.ned', 'hooks.json'), JSON.stringify({
+    schemaVersion: 1,
+    postEdit: [{ name: 'ok', extensions: ['.js'], ...hookCmd('import sys; sys.exit(0)', 'process.exit(0)') }],
+  }));
+  assert.equal(await tools.refreshConfiguredHooks(project), true);
+  assert.equal(tools.hasConfiguredHooks(project), true);
+
+  await tools.call('propose_edit', { path: 'hello.js', content: 'console.log(1);\n' }, 'ses_spec');
+  assert.equal(hookEvents.length, 1);
+  assert.equal(hookEvents[0].session, 'ses_spec');
+  assert.equal(hookEvents[0].status, 'passed');
+});

@@ -202,7 +202,7 @@ export class NativeRuntime {
       this.subagents=new Subagents(this.root,(route,body,signal)=>this.subagentAPI(route,body,signal),id=>this.sessionProject(id),id=>this.sessionRequest(id),async (project, label, signal) => {
         if (!await this.approveOperation('격리 git worktree 샌드박스 생성', `프로젝트: ${project}\n라벨: ${label}`, signal)) throw new Error('worktree 생성을 취소했습니다.');
         return this.tools!.worktrees.create(project, label, signal);
-      }, (project, id) => this.tools!.worktrees.discard(project, id), role => this.resolveSubagentRoleModel(role));await this.subagents.load();
+      }, (project, id) => this.tools!.worktrees.discard(project, id), role => this.resolveSubagentRoleModel(role), () => this.hud.emit());await this.subagents.load();
       this.tools = new HostTools(this.root, this.resources, { sessionScope:(session,tool,args)=>this.subagents!.scope(session,tool,args),subagents:this.subagents,project: id => this.sessionProject(id), request: id => this.sessionRequest(id), permissionSignal: () => this.permissions?.signal, fullAccess: () => this.permissions?.mode === 'full', sessionMode: id => this.currentSessionMode(id), toolRequested: (session, name, extraContext) => specializedToolRequested(name, [...(this.turnHistory.get(session) ?? []), extraContext ?? ''].filter(Boolean).join('\n'), this.isReaSession(session)), approve: (message, detail, signal) => this.approveOperation(redactor.text(message), redactor.text(detail), signal), approveExplicit: (message, detail, signal) => this.approveExplicitOperation(redactor.text(message), redactor.text(detail), signal), approveEdit: (message, detail, signal) => this.approveFile(redactor.text(message), redactor.text(detail), signal), knowledge: () => this.knowledge, redactor, validateEdit: (session, project, proposal, signal) => this.editorCheck?.(session, project, proposal, signal) ?? Promise.resolve(),
         choosePython: (project, environments, signal) => this.pythonSelector ? this.pythonSelector(project, environments, signal) : Promise.reject(new Error('Python 환경 선택창을 사용할 수 없습니다.')),
         locateConda: (project, signal) => this.condaLocator ? this.condaLocator(project, signal) : Promise.resolve(undefined),
@@ -212,6 +212,7 @@ export class NativeRuntime {
         reservedPorts: () => this.localServicePorts(),
         onFileEdited: (session, _project, filePath) => this.hud.onFileEdited(session, filePath),
         onHookResult: summary => this.hud.onHookResult(summary),
+        onHookConfigChange: () => this.hud.emit(),
       });
       progress('skills');
       await this.tools.start((done,total)=>{if(done%100===0||done===total)progress('skills',`${done}/${total}개 문서`);});
@@ -306,11 +307,20 @@ export class NativeRuntime {
   revokeEditApproval() { this.tools?.revokeEditApproval(); }
   status() { return { models: this.models.map(m => ({ name: m.name, id: m.id })), knowledge: this.knowledge?.state(), memory: this.memory?.policy(), incompleteBatches: this.incompleteBatchCount }; }
   hudSnapshot(): HudSnapshot {
-    const activeId = [...this.attachedProjects.keys()].at(-1);
+    const subagentsByParent = this.subagents?.summaryByParent() ?? {};
+    const sessions = [...this.attachedProjects.entries()].map(([id, project]) => ({
+      id,
+      project,
+      mode: this.currentSessionMode(id),
+      hooksConfigured: this.tools?.hasConfiguredHooks(project) ?? false,
+      subagents: subagentsByParent[id] ?? { running: 0, queued: 0, unconfirmed: 0 },
+    }));
+    const activeId = sessions.at(-1)?.id;
     const activeProject = activeId ? this.attachedProjects.get(activeId) : undefined;
     const activeMode = activeId ? this.currentSessionMode(activeId) : undefined;
     const knowledgeState = this.knowledge?.state();
     return this.hud.snapshot({
+      sessions,
       activeSessionId: activeId,
       activeProject,
       activeMode,
@@ -396,6 +406,7 @@ export class NativeRuntime {
   }
 
   async setTurnText(session: string, text: string) {
+    this.hud.onSessionTouched(session);
     if (/^\s*\/compact(?:\s|$)/i.test(text) || isCompactionPrompt(text)) return;
     await this.memory?.onUserPrompt(session, text);
     const request = text.slice(0, 16000);
@@ -434,6 +445,7 @@ export class NativeRuntime {
     this.attachedProjects.delete(session);
     this.attachedProjects.set(session, project);
     if (mode) this.setSessionMode(session, mode);
+    void this.tools?.refreshConfiguredHooks(project);
     this.hud.onSessionActivated(session);
     this.memory?.onSessionActivated(session);
   }
