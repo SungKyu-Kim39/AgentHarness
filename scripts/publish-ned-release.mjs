@@ -65,7 +65,7 @@ for(const name of groups){
  }
  tests+=field('tests');passed+=field('pass');skipped+=field('skipped');
 }
-if(!isPrerelease&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');
+if((!isPrerelease||artifactVersion==='0.4.6-rebuild1')&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');
 const finalManifest=`downloads/${prefix}-bundle-manifest.json`;
 const stagedAlready=await exists(finalManifest);
 const binaryAsset=name=>name.endsWith('.exe')||name.endsWith('.tgz');
