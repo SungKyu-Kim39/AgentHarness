@@ -120,7 +120,7 @@ export class ModelGateway {
         });
       };
       const cleanup = () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); this.requests.delete(abort); };
-      const fail = (code: string, message: string, http = 502, error?: unknown) => {
+      const fail = (code: string, message: string, http = 502, error?: unknown, wireCode?: string) => {
         if (finished) return; finished = true; cleanup();
         if (activityStarted) emitActivity('failed');
         const osCode = (error as NodeJS.ErrnoException)?.code;
@@ -130,7 +130,7 @@ export class ModelGateway {
           ...(typeof osCode === 'string' && /^[A-Z0-9_]{1,32}$/.test(osCode) ? { osError: osCode } : {}) });
         upstream?.destroy();
         if (res.destroyed) return;
-        const body = JSON.stringify({ error: { message: message + ' [' + code + ']', type: 'ned_gateway', code } });
+        const body = JSON.stringify({ error: { message: message + ' [' + code + ']', type: 'ned_gateway', code: wireCode ?? code } });
         if (res.headersSent) { res.end('data: ' + body + '\n\n'); }
         else res.writeHead(http, { 'Content-Type': 'application/json' }).end(body);
       };
@@ -225,7 +225,11 @@ export class ModelGateway {
             const report = () => {
               if (reported || finished || currentAttempt !== attempt) return; reported = true; clearTimeout(errorTimer);
               httpError = classifyModelHttpError(Buffer.concat(chunks).toString('utf8'));
-              fail('LV_MODEL_HTTP', `사내 모델 HTTP ${upstreamStatus}: ${modelHttpExplanation(httpError.reason)}`, upstreamStatus! >= 400 ? upstreamStatus : 502);
+              const wireCode =
+                httpError.reason === 'context-limit' && upstreamStatus !== 429 && upstreamStatus! >= 400 && upstreamStatus! < 500
+                  ? 'context_length_exceeded'
+                  : undefined;
+              fail('LV_MODEL_HTTP', `사내 모델 HTTP ${upstreamStatus}: ${modelHttpExplanation(httpError.reason)}`, upstreamStatus! >= 400 ? upstreamStatus : 502, undefined, wireCode);
             };
             // Only collect an already-rejected HTTP response, never time model generation.
             const errorTimer = setTimeout(report, 2000);

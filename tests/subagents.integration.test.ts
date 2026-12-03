@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,11 +12,15 @@ const engine =
   path.resolve(
     ".cache/opencode/source/packages/cli/dist/cli-linux-x64-baseline/bin/opencode",
   );
+const requireEngine =
+  process.env.NED_REQUIRE_ENGINE_TESTS === "1" ||
+  Boolean(process.env.NED_TEST_RESOURCES);
 test(
   "real Ned engine delegates research and edits to two controlled children, returns results, and stops a silent queued child",
-  { skip: !existsSync(engine), timeout: 120000 },
+  { skip: !requireEngine && !existsSync(engine), timeout: 120000 },
   async (t) => {
-    const root = await mkdtemp(path.join(tmpdir(), "ned-real-subagents-")),
+    assert.ok(existsSync(engine), `Required OpenCode engine binary missing: ${engine}`);
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), "ned-real-subagents-"))),
       project = path.join(root, "project");
     await mkdir(project);
     await writeFile(path.join(project, "main.c"), "int main() { return 0; }\n");

@@ -2,6 +2,8 @@
 
 새 PC나 Codex 세션에서 개발을 이어갈 때 확인할 정보입니다. 최신 정식 릴리스는 **Ned 0.4.6**입니다. Zed, 전용 OpenCode 엔진, Aegis·Conductor·OpenViking과 개발 도구를 한 번에 설치해 사내 모델로 사용하는 폐쇄망 환경을 목표로 합니다.
 
+<!-- current-release -->
+
 ## 0.4.6 배포 기준
 
 소스 `8e9d89db218dab5a5c8dd32435623da8902d3e48`를 사용했습니다. Windows 새 설치·0.4.5-rebuild2 업데이트와 91개 설치본 검사를 통과했습니다. [다운로드](downloads/README.md) · [검증 기록](docs/validation-0.4.6.md)
