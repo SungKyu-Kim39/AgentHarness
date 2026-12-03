@@ -29,7 +29,7 @@ if __name__ == '__main__':
     for item in [*lock['packages'], lock['source']]:
         fetch(item['url'], ROOT / f'.cache/openviking/upgrade-{lock["version"]}' / item['filename'], item['sha256'])
     electron = json.loads((ROOT / 'electron-runtime-lock.json').read_text())
-    fetch(electron['archive']['url'], ROOT / '.cache/ned/electron' / electron['archive']['file'], electron['archive']['sha256'], electron['archive']['bytes'])
+    fetch(electron['artifact']['url'], ROOT / '.cache/ned/electron' / electron['artifact']['file'], electron['artifact']['sha256'], electron['artifact']['bytes'])
     desktop = json.loads((ROOT / 'desktop-runtime-lock.json').read_text())
     opencode_win = next(p for p in desktop['packages'] if p['name'] == '@opencode/cli-windows-x64-baseline')
     fetch(opencode_win['url'], ROOT / '.cache/ned/opencode' / f"cli-windows-x64-baseline-{opencode_win['version']}.tgz", opencode_win['sha256'])
