@@ -56,6 +56,13 @@ for(const name of groups){
  const field=key=>Number(text.match(new RegExp('^# '+key+' (\\d+)','m'))?.[1]);
  if(!Number.isSafeInteger(field('tests'))||field('tests')<1||field('fail')!==0||field('cancelled')!==0)throw Error('Incomplete installed Windows report: '+name);
  if(categorizedSlash&&name==='upgrade'&&!/^ok \d+ - installed Ned ACP categorizes slash commands and executes only a slash-selected external MCP\r?$/m.test(text))throw Error('Categorized slash commands lack installed ACP validation');
+ if(artifactVersion==='0.4.6-rebuild1'&&name==='upgrade'){
+  for(const required of [
+   'real Ned engine delegates research and edits to two controlled children, returns results, and stops a silent queued child',
+   'a child finishing after the ACP prompt ends still delivers the parent integration answer to the editor exactly once',
+   'real engine recovers from upstream HTTP 400 context-limit on both normal prompts and manual /compact via ModelGateway',
+  ])if(!new RegExp('^ok \\d+ - '+required.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\r?$','m').test(text))throw Error('Required engine integration check missing from installed Windows report: '+required);
+ }
  tests+=field('tests');passed+=field('pass');skipped+=field('skipped');
 }
 if(!isPrerelease&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');

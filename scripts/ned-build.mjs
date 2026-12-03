@@ -27,6 +27,31 @@ const acpBuild = await build({
         return { contents: 'import { readFile as nedReadFile } from "node:fs/promises";\n' + text.replaceAll('Bun.file(path).text()', 'nedReadFile(path, "utf8")'), loader: 'ts' };
       });
     },
+  }, {
+    name: 'node-acp-sse-resilience',
+    setup(api) {
+      api.onLoad({ filter: /packages[/\\]client[/\\]src[/\\]effect[/\\]generated[/\\]client\.ts$/ }, async args => {
+        const text = await readFile(args.path, 'utf8');
+        const errorTarget = 'HttpClientError.isHttpClientError(error) || Schema.isSchemaError(error) || Sse.Retry.is(error)';
+        const eventTarget = 'raw["event.subscribe"]({ query: { types: input?.["types"] } })';
+        const logTarget = 'raw["session.log"]({\n        params: { sessionID: input["sessionID"] },\n        query: { after: input["after"], follow: input["follow"] },\n      })';
+        if (!text.includes(errorTarget) || !text.includes(eventTarget) || !text.includes(logTarget)) {
+          throw new Error('Pinned OpenCode Effect client SSE boundary changed');
+        }
+        const contents = text
+          .replace(errorTarget, `${errorTarget} || error instanceof Sse.SseError`)
+          .replace(eventTarget, 'raw["event.subscribe"]({ query: { types: input?.["types"] }, sseOptions: { maxEventSize: 64 * 1024 * 1024 } })')
+          .replace(logTarget, 'raw["session.log"]({\n        params: { sessionID: input["sessionID"] },\n        query: { after: input["after"], follow: input["follow"] },\n        sseOptions: { maxEventSize: 64 * 1024 * 1024 },\n      })');
+        return { contents, loader: 'ts' };
+      });
+      api.onLoad({ filter: /acp[/\\]client\.ts$/ }, async args => {
+        const text = await readFile(args.path, 'utf8');
+        const target = '  return Effect.die(error)';
+        if (!text.includes(target)) throw new Error('Pinned ACP client classify boundary changed');
+        const sseCheck = '  if ((error instanceof ClientError && error.cause instanceof Error && error.cause.name === "SseError") || (error instanceof Error && error.name === "SseError"))\n    return Effect.fail(new ACPError.ServerUnavailableError())\n';
+        return { contents: text.replace(target, sseCheck + target), loader: 'ts' };
+      });
+    },
   }],
 });
 await writeFile(path.join(root, '.cache/ned/acp-inputs.json'), JSON.stringify(acpBuild.metafile.inputs, null, 2));

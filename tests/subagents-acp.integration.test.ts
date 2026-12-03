@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,11 +19,18 @@ const resources = process.env.NED_TEST_RESOURCES,
   bridge = resources
     ? path.join(resources, "ned/agent.cjs")
     : path.resolve(".cache/ned/app/agent.cjs");
+const requireEngine =
+  process.env.NED_REQUIRE_ENGINE_TESTS === "1" || Boolean(resources);
 test(
   "a child finishing after the ACP prompt ends still delivers the parent integration answer to the editor exactly once",
-  { skip: !existsSync(engine) || !existsSync(bridge), timeout: 30000 },
+  {
+    skip: !requireEngine && (!existsSync(engine) || !existsSync(bridge)),
+    timeout: 120000,
+  },
   async (t) => {
-    const root = await mkdtemp(path.join(tmpdir(), "ned-subagent-acp-")),
+    assert.ok(existsSync(engine), `Required OpenCode engine binary missing: ${engine}`);
+    assert.ok(existsSync(bridge), `Required Ned ACP bridge missing: ${bridge}`);
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), "ned-subagent-acp-"))),
       project = path.join(root, "project");
     await mkdir(project);
     await writeFile(path.join(project, "a.txt"), "input");
@@ -113,7 +120,14 @@ test(
     let owner: AgentOwner | undefined,
       agent: ReturnType<typeof spawn> | undefined;
     t.after(async () => {
-      agent?.kill();
+      if (agent && agent.exitCode === null) {
+        const exited = new Promise<void>((resolve) => {
+          agent!.once("exit", () => resolve());
+          setTimeout(resolve, 3000);
+        });
+        agent.kill();
+        await exited;
+      }
       await owner?.close();
       await runtime.close();
       model.closeAllConnections();
@@ -196,7 +210,7 @@ test(
       /Ned-managed/,
     );
     releaseChild();
-    const end = Date.now() + 6000;
+    const end = Date.now() + 30000;
     const text = () =>
       updates
         .filter(
@@ -209,6 +223,7 @@ test(
         .join("");
     while (!text().includes("PARENT_UI_CONFIRMED") && Date.now() < end)
       await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 150));
     assert.ok(integrated, "the engine parent should integrate the result");
     assert.equal(
       text().split("PARENT_UI_CONFIRMED").length - 1,

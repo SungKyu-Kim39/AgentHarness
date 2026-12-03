@@ -205,18 +205,19 @@ test('OpenVikingService logs background semantic refresh failures, retries 409 o
     '      if pm == "vectors_only" and "FAIL_VECTORS" in content:',
     '        self.send_response(500); self.send_header("Content-Type","application/json"); self.end_headers()',
     '        self.wfile.write(b\'{"error":"simulated vectors write failure"}\'); return',
-    '      if pm == "semantic_and_vectors" and "FAIL_SEMANTIC" in content:',
+    '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '      self.wfile.write(b\'{"status":"ok"}\'); return',
+    '    if self.path == "/api/v1/content/reindex":',
+    '      uri = body.get("uri", "")',
+    '      record({"path": self.path, "uri": uri, "mode": body.get("mode", ""), "recursive": body.get("recursive")})',
+    `      if uri.endswith(${JSON.stringify('/' + savedKnowledgeId('FailNote') + '.md')}):`,
     '        self.send_response(500); self.send_header("Content-Type","application/json"); self.end_headers()',
     '        self.wfile.write(b\'{"error":"simulated vlm failure"}\'); return',
-    '      if pm == "semantic_and_vectors" and "CONFLICT_ONCE" in content:',
+    `      if uri.endswith(${JSON.stringify('/' + savedKnowledgeId('ConflictNote') + '.md')}):`,
     '        state["conflict_hits"] += 1',
     '        if state["conflict_hits"] == 1:',
     '          self.send_response(409); self.send_header("Content-Type","application/json"); self.end_headers()',
     '          self.wfile.write(b\'{"error":"pathlock busy"}\'); return',
-    '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
-    '      self.wfile.write(b\'{"status":"ok"}\'); return',
-    '    if self.path == "/api/v1/content/reindex":',
-    '      record({"path": self.path, "uri": body.get("uri", ""), "mode": body.get("mode", "")})',
     '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
     '      self.wfile.write(b\'{"status":"ok"}\'); return',
     '    self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
@@ -264,16 +265,18 @@ test('OpenVikingService logs background semantic refresh failures, retries 409 o
     .trim()
     .split('\n')
     .filter(Boolean)
-    .map(line => JSON.parse(line) as { path: string; processing_mode?: string; uri: string; content?: string; mode?: string });
+    .map(line => JSON.parse(line) as { path: string; processing_mode?: string; uri: string; content?: string; mode?: string; recursive?: boolean });
 
-  const semanticWrites = requests.filter(r => r.path === '/api/v1/content/write' && r.processing_mode === 'semantic_and_vectors');
-  // ConflictNote attempted semantic write twice (409 -> retry 200)
-  assert.equal(semanticWrites.filter(r => r.content?.includes('CONFLICT_ONCE')).length, 2);
-  // PreserveNote kept its first scheduled semantic write despite second saveNote vectors_only failure
-  assert.equal(semanticWrites.filter(r => r.content?.includes('GOOD_INITIAL')).length, 1);
-  // CoalesceChild semantic write was cancelled by parent index refresh on viking://resources/ned/proj2
-  assert.equal(semanticWrites.filter(r => r.content?.includes('CHILD_BODY')).length, 0);
-  assert.ok(requests.some(r => r.path === '/api/v1/content/reindex' && r.uri === 'viking://resources/ned/proj2' && r.mode === 'semantic_and_vectors'));
+  // Background note semantic refresh must never re-write note bodies via /api/v1/content/write
+  assert.equal(requests.filter(r => r.path === '/api/v1/content/write' && r.processing_mode === 'semantic_and_vectors').length, 0);
+  const noteReindexes = requests.filter(r => r.path === '/api/v1/content/reindex' && r.mode === 'semantic_and_vectors' && r.recursive === false);
+  // ConflictNote attempted semantic reindex twice (409 -> retry 200)
+  assert.equal(noteReindexes.filter(r => r.uri.endsWith('/' + savedKnowledgeId('ConflictNote') + '.md')).length, 2);
+  // PreserveNote kept its first scheduled semantic reindex despite second saveNote vectors_only failure
+  assert.equal(noteReindexes.filter(r => r.uri.endsWith('/' + preserveId + '.md')).length, 1);
+  // CoalesceChild semantic reindex was cancelled by parent index refresh on viking://resources/ned/proj2
+  assert.equal(noteReindexes.filter(r => r.uri.endsWith('/' + childId + '.md')).length, 0);
+  assert.ok(requests.some(r => r.path === '/api/v1/content/reindex' && r.uri === 'viking://resources/ned/proj2' && r.mode === 'semantic_and_vectors' && r.recursive === true));
 
   const diag = JSON.parse(await readFile(path.join(data, 'openviking', 'request-diagnostics.json'), 'utf8')) as {
     events: Array<{ code: string; detail?: string; httpStatus?: number }>;
@@ -290,4 +293,99 @@ test('OpenVikingService logs background semantic refresh failures, retries 409 o
     sanitizeVikingDiagnostic('failed with real-secret-key-999', ['real-secret-key-999']),
     'failed with [REDACTED]',
   );
+});
+
+test('OpenVikingService discards stale in-flight 409 refresh after newer saveNote and never overwrites newer note content', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ned-ov-stale-race-'));
+  const data = path.join(root, 'data'); await mkdir(data);
+  const stateFile = path.join(root, 'state.json');
+  const launcher = path.join(root, 'fake-ov-race.py');
+  await writeFile(launcher, [
+    'import argparse, json, threading, time',
+    'from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer',
+    'p = argparse.ArgumentParser()',
+    'p.add_argument("--config")',
+    'p.add_argument("--port", type=int)',
+    'args = p.parse_args()',
+    `STATE_PATH = ${JSON.stringify(stateFile)}`,
+    'lock = threading.Lock()',
+    'stored = {}',
+    'events = []',
+    'reindex_count = 0',
+    'def flush_state():',
+    '  with open(STATE_PATH, "w", encoding="utf-8") as f:',
+    '    json.dump({"stored": stored, "events": events}, f)',
+    'class H(BaseHTTPRequestHandler):',
+    '  def log_message(self, *a): pass',
+    '  def do_GET(self):',
+    '    if self.path == "/health":',
+    '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '      self.wfile.write(b\'{"status":"ok"}\'); return',
+    '    if self.path.startswith("/api/v1/fs/stat"):',
+    '      self.send_response(404); self.end_headers(); self.wfile.write(b\'{"error":"not found"}\'); return',
+    '    self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '    self.wfile.write(b\'{"status":"ok"}\')',
+    '  def do_POST(self):',
+    '    global reindex_count',
+    '    n = int(self.headers.get("Content-Length", "0"))',
+    '    body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}',
+    '    if self.path == "/api/v1/fs/mkdir":',
+    '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '      self.wfile.write(b\'{"status":"ok"}\'); return',
+    '    if self.path == "/api/v1/content/write":',
+    '      with lock:',
+    '        stored[body["uri"]] = body["content"]',
+    '        events.append({"path": self.path, "uri": body["uri"], "pm": body.get("processing_mode"), "content": body["content"]})',
+    '        flush_state()',
+    '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '      self.wfile.write(b\'{"status":"ok"}\'); return',
+    '    if self.path == "/api/v1/content/reindex":',
+    '      with lock:',
+    '        reindex_count += 1',
+    '        n_hit = reindex_count',
+    '        events.append({"path": self.path, "uri": body["uri"], "hit": n_hit, "recursive": body.get("recursive")})',
+    '        flush_state()',
+    '      if n_hit == 1:',
+    '        time.sleep(0.18)',
+    '        self.send_response(409); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '        self.wfile.write(b\'{"error":"stale conflict"}\'); return',
+    '      self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '      self.wfile.write(b\'{"status":"ok"}\'); return',
+    '    self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers()',
+    '    self.wfile.write(b\'{"status":"ok"}\')',
+    'ThreadingHTTPServer(("127.0.0.1", args.port), H).serve_forever()',
+  ].join('\n'));
+  const config = configSchema.parse({
+    model: { baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'secret-llm', id: 'llm' },
+    openViking: { enabled: true, embedding: { baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'secret-embed', id: 'embed', dimension: 4 } },
+  });
+  const service = new OpenVikingService(path.join(root, 'runtime'), data, () => {}, {
+    executable: resolveTestPython(),
+    launcher,
+    cwd: root,
+    semanticDebounceMs: 40,
+    semanticRetryDelayMs: 60,
+  });
+  t.after(async () => { await service.close(); await rm(root, { recursive: true, force: true }); });
+  await service.configure(config);
+  const noteId = savedKnowledgeId('RaceNote');
+  // 1) Save OLD and wait until its background refresh is in flight (delayed 180ms before 409)
+  await service.saveNote('project', 'proj-race', 'RaceNote', 'OLD_BODY', noteId);
+  await wait(80);
+  // 2) Save NEW while OLD's refresh is still in flight
+  await service.saveNote('project', 'proj-race', 'RaceNote', 'NEW_BODY', noteId);
+  // 3) Wait past OLD's delayed 409 + retry window + NEW's debounce
+  await wait(350);
+  await service.close();
+
+  const snapshot = JSON.parse(await readFile(stateFile, 'utf8')) as {
+    stored: Record<string, string>;
+    events: Array<{ path: string; uri: string; pm?: string; content?: string; hit?: number }>;
+  };
+  const uri = Object.keys(snapshot.stored)[0];
+  assert.ok(uri && snapshot.stored[uri].includes('NEW_BODY'), `Latest content must remain NEW_BODY, got: ${snapshot.stored[uri]}`);
+  // Only the two explicit vectors_only writes occurred; no background write ever replaced the body.
+  assert.equal(snapshot.events.filter(e => e.path === '/api/v1/content/write').length, 2);
+  // Exactly two reindexes: hit 1 (OLD, 409 discarded because generation changed) and hit 2 (NEW, 200). No 3rd stale retry!
+  assert.equal(snapshot.events.filter(e => e.path === '/api/v1/content/reindex').length, 2);
 });

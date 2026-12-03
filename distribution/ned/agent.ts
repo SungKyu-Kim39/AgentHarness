@@ -1,7 +1,7 @@
 // Official pinned OpenCode ACP adapter, attached to the existing Ned-owned engine.
 import { ACP } from '@ned/acp';
 import { OpenCode } from '@opencode/client/effect';
-import { Effect, Logger, Stream } from 'effect';
+import { Effect, Logger, Schedule, Stream } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { ndJsonStream, methods } from '@agentclientprotocol/sdk';
 import { Readable, Writable } from 'node:stream';
@@ -249,7 +249,10 @@ async function main() {
         if(event.type!=='session.text.delta'||!sessions.has(event.data.sessionID)||replaying.has(event.data.sessionID))return;
         const text=delivered.chunk(event.data.sessionID,event.data.assistantMessageID,event.data.delta,'event');
         if(text)await writer.write({jsonrpc:'2.0',method:'session/update',params:{sessionId:event.data.sessionID,update:{sessionUpdate:'agent_message_chunk',messageId:event.data.assistantMessageID,content:{type:'text',text}}}});
-      })),Effect.forkScoped,
+      })),
+      Effect.retry(Schedule.spaced('1 seconds')),
+      Effect.catchCause(() => Effect.void),
+      Effect.forkScoped,
     );
     acp = yield* ACP.connect(client, { readable: input, writable: output });
     yield* Effect.promise(() => acp.closed);

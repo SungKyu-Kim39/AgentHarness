@@ -9,6 +9,7 @@ export function localStreamFetch(origin: string): typeof fetch {
     if (target.origin !== base.origin) throw new Error('ACP origin denied');
     return new Promise<Response>((resolve, reject) => {
       const headers = Object.fromEntries(new Headers(init?.headers).entries());
+      headers['accept-encoding'] = 'identity';
       const req = request(target, { method: init?.method ?? 'GET', headers, agent: false }, incoming => {
         const responseHeaders = new Headers();
         for (const [key, value] of Object.entries(incoming.headers)) if (value !== undefined) responseHeaders.set(key, Array.isArray(value) ? value.join(', ') : value);

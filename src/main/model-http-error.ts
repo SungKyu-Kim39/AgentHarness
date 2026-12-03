@@ -10,13 +10,24 @@ export function modelRequestShape(body: any) {
 }
 export function classifyModelHttpError(raw: string) {
   let value: any;
-  try { value = JSON.parse(raw.slice(0, 65536)); } catch { return { reason: 'unclassified' as const }; }
+  let text = '';
+  try {
+    value = JSON.parse(raw.slice(0, 65536));
+    const error = value?.error ?? value;
+    text = [error?.message, error?.type, typeof error?.code === 'string' ? error.code : undefined]
+      .filter(v => typeof v === 'string')
+      .join(' ')
+      .slice(0, 16000)
+      .toLowerCase();
+  } catch {
+    text = raw.slice(0, 16000).toLowerCase();
+  }
+  if (!text.trim()) return { reason: 'unclassified' as const };
   const error = value?.error ?? value;
-  const text = [error?.message, error?.type, typeof error?.code === 'string' ? error.code : undefined].filter(v => typeof v === 'string').join(' ').slice(0, 16000).toLowerCase();
   const param = typeof error?.param === 'string' && fields.includes(error.param) ? error.param as typeof fields[number] : undefined;
   const reason = /too many|overload|server.{0,16}busy|concurren|queue.{0,30}(?:full|limit|exceed)|rate.?limit|capacity.{0,16}(?:exceed|limit)|max_num_seqs/.test(text) ? 'capacity'
     : /out of memory|insufficient.{0,16}memory|kv.?cache.{0,30}(?:full|space|memory|exceed)/.test(text) ? 'memory'
-    : /context.{0,30}(?:length|limit|window)|input.{0,20}token.{0,20}(?:exceed|limit|long)|prompt.{0,20}(?:too long|exceed)/.test(text) ? 'context-limit'
+    : /context_length_exceeded|model_context_window_exceeded|request_too_large|max_model_len|context.{0,30}(?:length|limit|window|size)|input.{0,20}token.{0,20}(?:exceed|limit|long)|prompt.{0,20}(?:too long|exceed)|exceeds.{0,30}context/.test(text) ? 'context-limit'
     : /max_(?:completion_)?tokens.{0,60}(?:exceed|greater|less|must|limit|maximum)|max.?output.?tokens/.test(text) ? 'output-limit'
     : /(?:system|developer).{0,40}(?:message|role)|roles? must alternate|chat.{0,12}template/.test(text) ? 'message-format'
     : /tool.{0,50}(?:schema|parser|choice|required|support|invalid)|function.{0,25}(?:schema|name|invalid)/.test(text) ? 'tool-format'

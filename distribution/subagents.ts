@@ -437,6 +437,13 @@ export class Subagents {
           agent: "ned-" + j.role,
           model: j.model,
           title: j.title,
+          metadata: {
+            source: "ned-subagent",
+            // OpenCode 2.4.4 auto-delivers <background-result> and wakes the parent
+            // for generic parentID children on completion and cancellation. Mark Ned-owned
+            // children so Ned's Subagents manager remains the sole delivery/cancel authority.
+            codemodeAgent: { childID: j.id, structured: false },
+          },
         },
         AbortSignal.timeout(15000),
       );
@@ -501,6 +508,7 @@ export class Subagents {
       });
       if (
         !this.closed &&
+        !j.notified &&
         !this.blocked.has(j.parent) &&
         !j.abort?.signal.aborted &&
         ["completed", "failed"].includes(j.state) &&

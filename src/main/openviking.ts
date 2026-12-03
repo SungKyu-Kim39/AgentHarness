@@ -106,6 +106,7 @@ export class OpenVikingService implements KnowledgeService {
   private personal?: PersonalKnowledge;
   private writingNotes = new Set<string>();
   private semanticTimers = new Map<string, SemanticRefreshEntry>();
+  private semanticGenerations = new Map<string, number>();
   private namespaceAbort?: AbortController;
   private startupStage: StartupStage = 'bundle';
   constructor(private runtime: string, private data: string, private changed: () => void, private testLaunch?: VikingLaunch) {}
@@ -308,6 +309,14 @@ export class OpenVikingService implements KnowledgeService {
   }
   private semanticDebounceMs() { return this.testLaunch?.semanticDebounceMs ?? 1500; }
   private semanticRetryDelayMs() { return this.testLaunch?.semanticRetryDelayMs ?? 2500; }
+  private bumpSemanticGeneration(uri: string) {
+    const next = (this.semanticGenerations.get(uri) ?? 0) + 1;
+    this.semanticGenerations.set(uri, next);
+    return next;
+  }
+  private isCurrentSemanticGeneration(uri: string, generation: number) {
+    return this.semanticGenerations.get(uri) === generation;
+  }
   private cancelSemanticRefresh(uri: string) {
     const existing = this.semanticTimers.get(uri);
     if (existing) { clearTimeout(existing.timer); this.semanticTimers.delete(uri); }
@@ -320,6 +329,9 @@ export class OpenVikingService implements KnowledgeService {
         this.semanticTimers.delete(key);
       }
     }
+    for (const key of this.semanticGenerations.keys()) {
+      if (key.startsWith(prefix)) this.bumpSemanticGeneration(key);
+    }
   }
   private hasPendingParentRefresh(uri: string) {
     for (const [key, entry] of this.semanticTimers) {
@@ -327,19 +339,20 @@ export class OpenVikingService implements KnowledgeService {
     }
     return false;
   }
-  private runSemanticRefresh(uri: string, kind: 'note' | 'index', route: string, execute: () => Promise<unknown>, attempt = 1) {
-    if (!this.isReady()) return;
+  private runSemanticRefresh(uri: string, generation: number, kind: 'note' | 'index', route: string, execute: () => Promise<unknown>, attempt = 1) {
+    if (!this.isReady() || !this.isCurrentSemanticGeneration(uri, generation)) return;
     if (kind === 'note' && this.writingNotes.has(uri)) {
-      this.scheduleSemanticTimer(uri, false, kind, this.semanticDebounceMs(), () => this.runSemanticRefresh(uri, kind, route, execute, attempt));
+      this.scheduleSemanticTimer(uri, false, kind, this.semanticDebounceMs(), () => this.runSemanticRefresh(uri, generation, kind, route, execute, attempt));
       return;
     }
     void execute().catch(error => {
+      if (!this.isCurrentSemanticGeneration(uri, generation)) return;
       const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : undefined;
       const reason = error instanceof Error ? error.message : String(error);
       const isConflict = status === 409 || reason === 'OV_CONFLICT';
       if (isConflict && attempt === 1 && this.isReady()) {
         this.recordRequestDiagnostic('POST', route, status ?? 409, 'OV_SEMANTIC_RETRY', `semantic_refresh(${kind}) conflict on ${uri}; scheduling retry`);
-        this.scheduleSemanticTimer(uri, kind === 'index', kind, this.semanticRetryDelayMs(), () => this.runSemanticRefresh(uri, kind, route, execute, 2));
+        this.scheduleSemanticTimer(uri, kind === 'index', kind, this.semanticRetryDelayMs(), () => this.runSemanticRefresh(uri, generation, kind, route, execute, 2));
         return;
       }
       this.recordRequestDiagnostic('POST', route, status, 'OV_SEMANTIC_REFRESH_FAILED', `semantic_refresh(${kind}) failed on ${uri} (attempt ${attempt}): ${reason}`);
@@ -354,24 +367,27 @@ export class OpenVikingService implements KnowledgeService {
     timer.unref();
     this.semanticTimers.set(uri, { timer, recursive, kind });
   }
-  private scheduleNoteSemanticRefresh(uri: string, body: string) {
+  private scheduleNoteSemanticRefresh(uri: string) {
+    const generation = this.bumpSemanticGeneration(uri);
     if (!this.isReady() || this.hasPendingParentRefresh(uri)) return;
-    // Debounce slightly so rapid consecutive updates/deletes to the same note
-    // do not collide with OpenViking's AGFS path lock while VLM runs.
+    // Debounce slightly and reindex stored content instead of re-sending a
+    // captured note body so an older background job can never overwrite newer text.
     this.scheduleSemanticTimer(uri, false, 'note', this.semanticDebounceMs(), () => {
-      this.runSemanticRefresh(uri, 'note', '/api/v1/content/write', () =>
-        this.request('/api/v1/content/write', {
-          uri, content: body, mode: 'replace', wait: false, processing_mode: 'semantic_and_vectors',
-        }, 15000, 'POST'),
+      this.runSemanticRefresh(uri, generation, 'note', '/api/v1/content/reindex', () =>
+        this.request('/api/v1/content/reindex', {
+          uri, mode: 'semantic_and_vectors', force: true, wait: false, recursive: false,
+        }, 15000, 'POST', undefined, 'local-user', { admin: true }),
       );
     });
   }
   private scheduleIndexSemanticRefresh(target: string) {
+    const generation = this.bumpSemanticGeneration(target);
     if (!this.isReady() || this.hasPendingParentRefresh(target)) return;
     this.cancelChildSemanticRefreshes(target);
     this.scheduleSemanticTimer(target, true, 'index', this.semanticDebounceMs(), () => {
+      if (!this.isCurrentSemanticGeneration(target, generation)) return;
       this.cancelChildSemanticRefreshes(target);
-      this.runSemanticRefresh(target, 'index', '/api/v1/content/reindex', () =>
+      this.runSemanticRefresh(target, generation, 'index', '/api/v1/content/reindex', () =>
         this.request('/api/v1/content/reindex', {
           uri: target, mode: 'semantic_and_vectors', force: true, wait: false, recursive: true,
         }, 15000, 'POST', undefined, 'local-user', { admin: true }),
@@ -429,7 +445,7 @@ export class OpenVikingService implements KnowledgeService {
       await this.request('/api/v1/content/write', {
         uri, content: body, mode, wait: true, processing_mode: 'vectors_only',
       }, false, 'POST', signal);
-      this.scheduleNoteSemanticRefresh(uri, body);
+      this.scheduleNoteSemanticRefresh(uri);
       return JSON.stringify({ status: 'saved', scope, id, uri, title, semanticRefresh: 'queued' });
     } finally { this.writingNotes.delete(uri); }
   }
@@ -439,8 +455,9 @@ export class OpenVikingService implements KnowledgeService {
     if (this.writingNotes.has(uri)) throw new Error('해당 지식을 변경하는 다른 작업이 있습니다.');
     this.writingNotes.add(uri);
     try {
-      if (await this.noteExists(uri, signal)) await this.request('/api/v1/fs?uri=' + encodeURIComponent(uri) + '&wait=true', undefined, false, 'DELETE', signal);
+      this.bumpSemanticGeneration(uri);
       this.cancelSemanticRefresh(uri);
+      if (await this.noteExists(uri, signal)) await this.request('/api/v1/fs?uri=' + encodeURIComponent(uri) + '&wait=true', undefined, false, 'DELETE', signal);
       return JSON.stringify({ status: 'deleted', scope, id, uri });
     } finally { this.writingNotes.delete(uri); }
   }
@@ -651,6 +668,7 @@ export class OpenVikingService implements KnowledgeService {
     const pendingSemantic = this.semanticTimers.size;
     for (const entry of this.semanticTimers.values()) clearTimeout(entry.timer);
     this.semanticTimers.clear();
+    this.semanticGenerations.clear();
     if (pendingSemantic > 0) {
       this.recordRequestDiagnostic('POST', '/api/v1/content/semantic-refresh', undefined, 'OV_SEMANTIC_PENDING_SHUTDOWN', `OpenViking stopped with ${pendingSemantic} pending semantic refresh task(s)`);
     }

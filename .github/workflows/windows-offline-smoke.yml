@@ -4,9 +4,9 @@ on:
     inputs:
       artifact_version:
         description: Exact immutable installer build
-        default: 0.4.6
+        default: 0.4.6-rebuild1
         type: choice
-        options: ['0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build']
+        options: ['0.4.6-rebuild1', '0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build']
       build_revision:
         description: Optional same-version repair revision (e.g. rebuild1)
         type: string
@@ -114,7 +114,10 @@ jobs:
           "NED_TEST_SKILLS_DIR=$(Join-Path $install 'resources\ned\skills')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NED_TEST_NODE=$(Join-Path $install 'Ned.exe')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NED_TEST_ENGINE=$(Join-Path $install 'resources\opencode-cli.exe')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          if ($env:NED_ARTIFACT_VERSION -match '^0\.4\.(?:[2-9]|[1-9]\d+)(?:-rebuild\d+)?$') { "NED_TEST_RESOURCES=$(Join-Path $install 'resources')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
+          if ($env:NED_ARTIFACT_VERSION -match '^0\.4\.(?:[2-9]|[1-9]\d+)(?:-rebuild\d+)?$') {
+            "NED_TEST_RESOURCES=$(Join-Path $install 'resources')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+            "NED_REQUIRE_ENGINE_TESTS=1" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          }
           $files = @(Get-ChildItem $install -Recurse -File)
           [ordered]@{
             schemaVersion=1; product='Ned'; version=$env:NED_ARTIFACT_VERSION; openVikingVersion=$expectedVersion
