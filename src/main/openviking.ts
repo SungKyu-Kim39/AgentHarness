@@ -361,7 +361,7 @@ export class OpenVikingService implements KnowledgeService {
     this.scheduleSemanticTimer(uri, false, 'note', this.semanticDebounceMs(), () => {
       this.runSemanticRefresh(uri, 'note', '/api/v1/content/write', () =>
         this.request('/api/v1/content/write', {
-          uri, content: body, mode: 'replace', wait: false, processing_mode: 'semantic_and_vectors', edit_source: 'manual',
+          uri, content: body, mode: 'replace', wait: false, processing_mode: 'semantic_and_vectors',
         }, 15000, 'POST'),
       );
     });
@@ -427,7 +427,7 @@ export class OpenVikingService implements KnowledgeService {
       const mode = await this.noteExists(uri, signal) ? 'replace' : 'create';
       const body = '# ' + title + '\n\n' + content;
       await this.request('/api/v1/content/write', {
-        uri, content: body, mode, wait: true, processing_mode: 'vectors_only', edit_source: 'manual'
+        uri, content: body, mode, wait: true, processing_mode: 'vectors_only',
       }, false, 'POST', signal);
       this.scheduleNoteSemanticRefresh(uri, body);
       return JSON.stringify({ status: 'saved', scope, id, uri, title, semanticRefresh: 'queued' });
