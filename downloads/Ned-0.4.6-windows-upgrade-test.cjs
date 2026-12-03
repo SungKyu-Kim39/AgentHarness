@@ -25919,8 +25919,7 @@ var init_openviking = __esm({
               content: body,
               mode: "replace",
               wait: false,
-              processing_mode: "semantic_and_vectors",
-              edit_source: "manual"
+              processing_mode: "semantic_and_vectors"
             }, 15e3, "POST")
           );
         });
@@ -26000,8 +25999,7 @@ var init_openviking = __esm({
             content: body,
             mode,
             wait: true,
-            processing_mode: "vectors_only",
-            edit_source: "manual"
+            processing_mode: "vectors_only"
           }, false, "POST", signal);
           this.scheduleNoteSemanticRefresh(uri, body);
           return JSON.stringify({ status: "saved", scope, id, uri, title, semanticRefresh: "queued" });
