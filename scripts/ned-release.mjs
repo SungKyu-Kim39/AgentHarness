@@ -18,8 +18,8 @@ async function runtimeUpgradeInputs(root){return Object.fromEntries(await Promis
 
 async function overlayElectron(root,cache,staged,seven){
  const lock=await json(path.join(root,'electron-runtime-lock.json'));
- const archive=path.join(cache,'electron',lock.archive.file);
- if((await stat(archive)).size!==lock.archive.bytes||await fileHash(archive)!==lock.archive.sha256)throw Error('Pinned Electron archive hash mismatch; run python3 scripts/release-inputs.py');
+ const archive=path.join(cache,'electron',lock.artifact.file);
+ if((await stat(archive)).size!==lock.artifact.bytes||await fileHash(archive)!==lock.artifact.sha256)throw Error('Pinned Electron archive hash mismatch; run python3 scripts/release-inputs.py');
  const stage=path.join(cache,'electron-stage');
  await rm(stage,{recursive:true,force:true});await mkdir(stage,{recursive:true});
  try{
