@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "product": "Ned editor",
+  "version": "0.4.6",
+  "sourceCommit": "0b721d2cd3bebf051a3aabd58f732d5dc086ad18",
+  "upstreamVersion": "1.31.0",
+  "upstreamCommit": "d62d34e7670e83f6972ce583a54530bab66e8d9e",
+  "os": "Windows Server 2022",
+  "rust": "1.100.0",
+  "profile": "release; upstream bundle config; debug symbols disabled; 2 build jobs",
+  "files": [
+    {
+      "name": "Ned-editor-0.4.6.exe",
+      "bytes": 269856256,
+      "sha256": "f5d8ab334bbd6b460f310e33a9825d2cf9cbc3327f3b91648eac9d101270a5b0"
+    },
+    {
+      "name": "zed-ned-editor-source-v1.31.0-0.4.6.tar.gz",
+      "bytes": 26459418,
+      "sha256": "7c74242dd4d18bb2d9be384f927b09bb3731e7bc927d9f03229d94d55acbfe6d"
+    }
+  ],
+  "windowsGuiAcceptance": false
+}

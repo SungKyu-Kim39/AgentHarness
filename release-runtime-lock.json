@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "0.4.5",
+  "version": "0.4.6",
   "supervisorSha256": "e9b13ee63a9bfd44f8b8bb5753ce5ae7d3ba1242dcb5c34710cff88fd12a88b7",
   "launcherSha256": "0994851131e4e02d8f6e3485ac16577666f1a0a338ba8f71e5c7fd15d21872d4",
   "mcpNodeWorkerSha256": "44194a16a83fd6fb911c5c0cca2d68c5419ad0d623fe96db24e4d8fbf158b0fc",
@@ -11,12 +11,12 @@
     "sourceCommit": "5dab50279b91fdb0bb135793df699b57410c6e3d"
   },
   "optimizerSha256": "6b9a223237c968bb6669e35429a2f619b8d46716c1c830f497386e4ea7256de3",
-  "reportSha256": "313356d78c69c1a71a692e726feb91e1a6df4424466f7b5bf05161029fd8e1c4",
+  "reportSha256": "c02b4df668d95e88c39a9ee81f4cbb9d37a30d1e4d21e8fa237c2ee595ed6f31",
   "components": {
     "openviking": {
-      "originalManifestSha256": "bd4d0e02913ce85d78d8b26b4cc016001043982ba280c2793b9bc0cf7a766d71",
-      "manifestSha256": "c065b2baa2ccf7c8457cd2cf1d966406b800de90a980c5ed51d13519e3efe29e",
-      "files": 25295
+      "originalManifestSha256": "6332c3540494c6ed759252a334210ba9c05adf414bb6234bd7176877a7bd8ef8",
+      "manifestSha256": "c8c6a2c365a91671fbc208dda1084bc96ddb4dc566510da22920c48ac175649d",
+      "files": 25738
     },
     "mcp": {
       "originalManifestSha256": "7a6d874cf3b0496b9cab29df216a8c3f55a71e0d4313a1907a79731349bcb27f",
@@ -29,30 +29,35 @@
       "files": 9012
     },
     "agent-desktop": {
-      "originalManifestSha256": "e5f2ae573ad07e4643ffb712ba2eb65a9d315dedb0c0a40a4a1340fcd01fa6b7",
-      "manifestSha256": "5e20ba52fc353efa79e8e551ebd29b31d8499d09f859c1b2e0988999577a4685",
+      "originalManifestSha256": "079232aa9f4efcf5a93e124ac3ff2c5ce468be00b73812b23011b1a370a3cfe0",
+      "manifestSha256": "b142db7f330d3c42fb7a264b66d9b8d4578a60761c4f9c1ac6db53a1c673a839",
       "files": 4
     },
     "ghidra": {
-      "originalManifestSha256": "c59be72fd4c4c765f6b1a6f950d452e730ef46fb1667cfecb41073a568bfa2f3",
-      "manifestSha256": "c59be72fd4c4c765f6b1a6f950d452e730ef46fb1667cfecb41073a568bfa2f3",
-      "files": 3659
+      "originalManifestSha256": "fbbd3418553647d7b4ef61f3836af01eecb7a35e456f140fec44faf395a2ec93",
+      "manifestSha256": "fbbd3418553647d7b4ef61f3836af01eecb7a35e456f140fec44faf395a2ec93",
+      "files": 3740
     },
     "workspace-tools": {
-      "originalManifestSha256": "c6effbbea4bff093ea21ba12fc937212652b090f8871249b7dde6ee349c1f084",
-      "manifestSha256": "c6effbbea4bff093ea21ba12fc937212652b090f8871249b7dde6ee349c1f084",
+      "originalManifestSha256": "e88ddde21885860a7187e2edcd4b307331c2b6fb77f84b19b722daf2e936e5d4",
+      "manifestSha256": "e88ddde21885860a7187e2edcd4b307331c2b6fb77f84b19b722daf2e936e5d4",
       "files": 704
     }
   },
   "ghidraInputs": {
-    "ghidra-runtime-lock.json": "b8617e462c52ca3939945c496dfc440c955c3c33f8e6d0312ac00a788fcc2ca3",
+    "ghidra-runtime-lock.json": "480320151b8b58cfefeb711ba25c7ec4c14d637ff77c5cf6ba2906fb8ca33b28",
     "scripts/bundle-ghidra.py": "143686cd4a89d17b9bcbdba34a43a9344f3458bdf1f4602860b5492039d3aa29",
     "scripts/CompileGhidraGuard.java": "692dcdce5c3394580746b1e85824a857241f4c3666f3f661286373668b8b59e6",
     "distribution/NedOfflineNetworkGuard.java": "f88062fdb7dabbdb416bfdf1b8e320f538aef643d3d34fa308595badcaa25e0a"
   },
   "workspaceToolsInputs": {
-    "workspace-tools-lock.json": "26a56e963143c5421df2c847e1125613cb04c3bcfeed6963ccba5b0620007d4d",
-    "workspace-tools-node-lock.json": "988093096b4bf56fd12c4d40f8034f9fc1a17cf59f9646c78eafb0f0d6878baf",
+    "workspace-tools-lock.json": "53d80bd6183ed3046ab2afa0a9d68a2e41cd138110f6b37ac855dca973ef4f5a",
+    "workspace-tools-node-lock.json": "6b9dc96b792e12dcd17bc5030522613140c4010a5ab9b8011ba698590e0d0a7f",
     "scripts/bundle-workspace-tools.py": "a720e2d83939aa3c4fbd7f3891f75e0259b0d1e66a5b467a80d5d8469a90274f"
+  },
+  "runtimeUpgradeInputs": {
+    "electron-runtime-lock.json": "eda7a944a11ff4c491531fb92144b51ef2afc773e546fac254d4f4419ddb9d9a",
+    "agent-desktop-lock.json": "d6789404d76b1c4600d526361437e3dabe675ae9c6e7b644693235a195179b26",
+    "openviking-upgrade-lock.json": "c4ea562dfc57cb3541a4026b8137b3c39b76157063233f2ef1ada54c99d57e23"
   }
 }
