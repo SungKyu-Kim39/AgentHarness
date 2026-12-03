@@ -96,7 +96,7 @@ jobs:
           $exit = $LASTEXITCODE
           $result | ForEach-Object { Write-Host "$_" }
           if ($exit -ne 0 -or !($result -match 'OPENVIKING_IMPORT_OK') -or !($result -match 'TOKENIZERS_OK 7')) { throw 'Offline OpenViking/tokenizer import failed' }
-          $expectedVersion = '0.5.5'
+          $expectedVersion = if ($env:NED_ARTIFACT_VERSION -match '^0\.4\.(?:[6-9]|[1-9]\d+)(?:-rebuild\d+)?$') { '0.5.7' } else { '0.5.5' }
           if (!($result -match "OPENVIKING_VERSION=$([regex]::Escape($expectedVersion))")) { throw 'Wrong bundled OpenViking version' }
           if (!($result -match 'OPENVIKING_ADAPTERS_OK')) { throw 'OpenViking queue/pack adapters failed' }
           if ($env:NED_ARTIFACT_VERSION -ne '0.3.12' -and !($result -match 'OPENVIKING_MIME_OK')) { throw 'OpenViking MIME configuration failed' }
