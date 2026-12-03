@@ -60,7 +60,6 @@ export function hasUserMcp(version) {
 }
 
 export function isStableRelease(version, revision = '') {
-  if (version === '0.4.6' && revision === 'rebuild1') return true;
   return !revision && ['0.4.1', '0.4.3', '0.4.4', '0.4.5', '0.4.6'].includes(version);
 }
 
