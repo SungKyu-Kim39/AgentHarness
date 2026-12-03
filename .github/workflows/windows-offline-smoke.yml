@@ -4,9 +4,9 @@ on:
     inputs:
       artifact_version:
         description: Exact immutable installer build
-        default: 0.4.5
+        default: 0.4.6
         type: choice
-        options: ['0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build']
+        options: ['0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build']
       build_revision:
         description: Optional same-version repair revision (e.g. rebuild1)
         type: string
@@ -183,6 +183,7 @@ jobs:
             '^0\.4\.1$' { '0.4.0-rebuild6'; break }
             '^0\.4\.3$' { '0.4.2-rebuild3'; break }
             '^0\.4\.5$' { '0.4.4-rebuild1'; break }
+            '^0\.4\.6$' { '0.4.5-rebuild2'; break }
             '^(0\.[34]\.\d+)-rebuild(\d+)$' { $n = [int]$Matches[2]; if ($n -gt 1) { "$($Matches[1])-rebuild$($n - 1)" } else { $Matches[1] }; break }
             '^0\.([34])\.(\d+)$' { "0.$($Matches[1]).$([int]$Matches[2] - 1)"; break }
             default { throw "Unsupported artifact version: $env:NED_ARTIFACT_VERSION" }
@@ -371,8 +372,8 @@ jobs:
       CARGO_BUILD_JOBS: 2
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_RELEASE_DEBUG: 0
-      RUSTUP_TOOLCHAIN: 1.98.1
-      ZED_COMMIT_SHA: e8bc16acee5ae1937600d571d441c4b5d7b0d288
+      RUSTUP_TOOLCHAIN: 1.100.0
+      ZED_COMMIT_SHA: d62d34e7670e83f6972ce583a54530bab66e8d9e
       ZED_RELEASE_CHANNEL: stable
       RELEASE_CHANNEL: stable
     steps:
@@ -412,7 +413,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $lock = Get-Content ned-editor-source-lock.json -Raw | ConvertFrom-Json
-          $archive = $lock.upstream.artifacts | Where-Object file -eq 'zed-source-v1.28.1.tar.gz'
+          $archive = $lock.upstream.artifacts | Where-Object file -eq 'zed-source-v1.31.0.tar.gz'
           $package = Join-Path $env:RUNNER_TEMP 'zed-source.tar.gz'
           & curl.exe --fail --location --retry 2 --output $package $archive.url
           if ($LASTEXITCODE -ne 0 -or (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant() -ne $archive.sha256) { throw 'Source archive mismatch' }
@@ -427,7 +428,7 @@ jobs:
           $artifact = $version + $(if ($env:NED_BUILD_REVISION) { '-' + $env:NED_BUILD_REVISION } else { '' })
           "NED_EDITOR_ARTIFACT=$artifact" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           if ('${{ inputs.artifact_version }}' -eq 'editor-source-build') {
-            & tar.exe -czf (Join-Path $out "zed-ned-editor-source-v1.28.1-$artifact.tar.gz") -C $source .
+            & tar.exe -czf (Join-Path $out "zed-ned-editor-source-v1.31.0-$artifact.tar.gz") -C $source .
             if ($LASTEXITCODE -ne 0) { throw 'Corresponding source packaging failed' }
           }
           "NED_EDITOR_SOURCE=$source" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
@@ -440,7 +441,7 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64
-          & rustup toolchain install 1.98.1 --profile minimal --component rust-src
+          & rustup toolchain install 1.100.0 --profile minimal --component rust-src
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Rust installation failed' }
           Set-Location $env:NED_EDITOR_SOURCE
           if ('${{ inputs.artifact_version }}' -eq 'terminal-editor-probe') {
@@ -460,7 +461,7 @@ jobs:
           @'
           const fs=require('node:fs'),p=require('node:path'),crypto=require('node:crypto');
           const folder=process.env.NED_EDITOR_OUTPUT,version=JSON.parse(fs.readFileSync('package.json')).version,revision=process.env.NED_BUILD_REVISION||'',artifact=process.env.NED_EDITOR_ARTIFACT;
-          const binary=`Ned-editor-${artifact}.exe`,archive=`zed-ned-editor-source-v1.28.1-${artifact}.tar.gz`,about=`Ned ${version}`+(revision?' · rebuild '+revision.slice(7):'');
+          const binary=`Ned-editor-${artifact}.exe`,archive=`zed-ned-editor-source-v1.31.0-${artifact}.tar.gz`,about=`Ned ${version}`+(revision?' · rebuild '+revision.slice(7):'');
           const exe=fs.readFileSync(p.join(folder,binary));
           const m = /^0\.([34])\.(\d+)$/.exec(version);
           const hasManagedTerminal = !!m && (Number(m[1]) >= 4 || Number(m[2]) >= 10);
@@ -468,7 +469,7 @@ jobs:
           for(const s of labels)if(!exe.includes(Buffer.from(s)))throw Error('Missing compiled UI: '+s);
           for(const s of ['About Zed','Quit Zed'])if(exe.includes(Buffer.from(s)))throw Error('Old compiled menu: '+s);
           const files=[binary,archive].map(name=>{const bytes=fs.readFileSync(p.join(folder,name));return {name,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')}});
-          const result={schemaVersion:1,product:'Ned editor',version,buildRevision:revision||undefined,sourceCommit:process.env.NED_EDITOR_BUILD_SHA,upstreamVersion:'1.28.1',upstreamCommit:'e8bc16acee5ae1937600d571d441c4b5d7b0d288',os:'Windows Server 2022',rust:'1.98.1',profile:'release; upstream bundle config; debug symbols disabled; 2 build jobs',files,windowsGuiAcceptance:false};
+          const result={schemaVersion:1,product:'Ned editor',version,buildRevision:revision||undefined,sourceCommit:process.env.NED_EDITOR_BUILD_SHA,upstreamVersion:'1.31.0',upstreamCommit:'d62d34e7670e83f6972ce583a54530bab66e8d9e',os:'Windows Server 2022',rust:'1.100.0',profile:'release; upstream bundle config; debug symbols disabled; 2 build jobs',files,windowsGuiAcceptance:false};
           fs.writeFileSync(p.join(folder,`build-${artifact}.json`),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));
           '@ | node
           if ($LASTEXITCODE -ne 0) { throw 'Built editor validation failed' }

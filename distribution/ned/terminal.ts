@@ -1,24 +1,43 @@
 import path from 'node:path';
-import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { parse, modify, applyEdits, type ParseError } from 'jsonc-parser';
 import { writeEditorPreferences } from './editor-preferences';
 
 export type TerminalKind = 'powershell' | 'cmd';
-export function terminalShell(kind: TerminalKind, systemRoot = process.env.SystemRoot ?? 'C:\\Windows') {
+export interface TerminalProgram { program: string; args: string[]; }
+export interface ZedTerminalShell { with_arguments: TerminalProgram; }
+export function terminalShell(kind: TerminalKind, systemRoot = process.env.SystemRoot ?? 'C:\\Windows'): TerminalProgram {
   return { program: path.win32.join(systemRoot, kind === 'cmd' ? 'System32/cmd.exe' : 'System32/WindowsPowerShell/v1.0/powershell.exe'), args: kind === 'cmd' ? ['/D'] : ['-NoLogo','-NoProfile'] };
 }
+/** Externally-tagged Zed `settings_content::terminal::Shell::WithArguments` JSON representation. */
+export function zedTerminalShell(kind: TerminalKind, systemRoot = process.env.SystemRoot ?? 'C:\\Windows'): ZedTerminalShell {
+  return { with_arguments: terminalShell(kind, systemRoot) };
+}
+function matchProgramSpec(spec: any): TerminalKind | undefined {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec) || typeof spec.program !== 'string') return undefined;
+  if (!Object.keys(spec).every(key => key === 'program' || key === 'args')) return undefined;
+  for (const kind of ['powershell', 'cmd'] as const) {
+    const expected = terminalShell(kind);
+    if (path.win32.normalize(spec.program).toLowerCase() === expected.program.toLowerCase() && JSON.stringify(spec.args) === JSON.stringify(expected.args)) return kind;
+  }
+  return undefined;
+}
+export function supportedTerminalKind(value: any): TerminalKind | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === 'with_arguments') return matchProgramSpec(value.with_arguments);
+  // Migrate legacy Ned <=0.4.5 flat `{ program, args }` shell entries on startup.
+  return matchProgramSpec(value);
+}
 export function supportedTerminal(value: any) {
-  return value && typeof value.program==='string' && Object.keys(value).every(key=>['program','args'].includes(key)) && ['powershell','cmd'].some(kind => {
-    const expected=terminalShell(kind as TerminalKind);
-    return path.win32.normalize(value.program).toLowerCase()===expected.program.toLowerCase() && JSON.stringify(value.args)===JSON.stringify(expected.args);
-  });
+  return supportedTerminalKind(value) !== undefined;
 }
 export async function setDefaultTerminal(data: string, kind: TerminalKind) {
   const file=path.join(data,'config/settings.json'),info=await lstat(file);
   if(!info.isFile()||info.isSymbolicLink()||info.size>2*1024*1024)throw Error('편집기 터미널 설정 경로 오류');
   const text=await readFile(file,'utf8'), errors:ParseError[]=[];
   parse(text.replace(/^\ufeff/,''),errors,{allowTrailingComma:true});if(errors.length)throw Error('편집기 설정 JSONC를 확인하세요.');
-  await writeEditorPreferences(file,applyEdits(text,modify(text,['terminal','shell'],terminalShell(kind),{formattingOptions:{insertSpaces:true,tabSize:2}})));
+  await writeEditorPreferences(file,applyEdits(text,modify(text,['terminal','shell'],zedTerminalShell(kind),{formattingOptions:{insertSpaces:true,tabSize:2}})));
 }
 /** Task entries appear in Zed's task picker and open independent integrated terminals. */
 export async function ensureTerminalTasks(data:string, platform:NodeJS.Platform=process.platform) {

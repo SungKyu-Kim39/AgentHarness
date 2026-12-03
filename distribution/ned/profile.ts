@@ -2,7 +2,7 @@ import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { createServer, request, type ClientRequest, type Server } from 'node:http';
 import { validateManagedZedSettings } from './zed-settings';
-import { terminalShell, ensureTerminalTasks } from './terminal';
+import { zedTerminalShell, ensureTerminalTasks } from './terminal';
 import type { ZedConnection } from './zed-models';
 import { agentLaunch } from './agent-launch';
 import { ensureEditorInstructions } from './editor-instructions';
@@ -47,7 +47,7 @@ export function editorSettings(executable: string, agent: string, descriptor: st
   return {
     telemetry: { diagnostics: false, metrics: false }, auto_update: false,
     restore_on_startup: 'launchpad',
-    ...(platform === 'win32' ? { terminal: { shell: terminalShell('powershell'), working_directory: 'current_project_directory' } } : {}),
+    ...(platform === 'win32' ? { terminal: { shell: zedTerminalShell('powershell'), working_directory: 'current_project_directory' } } : {}),
     // Avoid the native picker callback crash in the managed Windows editor.
     // Ned's tray picker uses the host's real Windows shell profile instead.
     ...(platform === 'win32' ? { use_system_path_prompts: false } : {}),

@@ -89,11 +89,11 @@ if(actionsTransport){
  run('gh',['run','download',candidateRun,'--name',`ned-${artifactVersion}-installer-assets-${source}`,'--dir',binaryDirectory]);
  const editorBuild=await json(`downloads/editor/build-${editorArtifactVersion}.json`);
  const compiledEditorVersion=editorBuild.compiledArtifactVersion??editorArtifactVersion;
- const archive=`zed-ned-editor-source-v1.28.1-${editorArtifactVersion}.tar.gz`;
+ const archive=`zed-ned-editor-source-v1.31.0-${editorArtifactVersion}.tar.gz`;
  const editorFolder='.cache/ned/final-editor';
  run('gh',['run','download',String(state.editorRun),'--name',`ned-editor-${compiledEditorVersion}-${editorBuild.sourceCommit}`,'--dir',editorFolder]);
  const pinned=editorBuild.files.find(item=>item.name===archive);
- const editorSource=path.join(root,editorFolder,`zed-ned-editor-source-v1.28.1-${compiledEditorVersion}.tar.gz`);
+ const editorSource=path.join(root,editorFolder,`zed-ned-editor-source-v1.31.0-${compiledEditorVersion}.tar.gz`);
  if(!pinned||await fileHash(editorSource)!==pinned.sha256)throw Error('Corresponding editor source does not match build metadata');
  await cp(editorSource,path.join(root,'downloads/editor',archive));
  run('git',['-c','credential.helper=!gh auth git-credential','lfs','pull','--include=downloads/astryx/*.zip']);

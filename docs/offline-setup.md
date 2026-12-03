@@ -1,12 +1,12 @@
 # Ned 설치와 첫 실행
 
-이 안내는 0.4.5 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.5, REA/Ghidra, Workspace Tools(AST·Bandit·Mermaid) 등 관련 런타임을 전체 설치본 하나로 함께 반입하므로 직원 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다. TGZ의 `source/`에는 대응 소스와 재현 자료가 있으니 묶음 전체를 보관하세요.
+이 안내는 0.4.6 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid) 등 관련 런타임을 전체 설치본 하나로 함께 반입하므로 직원 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다. TGZ의 `source/`에는 대응 소스와 재현 자료가 있으니 묶음 전체를 보관하세요.
 
-지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.4.5.md)을 참고하세요.
+지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.4.6.md)을 참고하세요.
 
 ## 설치하고 설정하기
 
-1. 받은 `Ned-0.4.5-windows-x64.tgz`를 새 폴더에 풉니다.
+1. 받은 `Ned-0.4.6-windows-x64.tgz`를 새 폴더에 풉니다.
 2. 기존 Ned·L-Vibe와 개인 Zed를 완전히 종료한 뒤 설치 EXE를 실행합니다. 기본 위치는 `%LOCALAPPDATA%\Programs\Ned`이며, `D:\Programs\Ned` 같은 전용 폴더를 선택할 수 있습니다. 폴더와 상위 경로는 설치기가 자동으로 만듭니다. 일반 사용자 설치로 관리자 권한을 요구하지 않습니다.
 3. 최초 설정을 편집합니다. EXE 옆 `agent-config.json`이 있으면 설치기가 `%APPDATA%\Ned\config-import.json`으로 복사합니다. **설치 후 편집할 파일은 이 준비 사본입니다.** 배포 폴더의 원본을 나중에 바꿔도 이미 복사한 내용은 갱신되지 않습니다. 설치 전에 원본을 완성했다면 바로 다음 단계로 진행하면 됩니다. 원본 파일이 없으면 기본 예제를 준비합니다.
 4. Ned를 실행합니다. 설정을 검증하고 암호화한 뒤 빈 시작 화면을 엽니다. 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 작업 폴더를 선택하고, **Ctrl+Shift+A**로 대화를 시작합니다. 모델은 대화의 선택 메뉴에서 바꿀 수 있습니다.
@@ -15,7 +15,7 @@
 
 0.3.8에서는 알림 영역의 **OpenViking Studio 열기**로 번들 지식 관리 화면을 열 수 있습니다. [Studio 안내](openviking-studio.md),[요약 출력 한도 해결](compaction-troubleshooting.md),[새 스킬·MCP 추가 방법](extension-guide.md)도 함께 제공합니다.
 
-기존 OpenViking 자료가 있으면 첫 실행에서 저장소 이름을 `ned`로 옮깁니다. 원본 백업과 재색인이 끝날 때까지 평소보다 오래 걸릴 수 있습니다. 폴더명을 직접 바꾸지 말고 [업데이트 안내](openviking-0.5.5-update.md)에 따라 상태를 확인하세요.
+기존 OpenViking 자료가 있으면 첫 실행에서 저장소 이름을 `ned`로 옮깁니다. 원본 백업과 재색인이 끝날 때까지 평소보다 오래 걸릴 수 있습니다. 폴더명을 직접 바꾸지 말고 [업데이트 안내](openviking-0.5.7-update.md)에 따라 상태를 확인하세요.
 
 ## 설정 파일이 사라져도 정상인 경우
 
@@ -81,6 +81,6 @@ Ned의 승인 설정에 따라 실행하며, 출력과 종료 코드를 반환�
 개인 설정과 이전 모델·sandbox 승인은 복제하지 않습니다. [형식과 백업 안내](zed-history-import.md)를 읽습니다.
 
 EGM 설계·검토는 Ned Agent에 `egm-draft`, `egm-review` 등 필요한 워크플로를 명시적으로 요청합니다.
-[사용자 스킬·MCP 등록](extension-guide.md), [EGM 안내](egm.md), [전체 50종 안내](bundled-skills.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md), [버전 변경 사항](changes-0.4.5.md)을 제공합니다.
+[사용자 스킬·MCP 등록](extension-guide.md), [EGM 안내](egm.md), [전체 50종 안내](bundled-skills.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md), [버전 변경 사항](changes-0.4.6.md)을 제공합니다.
 
 [프로젝트·개인 공통 지식](knowledge-notes.md) · [권한 설정](approval-modes.md)

@@ -1,4 +1,4 @@
-import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -28,12 +28,23 @@ export async function sourceEditorInputs(root){
 export async function installSourceEditor(root,staged){
  const input=await sourceEditorInputs(root),icon=await readFile(path.join(root,'assets/ned-icon.ico'));
  const branded=brandEditor(input.files[input.identity.binary].bytesData,icon);
- branded.record.component='Ned editor based on Zed 1.28.1';
+ branded.record.component='Ned editor based on Zed 1.31.0';
  branded.record.change='Ned icon resources applied to the source-built Ned menu/About editor; unchanged code sections refer to that compiled input, not to the original vendor executable';
  branded.record.sourceBuild=input.build;branded.record.sourceChanges=input.change;
  await writeFile(path.join(staged,'resources/zed/Zed.exe'),branded.bytes);
  await writeFile(path.join(staged,'resources/ned/editor-branding.json'),JSON.stringify(branded.record,null,2)+'\n');
  const sources=path.join(staged,'resources/ned/sources');await mkdir(sources,{recursive:true});
+ await rm(path.join(sources,'zed-source-v1.28.1.tar.gz'),{force:true});
+ const archive=path.join(root,'downloads/editor',input.identity.archive);
+ const licenses=path.join(staged,'resources/ned/licenses');await mkdir(licenses,{recursive:true});
+ for(const [member,target]of [['./LICENSE-GPL','Zed-GPL.txt'],['./LICENSE-APACHE','Zed-Apache.txt'],['./Cargo.lock','Zed-Cargo.lock']]){
+  await writeFile(path.join(licenses,target),execFileSync('tar',['-xOf',archive,member],{maxBuffer:16*1024*1024,stdio:['ignore','pipe','pipe']}));
+ }
+ const runtimeLock=JSON.parse(await readFile(path.join(root,'ned-runtime-lock.json'),'utf8'));
+ const linuxItem=runtimeLock.artifacts.find(a=>a.file==='zed-linux-x86_64.tar.gz');
+ const linuxArchive=path.join(root,'.cache/ned/archives',linuxItem.file);
+ if(sha(await readFile(linuxArchive))!==linuxItem.sha256)throw Error('Zed Linux archive hash mismatch for third-party notices');
+ await writeFile(path.join(licenses,'Zed-third-party.md'),execFileSync('tar',['-xOf',linuxArchive,'zed.app/licenses.md'],{maxBuffer:16*1024*1024,stdio:['ignore','pipe','pipe']}));
  await writeFile(path.join(sources,'NED_EDITOR_CHANGES.json'),JSON.stringify(input.change,null,2)+'\n');
  await writeFile(path.join(sources,'NED_EDITOR_SOURCE.txt'),'Modified corresponding source: source/'+input.identity.archive+' in the accompanying offline TGZ.\nKeep that source archive with the distribution. Exact archive hash is recorded in ../editor-branding.json sourceBuild.files.\n');
  return branded.record;

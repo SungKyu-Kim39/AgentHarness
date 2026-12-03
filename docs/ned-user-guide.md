@@ -1,19 +1,19 @@
 # Ned 상세 사용 안내서: Zed와의 차이부터 기본 스킬 50종까지
 
-이 문서는 AI Agent를 처음 사용하는 분을 위한 안내서입니다. **Ned 0.4.5**의 기본 배포 구성을 기준으로, 자연어 요청에 맞는 자동 스킬·도구 연결, 각 구성 요소가 하는 일과 실제로 요청하는 방법을 설명합니다. 예시에 있는 함수명과 파일명은 이해를 돕기 위한 것이므로 자신의 프로젝트에 맞게 바꾸면 됩니다. 예시의 기대 결과는 사용 방법을 설명한 것이며, 해당 작업을 이미 실행해 성공했다는 기록은 아닙니다.
+이 문서는 AI Agent를 처음 사용하는 분을 위한 안내서입니다. **Ned 0.4.6**의 기본 배포 구성을 기준으로, 자연어 요청에 맞는 자동 스킬·도구 연결, 각 구성 요소가 하는 일과 실제로 요청하는 방법을 설명합니다. 예시에 있는 함수명과 파일명은 이해를 돕기 위한 것이므로 자신의 프로젝트에 맞게 바꾸면 됩니다. 예시의 기대 결과는 사용 방법을 설명한 것이며, 해당 작업을 이미 실행해 성공했다는 기록은 아닙니다.
 
 처음부터 모든 도구 이름을 외울 필요는 없습니다. Ned가 자연어 요청을 분석해 적정한 스킬과 도구를 자동으로 붙여 주므로, 먼저 익숙한 코드나 문서 하나를 골라 읽고 설명하는 일을 맡겨 보세요. 결과를 확인할 수 있게 되면 파일 부분 수정(`patch_file`), 여러 단계의 작업, 지식·개인 기억 활용으로 범위를 넓히면 됩니다.
 
-Ned는 핵심 기본 스킬 50종(및 사용자 글로벌·프로젝트 `.ned/skills`)을 로컬에서 읽고, OpenViking 0.5.5 지식·개인화 대화 기억 서비스를 백그라운드에서 실행합니다.
+Ned는 핵심 기본 스킬 50종(및 사용자 글로벌·프로젝트 `.ned/skills`)을 로컬에서 읽고, OpenViking 0.5.7 지식·개인화 대화 기억 서비스를 백그라운드에서 실행합니다.
 [자연어 자동 도구 연결 소개·안내(무링크)](ned-auto-routing-guide.md),
-[0.4.5 변경 사항](changes-0.4.5.md),
+[0.4.6 변경 사항](changes-0.4.6.md),
 [지식 저장·자동 기억 안내](knowledge-notes.md),
 [기존 개인 Zed 대화 가져오기](zed-history-import.md), [PowerShell/CMD 선택](offline-setup.md),
 [EGM 설계·검토](egm.md)를 함께 제공합니다.
 
 [기본 Zed Agent 선택](zed-native-agent.md)과 [Astryx UI 제작](astryx.md), [서브에이전트](subagents.md)도 지원합니다. Ned 자동 도구·스킬·지식 연동이 필요하면 Ned Agent를, Zed 자체 도구만 사용하려면 기본 Zed Agent를 선택합니다.
 
-[OpenViking Studio 실행](openviking-studio.md), [요약 출력 한도 처리](compaction-troubleshooting.md), [새 스킬·MCP·Post-Edit 훅 추가 안내](extension-guide.md)와 기존 설치본 업데이트 시 참고할 [업데이트와 자료 보존 안내](openviking-0.5.5-update.md)도 함께 제공합니다.
+[OpenViking Studio 실행](openviking-studio.md), [요약 출력 한도 처리](compaction-troubleshooting.md), [새 스킬·MCP·Post-Edit 훅 추가 안내](extension-guide.md)와 기존 설치본 업데이트 시 참고할 [업데이트와 자료 보존 안내](openviking-0.5.7-update.md)도 함께 제공합니다.
 
 ## 이 안내서를 읽는 순서
 
@@ -1333,7 +1333,7 @@ LLM 연결, OpenViking 실행, 임베딩 설정과 해당 문서 색인은 각�
 - [Zed 비교 요약](ned-vs-zed.md): 구성과 운영 차이를 표로 정리했습니다.
 - [설치와 첫 실행](offline-setup.md), [설정 변경·복구](configuration-recovery.md), [모델·thinking 설정](model-controls.md)
 - [권한 모드](approval-modes.md), [지식 저장·자동 기억 안내](knowledge-notes.md), [Windows 진단](windows-diagnostics.md)
-- [0.4.5 변경 사항](changes-0.4.5.md), [0.4.5 검증 기록](validation-0.4.5.md), [라이선스 정책](license-policy.md)
+- [0.4.6 변경 사항](changes-0.4.6.md), [0.4.6 검증 기록](validation-0.4.6.md), [라이선스 정책](license-policy.md)
 
 현재 배포본에서 Windows Server 설치·로딩과 직원 PC의 실제 GUI·사내 모델·SDK·외부 통신 차단 검증은 구분해 관리합니다. 특정 기능의 일반적인 사용 방법을 이 문서에서 설명했다고 모든 직원 환경의 검증이 끝난 것은 아닙니다. 배포·지원 담당자는 버전별 검증 기록을 함께 확인해 주세요.
 

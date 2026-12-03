@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "upstream": {
     "schemaVersion": 1,
-    "version": "1.28.1",
-    "commit": "e8bc16acee5ae1937600d571d441c4b5d7b0d288",
+    "version": "1.31.0",
+    "commit": "d62d34e7670e83f6972ce583a54530bab66e8d9e",
     "repository": "https://github.com/zed-industries/zed",
     "license": "GPL-3.0-or-later AND Apache-2.0 (marked components); see corresponding source",
     "minimumWindows": {
@@ -14,30 +14,30 @@
     "artifacts": [
       {
         "file": "Zed-x86_64.exe",
-        "bytes": 65092416,
-        "sha256": "013ba129f675b2bb2a71f5b2fd2918915cf9ad90053eb49e2ba10b56aa2212d4",
-        "url": "https://github.com/zed-industries/zed/releases/download/v1.28.1/Zed-x86_64.exe"
+        "bytes": 67076272,
+        "sha256": "03292dedf0ab8be2e83d5bac0b19a2f17efef2c6df025ec2b741d0cb166aa473",
+        "url": "https://github.com/zed-industries/zed/releases/download/v1.31.0/Zed-x86_64.exe"
       },
       {
         "file": "zed-linux-x86_64.tar.gz",
-        "bytes": 91236005,
-        "sha256": "9c3fc4cbe533e72c8d0e864a62be2b88d69cc44b9f52cd25d4c21d054dda3742",
-        "url": "https://github.com/zed-industries/zed/releases/download/v1.28.1/zed-linux-x86_64.tar.gz"
+        "bytes": 93625712,
+        "sha256": "24c3e7d00b06271e9f20d71f4b9bff9809e6a02d84f4dc28c32f9aa89c322bb7",
+        "url": "https://github.com/zed-industries/zed/releases/download/v1.31.0/zed-linux-x86_64.tar.gz"
       },
       {
-        "file": "zed-source-v1.28.1.tar.gz",
-        "bytes": 25645436,
-        "sha256": "2baab0ae5fdbbdd64cf69afbc4fd3f4427dc86b9a8a4dfd2335a949097741226",
-        "url": "https://codeload.github.com/zed-industries/zed/tar.gz/refs/tags/v1.28.1"
+        "file": "zed-source-v1.31.0.tar.gz",
+        "bytes": 26132477,
+        "sha256": "bfd69ae45979f0f0855a83e70e2ab2c6a6c58c7ea465e231b4d2fcd75e291432",
+        "url": "https://codeload.github.com/zed-industries/zed/tar.gz/refs/tags/v1.31.0"
       }
     ]
   },
   "files": {
     "crates/zed/src/zed/app_menus.rs": "31eafb2f0f71955bddcae6dd7ffa96053deec746b964969ca479e3e60ecfdd44",
-    "crates/zed/src/zed.rs": "5f3ff1fdc0941e80fda380184acf0f5f1475147f83215b7b92c54588b770ee8a",
-    "crates/terminal_view/src/terminal_panel.rs": "2971eae5072addc14bd86b89d0f06acdb1177776b7cd35336b76abe24017c8ff",
-    "crates/project/src/terminals.rs": "75efa77f002c54984d74741cd2be2e024f921646161464b2b0cb62d2ee18079a",
-    "crates/acp_thread/src/acp_thread.rs": "c8fc851942a8727cd526bad8c5f26190dbcee7d8247c607bf752f31a8d38376b",
-    "crates/agent_ui/src/completion_provider.rs": "1e7a1eaf945a5286d2f24ea01380082045472211726fa9e2aceb2b6a0536102b"
+    "crates/zed/src/zed.rs": "a2cbdab2c7cc5095e1d10a3622a55535a306dad7a5063bc109d5a49d7a6fbe80",
+    "crates/terminal_view/src/terminal_panel.rs": "ac64d5a1da4a1483d8a3a44a4b80c5237b8f131f9315fcde115252e29c9ae4bd",
+    "crates/project/src/terminals.rs": "4bf37de59e6074c72c0e911f82281df7d52d029877d7b20f344510c0c2353939",
+    "crates/acp_thread/src/acp_thread.rs": "15a29926d0384e09cfabb443f31056d1d32278a07d68757c64cd74f1b6c0d6fb",
+    "crates/agent_ui/src/completion_provider.rs": "a67d81fa33964dd40242f14a32575b2e8dae3d8a77eb81e047f164b72a60a622"
   }
 }

@@ -32,4 +32,4 @@ for(const name of ['client','schema','protocol','util','tui']) {
 }
 const sourceModules=path.join(source,'node_modules');
 if(!await exists(sourceModules))await symlink(modules,sourceModules,process.platform==='win32'?'junction':'dir');
-console.log('Verified 192 pinned upstream ACP source files and prepared locked build-only dependencies.');
+console.log(`Verified ${Object.keys(sourceLock.files).length} pinned upstream ACP source files and prepared locked build-only dependencies.`);

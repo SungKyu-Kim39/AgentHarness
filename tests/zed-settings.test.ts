@@ -11,4 +11,9 @@ test('rebuild1 missing profile names are repaired without resetting UI; incomple
  delete value.agent.profiles.write.name;assert.throws(()=>validateManagedZedSettings(JSON.stringify(value)),/agent.profiles.write.name/);
  value.agent.profiles.write.name='Write';delete value.language_models.openai_compatible.Intranet.available_models[0].capabilities.prompt_cache_key;
  assert.throws(()=>validateManagedZedSettings(JSON.stringify(value)),/prompt_cache_key/);
+ value.language_models.openai_compatible.Intranet.available_models[0].capabilities.prompt_cache_key=false;
+ value.terminal={shell:{program:'C:\\Windows\\System32\\cmd.exe',args:['/D']}};
+ assert.throws(()=>validateManagedZedSettings(JSON.stringify(value)),/terminal\.shell/);
+ value.terminal={shell:{with_arguments:{program:'C:\\Windows\\System32\\cmd.exe',args:['/D']}}};
+ validateManagedZedSettings(JSON.stringify(value));
 });

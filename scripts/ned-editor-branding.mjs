@@ -17,7 +17,7 @@ export function brandEditor(bytes,iconBytes) {
  if(after.newHeader.optionalHeaderDataDirectory.get(4).size!==0)throw Error('Modified editor retains an invalid certificate directory');
  for(const s of after.getAllSections())if(s.info.name!=='.rsrc'&&sections[s.info.name]!==sha(s.data??new ArrayBuffer(0)))throw Error('Editor branding changed a non-resource section');
  verifyEditorIcon(modified,iconBytes);
- return{bytes:modified,record:{schemaVersion:1,component:'Zed v1.28.1 managed editor',change:'Windows icon resources only; Ned taskbar, Alt-Tab and window-class icon',originalSha256:sha(bytes),modifiedSha256:sha(modified),iconSha256:sha(iconBytes),nonResourceSectionsUnchanged:true,vendorVersionMetadataPreserved:true,authenticode:'modified resource image is unsigned; original vendor archive is preserved by the upstream lock'}};
+ return{bytes:modified,record:{schemaVersion:1,component:'Zed v1.31.0 managed editor',change:'Windows icon resources only; Ned taskbar, Alt-Tab and window-class icon',originalSha256:sha(bytes),modifiedSha256:sha(modified),iconSha256:sha(iconBytes),nonResourceSectionsUnchanged:true,vendorVersionMetadataPreserved:true,authenticode:'modified resource image is unsigned; original vendor archive is preserved by the upstream lock'}};
 }
 export function verifyEditorIcon(bytes,iconBytes) {
  const resources=PE.NtExecutableResource.from(PE.NtExecutable.from(bytes,{ignoreCert:true}));

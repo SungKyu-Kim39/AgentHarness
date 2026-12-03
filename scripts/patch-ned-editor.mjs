@@ -170,7 +170,7 @@ for(const [file,expected] of Object.entries(lock.files)){
   const msgStart=block.indexOf('            let release_channel_name ='),msgEnd=block.indexOf('            let commit =',msgStart);
   if(msgStart<0||msgEnd<msgStart)throw Error('About message source changed');
   block=block.slice(0,msgStart)+`            let full_version: SharedString = AppVersion::global(cx).to_string().into();\n            let message: SharedString = "${identity.about}".into();\n`+block.slice(msgEnd);
-  block=block.replace('.child(Headline::new(self.message.clone()))','.child(Headline::new(self.message.clone()))\n                            .child(Label::new("사내 모델을 사용하는 바이브 코딩 환경"))\n                            .child(Label::new("Based on Zed 1.28.1").size(LabelSize::Small))');
+  block=block.replace('.child(Headline::new(self.message.clone()))','.child(Headline::new(self.message.clone()))\n                            .child(Label::new("사내 모델을 사용하는 바이브 코딩 환경"))\n                            .child(Label::new("Based on Zed 1.31.0").size(LabelSize::Small))');
   block=block.replace('height: px(300.)','height: px(420.)');
   block=block.replaceAll('"Commit"','"Zed source commit"').replaceAll('"Version"','"Zed editor version"').replaceAll('About Zed','About Ned');
   block=block.replaceAll('Commit: {}','Zed source commit: {}').replaceAll('Version: {}','Zed editor version: {}');
