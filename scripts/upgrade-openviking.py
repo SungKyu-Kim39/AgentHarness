@@ -19,14 +19,12 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / '.cache/openviking/upgrade-0.5.5'
 LOCK = ROOT / 'openviking-upgrade-lock.json'
 BASE_MANIFEST = '6b62b83f14351ca5450e281410070b0f443e17f0d8a4756706f658ffba339ee7'
-ARTIFACTS = [
-    dict(name='openviking', version='0.5.5', filename='openviking-0.5.5-cp310-abi3-win_amd64.whl',
-         url='https://files.pythonhosted.org/packages/60/2c/234a1e3cc5cf9061f6ac590fb99f440fb9f98f2440038a074a8707657007/openviking-0.5.5-cp310-abi3-win_amd64.whl',
-         sha256='42b55e84fd5a67d33813a6e3cfed483353751d576fee3ec9f449cca1a412334c'),
-]
+TARGET_VERSION = '0.5.7'
+
+def cache_dir(version=TARGET_VERSION):
+    return ROOT / f'.cache/openviking/upgrade-{version}'
 
 def digest(value):
     return hashlib.sha256(value).hexdigest()
@@ -34,8 +32,8 @@ def digest(value):
 def save(file, data):
     file.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
-def fetch(item):
-    file = CACHE / item['filename']
+def fetch(item, cache):
+    file = cache / item['filename']
     if not file.exists():
         with urllib.request.urlopen(item['url'], timeout=120) as response:
             file.write_bytes(response.read())
@@ -48,25 +46,20 @@ def metadata(archive):
     return email.message_from_bytes(archive.read(name))
 
 def prepare():
-    CACHE.mkdir(parents=True, exist_ok=True)
-    # The direct dependency changed in 0.5.5; all other existing pins are kept.
-    with urllib.request.urlopen('https://pypi.org/pypi/litellm/1.103.10/json', timeout=30) as response:
-        info = json.load(response)
-    wheel = next(f for f in info['urls'] if f['filename'].endswith('win_amd64.whl'))
-    items = ARTIFACTS + [dict(name='litellm', version='1.103.10', filename=wheel['filename'], url=wheel['url'], sha256=wheel['digests']['sha256'])]
-    if items[1]['sha256'] != 'adbcbb663a9cc96331de0f6ddd60e81d883288b901b7a4f6fbbfeb66edb669cd':
-        raise RuntimeError('LiteLLM artifact differs from reviewed release')
-    source = dict(filename='openviking-0.5.5.tar.gz', url='https://files.pythonhosted.org/packages/0f/d8/858cceeba435f6983ed6d05992c6a4ec9315b47045fba53d8c47699ce7a5/openviking-0.5.5.tar.gz',
-                  sha256='038fa5cdd1c175ce7e8e08791fad999fda08f65a5ac7326ab1aa3b1a471d1d7d')
-    for item in [*items, source]:
-        fetch(item)
-    save(LOCK, dict(schemaVersion=1, version='0.5.5', baselineManifestSha256=BASE_MANIFEST, packages=items, source=source))
+    lock = json.loads(LOCK.read_text())
+    if lock['schemaVersion'] != 1 or lock['version'] != TARGET_VERSION or lock['baselineManifestSha256'] != BASE_MANIFEST:
+        raise RuntimeError('Unreviewed upgrade lock')
+    cache = cache_dir(lock['version'])
+    cache.mkdir(parents=True, exist_ok=True)
+    for item in [*lock['packages'], lock['source']]:
+        fetch(item, cache)
 
 def apply(target, record=False):
     lock = json.loads(LOCK.read_text())
     manifest = target / 'manifest.json'
-    if lock['schemaVersion'] != 1 or lock['version'] != '0.5.5' or lock['baselineManifestSha256'] != BASE_MANIFEST:
+    if lock['schemaVersion'] != 1 or lock['version'] != TARGET_VERSION or lock['baselineManifestSha256'] != BASE_MANIFEST:
         raise RuntimeError('Unreviewed upgrade lock')
+    cache = cache_dir(lock['version'])
     before = json.loads(manifest.read_text())
     if digest(manifest.read_bytes()) != BASE_MANIFEST or before['version'] != '0.5.4':
         raise RuntimeError('Upgrade requires the exact verified unoptimized 0.5.4 baseline')
@@ -85,9 +78,9 @@ def apply(target, record=False):
     old_lock = json.loads((ROOT / 'python-runtime-lock.json').read_text())
     packages = {canonicalize_name(p['name']): p for p in old_lock['packages']}
     for item in lock['packages']:
-        wheel = CACHE / item['filename']
+        wheel = cache / item['filename']
         if digest(wheel.read_bytes()) != item['sha256']:
-            raise RuntimeError('Offline upgrade wheel missing or corrupt')
+            raise RuntimeError('Offline upgrade wheel missing or corrupt: ' + item['filename'])
         with zipfile.ZipFile(wheel) as archive:
             meta = metadata(archive)
             if canonicalize_name(meta['Name']) != item['name'] or meta['Version'] != item['version']:
@@ -97,19 +90,20 @@ def apply(target, record=False):
                 m = email.message_from_bytes(file.read_bytes())
                 if canonicalize_name(m['Name']) == item['name']:
                     old_meta.append(file.parent)
-            if len(old_meta) != 1:
+            if len(old_meta) > 1:
                 raise RuntimeError('Ambiguous installed distribution: ' + item['name'])
-            record_file = old_meta[0] / 'RECORD'
-            for row in csv.reader(io.StringIO(record_file.read_text())):
-                rel = row[0]
-                # Entry-point scripts are not shipped/used by Ned. Never follow
-                # RECORD paths outside the reviewed site-packages directory.
-                if not rel or '..' in Path(rel).parts or Path(rel).is_absolute():
-                    continue
-                file = site / rel
-                if file.is_file():
-                    file.unlink()
-            shutil.rmtree(old_meta[0])
+            if len(old_meta) == 1:
+                record_file = old_meta[0] / 'RECORD'
+                for row in csv.reader(io.StringIO(record_file.read_text())):
+                    rel = row[0]
+                    # Entry-point scripts are not shipped/used by Ned. Never follow
+                    # RECORD paths outside the reviewed site-packages directory.
+                    if not rel or '..' in Path(rel).parts or Path(rel).is_absolute():
+                        continue
+                    file = site / rel
+                    if file.is_file():
+                        file.unlink()
+                shutil.rmtree(old_meta[0])
             for entry in archive.infolist():
                 name = entry.filename
                 if entry.is_dir():
@@ -131,20 +125,21 @@ def apply(target, record=False):
     environment.update(sys_platform='win32', platform_system='Windows', os_name='nt', platform_machine='AMD64', python_version='3.12', python_full_version='3.12.16')
     for file in site.glob('*.dist-info/METADATA'):
         meta = email.message_from_bytes(file.read_bytes())
+        dist_name = canonicalize_name(meta['Name'])
+        extras = ['', 'mcp'] if dist_name == 'graphifyy' else ['', 'asyncio'] if dist_name == 'sqlalchemy' else ['']
         for text in meta.get_all('Requires-Dist', []):
             req = Requirement(text)
-            extras = ['', 'mcp'] if canonicalize_name(meta['Name']) == 'graphifyy' else ['']
             if req.marker and not any(req.marker.evaluate({**environment, 'extra': extra}) for extra in extras):
                 continue
             dependency = packages.get(canonicalize_name(req.name))
             if dependency is None or dependency['version'] not in req.specifier:
                 raise RuntimeError('Windows dependency closure failed: ' + meta['Name'] + ': ' + text)
-    source = CACHE / lock['source']['filename']
+    source = cache / lock['source']['filename']
     if digest(source.read_bytes()) != lock['source']['sha256']:
         raise RuntimeError('Corresponding source hash mismatch')
     previous = target / 'licenses/openviking-0.5.4-source.tar.gz'
     previous.unlink()
-    shutil.copyfile(source, target / 'licenses/openviking-0.5.5-source.tar.gz')
+    shutil.copyfile(source, target / f'licenses/openviking-{lock["version"]}-source.tar.gz')
     for script in ['openviking-launch.py', 'analysis-worker.py', 'sidecar-supervisor.py']:
         source_script = ROOT / 'scripts' / script
         baseline = lock.get('supervisorBaseline') if script == 'sidecar-supervisor.py' else lock.get('launcherBaseline') if script == 'openviking-launch.py' else None

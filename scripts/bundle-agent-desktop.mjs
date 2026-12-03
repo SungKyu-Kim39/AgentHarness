@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const version = '1.2.0', commit = '2b0a7334fc111730454b726e6800aa41cdafc093';
+const version = '1.4.0', commit = '43d839c169979447d3f2773193fc99e41ee7fcde';
 const artifacts = [
-  { file: 'windows.tar.gz', platform: 'windows-x64', url: `https://github.com/vercel-labs/agent-desktop/releases/download/v${version}/agent-desktop-v${version}-x86_64-pc-windows-msvc.tar.gz`, sha256: 'a4199f741a441cedd349bf56c5eba01783b1261258b498efeb7ec9945220c3e8' },
-  { file: 'linux.tar.gz', platform: 'linux-x64', url: `https://github.com/vercel-labs/agent-desktop/releases/download/v${version}/agent-desktop-v${version}-x86_64-unknown-linux-gnu.tar.gz`, sha256: '591ae7f4a38479dc045df97e27447c0c8b530441730ab6b990e27c813162af44' },
-  { file: 'source.tar.gz', url: `https://codeload.github.com/vercel-labs/agent-desktop/tar.gz/${commit}`, sha256: 'b8e5c536ba6e66f2e82b6863c198e06f1d11fcdfc100d44de0a871a38a82dc7f' },
+  { file: 'windows.tar.gz', platform: 'windows-x64', url: `https://github.com/vercel-labs/agent-desktop/releases/download/v${version}/agent-desktop-v${version}-x86_64-pc-windows-msvc.tar.gz`, sha256: 'd06458d3780ff3e39816940d863e3e81cb3b5150ce35d9da482b36f0f832dcad' },
+  { file: 'linux.tar.gz', platform: 'linux-x64', url: `https://github.com/vercel-labs/agent-desktop/releases/download/v${version}/agent-desktop-v${version}-x86_64-unknown-linux-gnu.tar.gz`, sha256: 'f602cc8c33374a99bdb03d9af3ebe1abc36b0216d18c6914cb780960139cf6f3' },
+  { file: 'source.tar.gz', url: `https://codeload.github.com/vercel-labs/agent-desktop/tar.gz/${commit}`, sha256: '584ebe3d0308e238e039dd2f53e361357b24863db96ec077a2f88604a735f517' },
 ];
 await mkdir('.cache/agent-desktop', { recursive: true });
 for (const item of [...artifacts].sort((a, b) => Number(!!a.platform) - Number(!!b.platform))) {

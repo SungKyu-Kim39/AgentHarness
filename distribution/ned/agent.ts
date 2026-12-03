@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { Peer } from './rpc';
 import { MessageDelivery } from './message-delivery';
+import { isChildSessionUpdate } from './acp-filter';
 import { localStreamFetch } from '../../src/main/local-stream-fetch';
 import { permissionMode, permissionOption, permissionConfigId, type PermissionMode } from './permission-policy';
 import { verifyEditorBuffer } from './buffer-check';
@@ -137,6 +138,7 @@ async function main() {
           message.result.configOptions = options(session, message.result.configOptions);
         }
       }
+      if (isChildSessionUpdate(message)) return;
       const update=message.method==='session/update'?message.params?.update:undefined;
       if (update?.sessionUpdate === 'available_commands_update') {
         if (sessions.has(message.params.sessionId)) await publishCommands(message.params.sessionId);

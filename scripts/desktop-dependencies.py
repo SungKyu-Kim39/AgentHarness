@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / '.cache/desktop-artifacts'
 SOURCE = ROOT / '.cache/l-vibe-desktop/source'
 LOCK = ROOT / 'desktop-runtime-lock.json'
-PACKAGES = [('@opencode/cli-windows-x64-baseline', '2.2.6'),
-            ('@opencode/cli-linux-x64-baseline', '2.2.6'),
+PACKAGES = [('@opencode/cli-windows-x64-baseline', '2.4.4'),
+            ('@opencode/cli-linux-x64-baseline', '2.4.4'),
             ('@lydell/node-pty-win32-x64', '1.2.0-beta.12')]
 
 def download(url):

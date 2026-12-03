@@ -55,7 +55,7 @@ if(mode==='candidate'){
   editorBuild.releaseRevision=editorRevision;
   editorBuild.compiledArtifactVersion=compiledArtifactVersion;
  }
- for(const filename of [value=>`Ned-editor-${value}.exe`,value=>`zed-ned-editor-source-v1.28.1-${value}.tar.gz`]){
+ for(const filename of [value=>`Ned-editor-${value}.exe`,value=>`zed-ned-editor-source-v1.31.0-${value}.tar.gz`]){
   const compiled=filename(compiledArtifactVersion),pinned=filename(editorArtifactVersion);
   const item=editorBuild.files.find(record=>record.name===compiled);
   if(!item)throw Error('Editor artifact manifest does not include '+compiled);
@@ -67,7 +67,7 @@ if(mode==='candidate'){
  run(process.execPath,['scripts/windows-test-bundle.mjs']);
  const fixtureGroups=['upgrade'];
  const artifactTransport=isActionsTransportVersion(version);
- await commit(['release-runtime-lock.json',...(artifactTransport?[]:Object.keys(editorInputs.files).map(name=>`downloads/editor/${name}`)),
+ await commit(['release-runtime-lock.json','python-runtime-lock.json',...(artifactTransport?[]:Object.keys(editorInputs.files).map(name=>`downloads/editor/${name}`)),
   `downloads/editor/${editorInputs.identity.metadata}`,
   ...fixtureGroups.flatMap(name=>[`downloads/${prefix}-windows-${name}-test.cjs`,`downloads/${prefix}-windows-${name}-test.cjs.sha256`])],
   `build: pin Ned ${artifactVersion} runtime, source editor and Windows fixtures`);

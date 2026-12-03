@@ -8,5 +8,5 @@ export async function editorVersion(root, {forRelease=false}={}) {
  if(!isGhidraVersion(version)||(requested&&!isValidRevision(requested)))throw Error('Unreviewed editor version');
  const revision=forRelease?pinnedEditorRevision(version,requested):requested;
  const artifactVersion=version+(revision?'-'+revision:'');
- return {version,revision,artifactVersion,binary:`Ned-editor-${artifactVersion}.exe`,archive:`zed-ned-editor-source-v1.28.1-${artifactVersion}.tar.gz`,metadata:`build-${artifactVersion}.json`,about:`Ned ${version}`+(revision?' · rebuild '+revision.slice(7):'')};
+ return {version,revision,artifactVersion,binary:`Ned-editor-${artifactVersion}.exe`,archive:`zed-ned-editor-source-v1.31.0-${artifactVersion}.tar.gz`,metadata:`build-${artifactVersion}.json`,about:`Ned ${version}`+(revision?' · rebuild '+revision.slice(7):'')};
 }

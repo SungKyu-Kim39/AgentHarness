@@ -152,7 +152,7 @@ export class DesktopTools {
     const manifestBytes = await readFile(path.join(base, 'manifest.json'));
     if (!matchesPinnedRuntimeManifest('agent-desktop', createHash('sha256').update(manifestBytes).digest('hex'), lock.manifests?.[platform])) throw new Error('Desktop 번들 목록 무결성 오류');
     const manifest = JSON.parse(manifestBytes.toString());
-    if (manifest.version !== '1.2.0' || !Array.isArray(manifest.files)) throw new Error('Desktop 고정 번들이 없습니다.');
+    if (manifest.version !== '1.4.0' || !Array.isArray(manifest.files)) throw new Error('Desktop 고정 번들이 없습니다.');
     for (const file of manifest.files) {
       if (!/^[a-zA-Z0-9_.-]+$/.test(file.path) || createHash('sha256').update(await readFile(path.join(base, file.path))).digest('hex') !== file.sha256) throw new Error('Desktop 번들 무결성 오류');
     }

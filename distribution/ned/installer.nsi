@@ -235,6 +235,7 @@ FunctionEnd
   !insertmacro NedOwnedEntry "d3dcompiler_47.dll"
   !insertmacro NedOwnedEntry "dxcompiler.dll"
   !insertmacro NedOwnedEntry "dxil.dll"
+  !insertmacro NedOwnedEntry "electron_wer.dll"
   !insertmacro NedOwnedEntry "ffmpeg.dll"
   !insertmacro NedOwnedEntry "icudtl.dat"
   !insertmacro NedOwnedEntry "locales"

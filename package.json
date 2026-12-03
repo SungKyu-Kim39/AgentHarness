@@ -1,7 +1,7 @@
 {
   "name": "ned",
   "productName": "Ned",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "description": "Offline managed Zed IDE and OpenCode vibe coding workspace",
   "license": "MIT",
@@ -45,12 +45,12 @@
     "ned:release": "node scripts/ned-package.mjs release"
   },
   "dependencies": {
-    "diff": "8.0.2",
+    "diff": "8.0.4",
     "jsonc-parser": "3.3.1",
     "lucide-react": "0.468.0",
-    "react": "19.2.0",
-    "react-dom": "19.2.0",
-    "yaml": "2.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yaml": "2.9.1",
     "zod": "3.25.76"
   },
   "devDependencies": {
@@ -59,13 +59,13 @@
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
     "@vitejs/plugin-react": "5.1.0",
-    "electron": "45.2.3",
+    "electron": "45.6.0",
     "electron-builder": "26.18.0",
-    "esbuild": "0.25.12",
-    "playwright": "1.56.1",
-    "prettier": "3.6.2",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2",
+    "prettier": "3.10.1",
     "resedit": "3.1.0",
-    "tsx": "4.20.6",
+    "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vite": "7.2.2"
   },

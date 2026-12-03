@@ -74,7 +74,7 @@ export class ReaGhidra {
           const [id, oldest] = this.sessions.entries().next().value!;
           await this.dispose(oldest); this.sessions.delete(id);
         }
-        if (!await this.approve('REA Ghidra 정적 분석 승인', `대화: ${session}\n프로젝트: ${project}\n대상: ${input.path}\nSHA-256: ${hash}\n번들 Ghidra 12.1.4와 Java 21로 복사본을 분석합니다. 바이너리는 실행하지 않습니다. 분석 캐시는 Ned의 임시 폴더에만 생성하며 외부 네트워크는 Java 가드로 차단합니다. 원본·프로젝트 파일은 변경하지 않습니다.`, signal)) throw new Error('Ghidra 분석이 거절되었습니다.');
+        if (!await this.approve('REA Ghidra 정적 분석 승인', `대화: ${session}\n프로젝트: ${project}\n대상: ${input.path}\nSHA-256: ${hash}\n번들 Ghidra 12.2와 Java 21로 복사본을 분석합니다. 바이너리는 실행하지 않습니다. 분석 캐시는 Ned의 임시 폴더에만 생성하며 외부 네트워크는 Java 가드로 차단합니다. 원본·프로젝트 파일은 변경하지 않습니다.`, signal)) throw new Error('Ghidra 분석이 거절되었습니다.');
         signal?.throwIfAborted();
         if (this.stopped) throw new Error('Ned 종료 중에는 Ghidra 분석을 시작할 수 없습니다.');
         if (createHash('sha256').update(await readFile(source)).digest('hex') !== hash) throw new Error('승인 후 바이너리가 변경되었습니다. 다시 분석을 요청하세요.');

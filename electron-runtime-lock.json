@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "version": "45.6.0",
+  "license": "MIT (Electron) and bundled Chromium third-party licenses",
+  "artifact": {
+    "file": "electron-v45.6.0-win32-x64.zip",
+    "url": "https://github.com/electron/electron/releases/download/v45.6.0/electron-v45.6.0-win32-x64.zip",
+    "bytes": 158317007,
+    "sha256": "db3d574a51ccedc5b113002b364a9f5d89def2764dc42f9c3bbcf4fb49759ce9"
+  }
+}

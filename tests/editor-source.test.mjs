@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { editorVersion } from '../scripts/ned-editor-version.mjs';
 
-const archive = path.resolve('.cache/ned/archives/zed-source-v1.28.1.tar.gz');
+const archive = path.resolve('.cache/ned/archives/zed-source-v1.31.0.tar.gz');
 const zed = 'crates/zed/src/zed.rs';
 const menus = 'crates/zed/src/zed/app_menus.rs';
 const acp = 'crates/acp_thread/src/acp_thread.rs';
@@ -34,7 +34,7 @@ test('the pinned editor patch preserves startup and groups Ned Agent slash comma
   assert.equal(after.slice(0, start), before.slice(0, start));
   assert.equal(after.slice(after.indexOf('\nfn quit(', start)), before.slice(end));
   assert.ok(after.includes((await editorVersion(process.cwd())).about));
-  assert.match(after, /Based on Zed 1\.28\.1/);
+  assert.match(after, /Based on Zed 1\.31\.0/);
   const menu = await readFile(path.join(root, menus), 'utf8');
   assert.match(menu, /"About Ned"/);
   assert.match(menu, /"Quit Ned"/);

@@ -60,7 +60,7 @@ export function hasUserMcp(version) {
 }
 
 export function isStableRelease(version, revision = '') {
-  return !revision && ['0.4.1', '0.4.3', '0.4.4', '0.4.5'].includes(version);
+  return !revision && ['0.4.1', '0.4.3', '0.4.4', '0.4.5', '0.4.6'].includes(version);
 }
 
 export function isRebuiltEditorReusable(version, revision) {
@@ -81,6 +81,7 @@ export function previousReleaseVersion(version, revision = '') {
   if (artifact === '0.4.1') return '0.4.0-rebuild6';
   if (artifact === '0.4.3') return '0.4.2-rebuild3';
   if (artifact === '0.4.5') return '0.4.4-rebuild1';
+  if (artifact === '0.4.6') return '0.4.5-rebuild2';
   const parsed = parseReleaseSemver(version);
   if (!parsed) return '0.3.9';
   if (revision && isValidRevision(revision)) {

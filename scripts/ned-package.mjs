@@ -56,7 +56,7 @@ async function prepareZed() {
     }
     if ((await stat(filename)).size !== item.bytes || await fileHash(filename) !== item.sha256) throw new Error('Zed integrity mismatch: '+item.file);
   }
-  for(const [file,directory,strip] of [['zed-source-v1.28.1.tar.gz','zed-source',true],['zed-linux-x86_64.tar.gz','zed-linux',false]]) {
+  for(const [file,directory,strip] of [['zed-source-v1.31.0.tar.gz','zed-source',true],['zed-linux-x86_64.tar.gz','zed-linux',false]]) {
     if(!await exists(path.join(cache,directory))) {await mkdir(path.join(cache,directory),{recursive:true});run('tar',['-xzf',path.join(cache,'archives',file),...(strip?['--strip-components=1']:[]),'-C',path.join(cache,directory)]);}
   }
   const destination=path.join(cache,'zed-extract');
@@ -78,7 +78,7 @@ async function prepareZed() {
       {env:{...process.env,NED_VENDOR_ZED:editor}});
     const hash = await fileHash(editor);
     await writeFile(path.join(cache,'editor-branding.json'),JSON.stringify({
-      schemaVersion:1,component:'Zed v1.28.1 original editor',vendorOriginal:true,originalSha256:hash,modifiedSha256:hash,
+      schemaVersion:1,component:'Zed v1.31.0 original editor',vendorOriginal:true,originalSha256:hash,modifiedSha256:hash,
       authenticode:'verified unchanged Windows vendor signature'
     },null,2)+'\n');
   } else {
@@ -143,7 +143,7 @@ async function packageApp(compileInstaller=true) {
       {from:path.join(cache,'zed-source/LICENSE-GPL'),to:'ned/licenses/Zed-GPL.txt'},
       {from:path.join(cache,'zed-source/LICENSE-APACHE'),to:'ned/licenses/Zed-Apache.txt'},
       {from:path.join(cache,'zed-linux/zed.app/licenses.md'),to:'ned/licenses/Zed-third-party.md'},
-      {from:path.join(cache,'archives/zed-source-v1.28.1.tar.gz'),to:'ned/sources/zed-source-v1.28.1.tar.gz'},
+      {from:path.join(cache,'archives/zed-source-v1.31.0.tar.gz'),to:'ned/sources/zed-source-v1.31.0.tar.gz'},
       {from:path.join(cache,'zed-source/Cargo.lock'),to:'ned/licenses/Zed-Cargo.lock'},
       {from:zed,to:'zed'},
       {from:path.join(root,'.cache/opencode/source/packages/cli/dist/cli-windows-x64-baseline/bin/opencode.exe'),to:'opencode-cli.exe'},
@@ -199,6 +199,7 @@ async function audit() {
     if (signing) { signing.verify(installer); signing.verify(path.join(extracted,'Ned.exe')); signing.verify(path.join(extracted,'Uninstall Ned.exe')); if (!editorBranding.vendorOriginal) signing.verify(path.join(resources,'zed/Zed.exe')); }
     const sourceEditor=!editorBranding.vendorOriginal && sourceEditorRelease?await verifySourceEditor(root,resources):undefined;
     if(modernRelease)for(const file of ['egm-lock.json','studio-assets-lock.json',...(workspaceToolsRelease?['workspace-tools-lock.json','workspace-tools-node-lock.json']:[])])if(await fileHash(path.join(root,file))!==await fileHash(path.join(resources,'ned/locks',file)))throw Error('Installed feature lock mismatch: '+file);
+    if(modernRelease)for(const [src,dst]of [['agent-desktop-lock.json','agent-desktop.json'],['ned-runtime-lock.json','zed.json'],['ned-acp-lock.json','acp.json'],['electron-runtime-lock.json','electron.json'],['desktop-runtime-lock.json','opencode.json']])if(await fileHash(path.join(root,src))!==await fileHash(path.join(resources,'ned/locks',dst)))throw Error('Installed runtime lock mismatch: '+dst);
     if(isNoSeedVersion(version))for(const file of ['skill-seed','personal-pack-recovery.py'])
       if(await exists(path.join(resources,'ned',file)))throw Error('Removed OpenViking resource still in installer: '+file);
     let astryx;
@@ -243,7 +244,7 @@ async function bundle() {
   for(const [from,to] of [['agent-config.example.json','agent-config.json'],['docs/offline-setup.md','GETTING_STARTED.md'],['docs/ned-introduction.md','INTRODUCTION.md'],['docs/ned-auto-routing-guide.md','AUTO_ROUTING_GUIDE.md'],[await releaseDoc(`validation-${artifactVersion}.md`),'VALIDATION_REPORT.md'],['distribution/readiness.json','READINESS.json'],['docs/license-policy.md','LICENSE_POLICY.md'],['LICENSE','LICENSE-Ned.txt']]) await cp(path.isAbsolute(from)?from:path.join(root,from),path.join(stage,to));
   await cp(path.join(output,'installer-audit.json'),path.join(stage,'INSTALLER_AUDIT.json'));
   if(fullRelease)await cp(path.join(root,'docs/bundled-skills.md'),path.join(stage,'SKILLS_GUIDE.md'));
-  if(fullRelease)await cp(path.join(root,'docs/openviking-0.5.5-update.md'),path.join(stage,'OPENVIKING_UPDATE.md'));
+  if(fullRelease)await cp(path.join(root,'docs/openviking-0.5.7-update.md'),path.join(stage,'OPENVIKING_UPDATE.md'));
   if(ghidraRelease)for(const [from,to] of [['docs/python-conda.md','python-conda.md'],['docs/git-and-binary-analysis.md','git-and-binary-analysis.md'],['docs/extension-guide.md','extension-guide.md'],['docs/openviking-studio.md','openviking-studio.md'],['docs/compaction-troubleshooting.md','compaction-troubleshooting.md']])await cp(path.isAbsolute(from)?from:path.join(root,from),path.join(stage,to));
   if(report.payloadComparison){
     if(await fileHash(path.join(output,'payload-manifest.json'))!==report.payloadComparison.manifestSha256)throw Error('Stale complete payload manifest');
@@ -274,7 +275,7 @@ async function bundle() {
     await cp(kit,path.join(stage,'astryx',astryx.archive.name));
     if (report.editorBranding?.vendorOriginal) {
       const lock = await json(path.join(root,'ned-runtime-lock.json'));
-      const original = lock.artifacts.find(item => item.file === 'zed-source-v1.28.1.tar.gz');
+      const original = lock.artifacts.find(item => item.file === 'zed-source-v1.31.0.tar.gz');
       const archive = path.join(cache,'archives',original.file);
       if (await fileHash(archive) !== original.sha256) throw Error('Vendor corresponding source hash mismatch');
       await cp(archive,path.join(stage,'source',original.file));
