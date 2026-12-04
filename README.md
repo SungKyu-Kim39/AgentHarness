@@ -4,7 +4,7 @@
 
 최신 정식 릴리스는 [Ned 0.4.6 rebuild1](https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.4.6-rebuild1)입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](docs/validation-0.4.6-rebuild1.md).
 
-Ned는 사내 Qwen 모델과 Zed 편집기, OpenCode 에이전트, 개발 도구와 지식 저장소를 한 번에 설치하는 Windows용 바이브 코딩 환경입니다. 직원이 도구마다 설치법을 익히고 설정 파일을 연결하는 수고를 줄이고, 평소처럼 자연어로 요청하면 상황에 맞는 스킬과 도구를 자동으로 연결해 실행하도록 만들었습니다.
+Ned는 사내 LLM 모델과 Zed 편집기, OpenCode 에이전트, 개발 도구와 지식 저장소를 한 번에 설치하는 Windows용 바이브 코딩 환경입니다. 사용자가 도구마다 설치법을 익히고 설정 파일을 연결하는 수고를 줄이고, 평소처럼 자연어로 요청하면 상황에 맞는 스킬과 도구를 자동으로 연결해 실행하도록 만들었습니다.
 
 Zed에서 코드를 직접 편집하면서 Ned에 코드 조사, 수정, 빌드, 문서 작성을 요청할 수 있습니다. 필요한 런타임과 스킬은 폐쇄망 반입 전에 묶어 두고, 모델 연결 정보는 중앙 JSON에서 관리합니다.
 
@@ -24,8 +24,8 @@ Ned는 [기본 Zed Agent 선택](docs/zed-native-agent.md)과 [Astryx UI 제작]
 
 ## 처음 사용하는 방법
 
-1. 반입용 TGZ를 새 폴더에 풀고 Ned 설치 EXE를 실행합니다. 설치 화면에서 D 드라이브 등 다른 위치를 선택할 수 있으며, 필요한 폴더는 설치기가 만듭니다.
-2. 사내 LLM과 임베딩 모델을 설정합니다. 최초 설치 후 편집할 준비 파일은 `%APPDATA%\Ned\config-import.json`입니다. 설치 전에 EXE 옆 `agent-config.json`을 작성해 두었다면 그 내용이 자동으로 복사됩니다.
+1. 전달받은 Ned 설치 EXE와 설정 파일(`agent-config.json`)을 같은 폴더에 두고 설치 EXE를 실행합니다. 설치 화면에서 D 드라이브 등 다른 위치를 선택할 수 있으며, 필요한 폴더는 설치기가 만듭니다.
+2. 사내 LLM과 임베딩 모델을 확인·설정합니다. 설치 전에 EXE 옆에 둔 `agent-config.json`은 `%APPDATA%\Ned\config-import.json`으로 자동 복사됩니다. 추가 수정이 필요하면 이 파일을 편집하고, 이미 완성된 설정 JSON이라면 바로 Ned를 실행하면 됩니다.
 3. Ned를 실행하고 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 작업할 폴더를 선택합니다.
 4. Zed에서 코드를 열고 **Ctrl+Shift+A**로 Ned 대화를 시작합니다.
 
@@ -47,4 +47,4 @@ Ned 호스트는 설정과 승인, 서비스 실행·종료를 관리합니다. 
 
 빌드는 고정 OpenCode 소스와 Windows 런타임을 준비한 뒤 진행합니다. `npm run ned:prepare:acp`로 빌드 의존성을 준비하고, `npm run build`로 호스트와 ACP를, `npm run ned:release`로 설치기를 생성합니다. 자세한 절차와 코드 위치는 [개발 인계](HANDOFF.md), [아키텍처](docs/architecture.md), [어댑터 명세](docs/adapters.md)를 참고하세요.
 
-`work`에서 개발과 검증을 진행하고, 검증한 배포본을 `main`에 반영합니다. 현재 배포 기준은 0.4.6 rebuild1입니다. Windows Server 설치·로딩 검사와 직원 PC의 실제 GUI·사내 모델·외부망 차단 검사는 구분하며, 1.0 전체 검증은 아직 완료하지 않았습니다.
+`work`에서 개발과 검증을 진행하고, 검증한 배포본을 `main`에 반영합니다. 현재 배포 기준은 0.4.6 rebuild1입니다. Windows Server 설치·로딩 검사와 사용자 PC의 실제 GUI·사내 LLM 모델·외부망 차단 검사는 구분하며, 1.0 전체 검증은 아직 완료하지 않았습니다.

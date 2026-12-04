@@ -1,14 +1,14 @@
 # Ned 설치와 첫 실행
 
-이 안내는 0.4.6 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid) 등 관련 런타임을 전체 설치본 하나로 함께 반입하므로 직원 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다. TGZ의 `source/`에는 대응 소스와 재현 자료가 있으니 묶음 전체를 보관하세요.
+이 안내는 0.4.6 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid) 등 관련 런타임을 단일 설치 EXE에 함께 포함하므로 사용자 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다.
 
 지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.4.6.md)을 참고하세요.
 
 ## 설치하고 설정하기
 
-1. 받은 `Ned-0.4.6-windows-x64.tgz`를 새 폴더에 풉니다.
+1. 전달받은 설치 파일(`Ned-0.4.6-win-x64.exe` 등 해당 버전 EXE)과 설정 파일(`agent-config.json`)을 같은 폴더에 둡니다.
 2. 기존 Ned·L-Vibe와 개인 Zed를 완전히 종료한 뒤 설치 EXE를 실행합니다. 기본 위치는 `%LOCALAPPDATA%\Programs\Ned`이며, `D:\Programs\Ned` 같은 전용 폴더를 선택할 수 있습니다. 폴더와 상위 경로는 설치기가 자동으로 만듭니다. 일반 사용자 설치로 관리자 권한을 요구하지 않습니다.
-3. 최초 설정을 편집합니다. EXE 옆 `agent-config.json`이 있으면 설치기가 `%APPDATA%\Ned\config-import.json`으로 복사합니다. **설치 후 편집할 파일은 이 준비 사본입니다.** 배포 폴더의 원본을 나중에 바꿔도 이미 복사한 내용은 갱신되지 않습니다. 설치 전에 원본을 완성했다면 바로 다음 단계로 진행하면 됩니다. 원본 파일이 없으면 기본 예제를 준비합니다.
+3. 최초 설정을 확인·편집합니다. EXE 옆에 둔 `agent-config.json`이 있으면 설치기가 `%APPDATA%\Ned\config-import.json`으로 복사합니다. **설치 후 편집할 파일은 이 준비 사본입니다.** 전달받은 원본 JSON을 나중에 바꿔도 이미 복사한 내용은 갱신되지 않습니다. 설치 전에 원본 `agent-config.json`에 사내 LLM 모델 정보를 이미 채워 두었다면 바로 다음 단계로 진행하면 됩니다. 원본 파일이 없으면 기본 예제를 준비합니다.
 4. Ned를 실행합니다. 설정을 검증하고 암호화한 뒤 빈 시작 화면을 엽니다. 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 작업 폴더를 선택하고, **Ctrl+Shift+A**로 대화를 시작합니다. 모델은 대화의 선택 메뉴에서 바꿀 수 있습니다.
 
 여러 LLM은 JSON의 `providers`, 임베딩 모델 한 개는 `openViking.embedding`, 선택적 사내 PyPI 설정은 `python`에 지정합니다. 패키지 조회와 wheel 다운로드는 `python.indexUrl`의 HTTPS 출처로 제한합니다. 사내 미러가 별도 파일 서버를 쓰면 해당 HTTPS 출처를 `python.wheelDownloadOrigins`에 추가합니다. 주소에는 호스트와 필요할 때 포트만 적습니다. 실제 서버 주소·키·모델 ID를 입력하고 끝 쉼표나 Markdown 코드 블록 표시는 넣지 마세요(메모장·PowerShell의 UTF-8 BOM은 자동 처리합니다). [모델 설정](model-controls.md)에 thinking 옵션과 대기 시간 설정도 설명했습니다.

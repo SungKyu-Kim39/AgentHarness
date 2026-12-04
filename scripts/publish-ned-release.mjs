@@ -56,7 +56,7 @@ for(const name of groups){
  const field=key=>Number(text.match(new RegExp('^# '+key+' (\\d+)','m'))?.[1]);
  if(!Number.isSafeInteger(field('tests'))||field('tests')<1||field('fail')!==0||field('cancelled')!==0)throw Error('Incomplete installed Windows report: '+name);
  if(categorizedSlash&&name==='upgrade'&&!/^ok \d+ - installed Ned ACP categorizes slash commands and executes only a slash-selected external MCP\r?$/m.test(text))throw Error('Categorized slash commands lack installed ACP validation');
- if(artifactVersion==='0.4.6-rebuild1'&&name==='upgrade'){
+ if(/^0\.4\.6-rebuild\d+$/.test(artifactVersion)&&name==='upgrade'){
   for(const required of [
    'real Ned engine delegates research and edits to two controlled children, returns results, and stops a silent queued child',
    'a child finishing after the ACP prompt ends still delivers the parent integration answer to the editor exactly once',
@@ -65,7 +65,7 @@ for(const name of groups){
  }
  tests+=field('tests');passed+=field('pass');skipped+=field('skipped');
 }
-if((!isPrerelease||artifactVersion==='0.4.6-rebuild1')&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');
+if((!isPrerelease||/^0\.4\.6-rebuild\d+$/.test(artifactVersion))&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');
 const finalManifest=`downloads/${prefix}-bundle-manifest.json`;
 const stagedAlready=await exists(finalManifest);
 const binaryAsset=name=>name.endsWith('.exe')||name.endsWith('.tgz');

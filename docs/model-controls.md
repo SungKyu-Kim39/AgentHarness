@@ -46,7 +46,7 @@
 
 기본 variant는 최상위 `model`에 `{"providerID":"provider alias","model":"model alias","variant":"off"}`로 지정합니다. 기존 세션은 이전 모델 선택을 유지할 수 있으므로 대화의 모델·variant 선택도 확인하세요. 목록에 OpenCode의 기본 variant가 함께 보일 수 있습니다.
 
-HTTP 요청에는 `parallel_tool_calls`, `reasoning_effort`, `chat_template_kwargs`로 전달합니다. `enable_thinking`은 thinking을 켜고 끄는 값이며, low·medium·xhigh 강도는 사내 게이트웨이와 서버가 지원해야 동작합니다. 합성 서버에서는 전송 형식을 검사했습니다. 실제 Qwen의 강도별 동작은 해당 서버에서 확인해야 합니다. 강도를 URL로 나누어 제공하는 서버라면 URL마다 provider를 등록합니다.
+HTTP 요청에는 `parallel_tool_calls`, `reasoning_effort`, `chat_template_kwargs`로 전달합니다. `enable_thinking`은 thinking을 켜고 끄는 값이며, low·medium·xhigh 강도는 사내 게이트웨이와 서버가 지원해야 동작합니다. 합성 서버에서는 전송 형식을 검사했습니다. 실제 사내 LLM 모델의 강도별 동작은 해당 서버에서 확인해야 합니다. 강도를 URL로 나누어 제공하는 서버라면 URL마다 provider를 등록합니다.
 
 ## 긴 대기열과 세션 압축
 

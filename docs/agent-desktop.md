@@ -1,6 +1,6 @@
 # Ned에서 로컬 앱 조작하기
 
-Ned에는 agent-desktop 1.2.0의 공식 네이티브 바이너리와 사용 지침 두 개가 들어 있습니다. 같은 버전의 소스, Apache-2.0 라이선스, 고정 `VCRUNTIME140.dll`과 원래 CPython·Windows 고지도 함께 제공합니다. 직원 PC에서 npm 패키지를 설치하거나 외부 서비스를 연결할 필요는 없습니다. 호출할 도구는 사내 LLM이 선택하며 agent-desktop 자체에는 모델이 없습니다.
+Ned에는 agent-desktop 1.2.0의 공식 네이티브 바이너리와 사용 지침 두 개가 들어 있습니다. 같은 버전의 소스, Apache-2.0 라이선스, 고정 `VCRUNTIME140.dll`과 원래 CPython·Windows 고지도 함께 제공합니다. 사용자 PC에서 npm 패키지를 설치하거나 외부 서비스를 연결할 필요는 없습니다. 호출할 도구는 사내 LLM 모델이 선택하며 agent-desktop 자체에는 모델이 없습니다.
 
 ## 창을 확인한 뒤 조작합니다
 
