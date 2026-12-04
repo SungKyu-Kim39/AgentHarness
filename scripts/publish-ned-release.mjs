@@ -112,7 +112,7 @@ const windows={...proof,workflowRunId:Number(validationRun),workflowCommit:valid
 await writeFile(path.join(root,`downloads/${prefix}-windows-offline-smoke.json`),JSON.stringify(windows,null,2)+'\n');
 const notesFile=`docs/release-${artifactVersion}.md`;
 const notes=await readFile(path.join(root,notesFile),'utf8');
-const verificationSummary=`설치 파일 ${audit.payloadComparison.files.toLocaleString('en-US')}개를 준비본과 대조했습니다. Windows Server에서 새 설치, ${previousVersion} 업데이트와 사용자 글로벌 스킬 보존을 확인했고 설치본 대상 검사 ${passed}건이 통과했습니다.${isPrerelease?' 직원 PC의 Windows 10·11 GUI와 실제 사내 모델 검증은 남아 있어 사전 릴리스로 제공합니다.':''}\n\n[Windows 검사](https://github.com/${repo}/actions/runs/${validationRun}) · [검증 기록](https://github.com/${repo}/blob/main/docs/validation-${artifactVersion}.md)\n`;
+const verificationSummary=`설치 파일 ${audit.payloadComparison.files.toLocaleString('en-US')}개를 준비본과 대조했습니다. Windows Server에서 새 설치, ${previousVersion} 업데이트와 사용자 글로벌 스킬 보존을 확인했고 설치본 대상 검사 ${passed}건이 통과했습니다.${isPrerelease?' 사용자 PC의 Windows 10·11 GUI와 실제 사내 LLM 모델 검증은 남아 있어 사전 릴리스로 제공합니다.':''}\n\n[Windows 검사](https://github.com/${repo}/actions/runs/${validationRun}) · [검증 기록](https://github.com/${repo}/blob/main/docs/validation-${artifactVersion}.md)\n`;
 await writeFile(path.join(root,notesFile),notes.replace('<!-- windows-verification -->',verificationSummary.trimEnd()));
 const validationFile=`docs/validation-${artifactVersion}.md`;
 let record=await readFile(path.join(root,validationFile),'utf8');
