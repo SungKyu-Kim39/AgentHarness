@@ -133,7 +133,7 @@ export class McpExtensions {
         const a = z.object({ url: z.string().max(4096), screenshot: z.boolean().default(false) }).strict().parse(args);
         screenshot = a.screenshot;
         const url = BrowserProxy.target(a.url, this.options.reservedPorts?.());
-        await access(paths.browser).catch(() => { throw new Error('고정 브라우저 번들이 없습니다. 직원 PC에서 다운로드하거나 개인 브라우저를 재사용하지 않습니다.'); });
+        await access(paths.browser).catch(() => { throw new Error('고정 브라우저 번들이 없습니다. 사용자 PC에서 다운로드하거나 개인 브라우저를 재사용하지 않습니다.'); });
         if (!await this.options.approve('로컬 개발 페이지 검증 승인', `도구: Playwright MCP\n대상: ${url.href}\n이 origin의 페이지 스크립트와 GET/HEAD 요청이 실행됩니다. POST, 외부 origin, WebSocket, 개인 프로필은 차단합니다.\n화면 캡처: ${a.screenshot ? '포함' : '없음'}`, signal)) throw new Error('브라우저 검증을 취소했습니다.');
         signal?.throwIfAborted(); if (this.stopped) throw new Error('앱이 중지되었습니다.');
         proxy = new BrowserProxy(url); await proxy.start(); service = 'playwright';

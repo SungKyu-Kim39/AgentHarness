@@ -21,7 +21,7 @@ OpenViking `0.5.7`의 고정 Windows x64 wheel(`openviking-0.5.7-cp310-abi3-win_
 ## 오프라인·보안 경계 유지
 
 - 순수 Python SDK의 무손실 ZIP 배치, 정적 토크나이저 자료, 앱 전용 실행·종료와 외부 연결 제한은 동일하게 유지합니다.
-- 직원 PC에서 `pip` 설치나 온라인 다운로드를 수행하지 않습니다. 대응 소스와 라이선스는 반입 TGZ의 `source/`에 함께 제공합니다.
+- 사용자 PC에서 `pip` 설치나 온라인 다운로드를 수행하지 않습니다. 대응 소스와 라이선스는 반입 TGZ의 `source/`에 함께 제공합니다.
 - 확인한 버전과 파일 SHA-256 해시는 [업그레이드 잠금 파일](../openviking-upgrade-lock.json), [Windows Python 잠금 파일](../python-runtime-lock.json), [Studio 자산 잠금 파일](../studio-assets-lock.json), [설치 최적화 잠금 파일](../release-runtime-lock.json)에 기록합니다.
 
 ## 이전 버전에서 업데이트할 때

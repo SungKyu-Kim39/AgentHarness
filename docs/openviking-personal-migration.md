@@ -67,7 +67,7 @@ API 성공 후에도 임베딩 큐가 남아 있을 수 있습니다. Ned는 모
 
 ## HTTP 401·403·500 확인
 
-`EXPORT_PREFLIGHT HTTP_401`이면 기존 로컬 OpenViking의 키를 확인합니다. Qwen·BGE 키를 대신 넣지 마세요. 403은 해당 키의 account·user 권한도 확인해야 합니다. 키를 공유하거나 인증을 끌 필요는 없습니다.
+`EXPORT_PREFLIGHT HTTP_401`이면 기존 로컬 OpenViking의 키를 확인합니다. 사내 LLM·임베딩 키를 대신 넣지 마세요. 403은 해당 키의 account·user 권한도 확인해야 합니다. 키를 공유하거나 인증을 끌 필요는 없습니다.
 
 `EXPORT_PACK HTTP_500`은 기존 서버 내부 오류입니다. 벡터 스냅샷 단계에서 실패한 경우 `EXPORT_PERSONAL_NO_VECTORS.cmd` 또는 `EXPORT_PERSONAL.cmd --without-vectors`를 명시적으로 선택할 수 있습니다. 문서·기억을 보존하고 벡터만 제외해 Ned에서 다시 계산합니다. 자동 전환하지 않으며, 이 방법도 실패하면 기존 서버 traceback을 로컬에서 확인해야 합니다.
 

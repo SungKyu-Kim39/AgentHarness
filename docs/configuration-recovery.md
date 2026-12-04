@@ -15,7 +15,7 @@ Ned는 첫 실행에 사용할 평문 JSON과 실제로 저장하는 암호화 �
 
 ## 모델 설정 바꾸기
 
-1. TGZ의 `agent-config.json`을 별도 파일로 복사합니다. 묶음이 없다면 기본 설치 위치의 `%LOCALAPPDATA%\Programs\Ned\resources\ned\agent-config.example.json`을 사용합니다. 다른 경로에 설치했다면 실제 설치 폴더에서 찾습니다.
+1. 전달받은 `agent-config.json`을 별도 파일로 복사합니다. 파일이 없다면 기본 설치 위치의 `%LOCALAPPDATA%\Programs\Ned\resources\ned\agent-config.example.json`을 사용합니다. 다른 경로에 설치했다면 실제 설치 폴더에서 찾습니다.
 2. 복사본을 편집합니다. 유지할 모든 LLM provider·모델과 단일 `openViking.embedding`에 사내 주소·키·ID를 입력합니다. 가져오기는 전체 설정 교체이므로 계속 사용할 provider도 포함해야 합니다. `REPLACE_...`와 `.internal.example`은 예제 값입니다.
 3. 진행 중인 작업을 마치고 Windows 알림 영역의 Ned 아이콘을 오른쪽 클릭합니다. 아이콘이 접혀 있다면 숨겨진 아이콘 표시를 엽니다.
 4. **설정 JSON 가져와 적용 (자동 재시작)**에서 편집한 파일을 선택합니다. 검증·암호화 저장 후 편집기를 정상 종료하고 서비스를 닫은 뒤 새 설정으로 다시 실행합니다. Zed의 저장 확인창이 나오면 저장을 마칩니다.
@@ -37,10 +37,10 @@ Ned는 첫 실행에 사용할 평문 JSON과 실제로 저장하는 암호화 �
 
 ## JSON에서 확인할 항목
 
-`model.providerID`는 `providers`의 키와, `model.model`은 그 provider 안의 `models` 키와 일치해야 합니다. provider가 `Qwen think_off`, 모델 별칭이 `model-1`이라면 `"model": { "providerID": "Qwen think_off", "model": "model-1" }`로 지정합니다. 서버에 보낼 ID는 해당 모델의 `modelID`에 둡니다.
+`model.providerID`는 `providers`의 키와, `model.model`은 그 provider 안의 `models` 키와 일치해야 합니다. provider가 `intranet-llm`, 모델 별칭이 `model-1`이라면 `"model": { "providerID": "intranet-llm", "model": "model-1" }`로 지정합니다. 서버에 보낼 ID는 해당 모델의 `modelID`에 둡니다.
 
 provider 한 개 뒤의 `},`에서 파일을 끝내거나 마지막 항목 뒤에 쉼표를 두면 문법 오류가 납니다. 열린 객체를 모두 닫고, `providers` 뒤에 다른 최상위 항목이 있으면 사이에 쉼표를 넣어야 합니다. 실제 JSON에는 Markdown 코드 블록 표시를 넣지 않습니다.
 
-provider 키는 `Qwen think_off`인데 `providerID`를 `intranet`으로 쓴 경우는 참조 오류입니다. JSON 문법 검사와 별도로 확인해야 합니다.
+provider 키는 `intranet-llm`인데 `providerID`를 `default`로 쓴 경우는 참조 오류입니다. JSON 문법 검사와 별도로 확인해야 합니다.
 
 설정 보존은 [설치기](../distribution/ned/installer.nsi), 임시 파일 삭제·암호화 저장은 [ConfigVault](../src/main/config.ts), 오류창과 메뉴는 [Ned 호스트](../distribution/ned/main.ts)에서 처리합니다. 배포 PC의 오류는 해당 환경의 실행 결과와 함께 확인합니다.

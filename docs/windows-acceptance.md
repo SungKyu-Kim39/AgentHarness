@@ -1,6 +1,6 @@
 # Windows·사내망 배포 확인 목록
 
-이 목록은 직원 PC에서 확인할 절차입니다. 체크하지 않은 항목은 미확인으로 남깁니다. Linux·합성 모델 검사와 Windows Server 결과는 [0.4.6-rebuild1 검증 기록](validation-0.4.6-rebuild1.md)에 따로 있습니다.
+이 목록은 사용자 PC에서 확인할 절차입니다. 체크하지 않은 항목은 미확인으로 남깁니다. Linux·합성 모델 검사와 Windows Server 결과는 [0.4.6-rebuild1 검증 기록](validation-0.4.6-rebuild1.md)에 따로 있습니다.
 
 ## 0.4.6-rebuild1 확인 순서
 
@@ -44,7 +44,7 @@ Windows 10·11 x64 검사 환경마다 OS 에디션·빌드, 계정 종류, 앱 
 
 - [ ] 외부 인터넷을 막고 시험 모델만 허용한 새 VM에서 설치부터 재시작까지 DNS·TCP를 수집합니다.
 - [ ] 업데이트·models.dev·외부 인증·텔레메트리·검색/fetch/공유·원격 스킬·첫 LSP·토크나이저 다운로드 시도를 확인합니다.
-- [ ] 사내 Qwen의 실제 ID·baseUrl·tool call·stream·reasoning·한도를 검사합니다. 32768/4096 기본값을 서버 사양으로 간주하지 않습니다.
+- [ ] 사내 LLM 모델의 실제 ID·baseUrl·tool call·stream·reasoning·한도를 검사합니다. 32768/4096 기본값을 서버 사양으로 간주하지 않습니다.
 - [ ] UI·로그·기록·내보내기·엔진 진단·DB·crash dump에 테스트 키가 새지 않는지 확인합니다.
 - [ ] 모델 게이트웨이의 리다이렉트·다른 모델·모델 목록·임의 경로 거절을 검사합니다.
 

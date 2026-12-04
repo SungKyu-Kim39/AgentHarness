@@ -59,9 +59,9 @@ Ned 0.3.7 수정 빌드 1은 OpenViking을 0.5.4에서 0.5.5로 업데이트하�
 
 OpenViking 0.5.5의 고정 Windows x64 wheel과 대응 소스를 포함합니다. 새 버전의 의존성 조건에 맞춰 LiteLLM을 1.102.4에서 1.103.10으로 바꾸고, 기존 Windows Python 패키지 344개의 버전 조건을 다시 대조했습니다. 다른 패키지를 `latest`로 일괄 갱신하지 않습니다.
 
-순수 Python SDK의 ZIP 배치, 정적 토크나이저 자료, 앱 전용 실행·종료와 외부 연결 제한은 유지합니다. 직원 PC에서 pip 설치나 첫 다운로드를 수행하지 않습니다. 대응 소스와 라이선스는 반입 TGZ의 `source/`에 함께 제공합니다.
+순수 Python SDK의 ZIP 배치, 정적 토크나이저 자료, 앱 전용 실행·종료와 외부 연결 제한은 유지합니다. 사용자 PC에서 pip 설치나 첫 다운로드를 수행하지 않습니다. 대응 소스와 라이선스는 반입 TGZ의 `source/`에 함께 제공합니다.
 
-확인한 버전·파일 해시는 [업그레이드 잠금 파일](../openviking-upgrade-lock.json), [Windows Python 잠금 파일](../python-runtime-lock.json), [설치 최적화 잠금 파일](../release-runtime-lock.json)에 기록합니다. Linux의 실제 SDK 검사, Windows 번들 검사와 실제 직원 PC의 사내 모델·화면 검증은 각각 구분합니다.
+확인한 버전·파일 해시는 [업그레이드 잠금 파일](../openviking-upgrade-lock.json), [Windows Python 잠금 파일](../python-runtime-lock.json), [설치 최적화 잠금 파일](../release-runtime-lock.json)에 기록합니다. Linux의 실제 SDK 검사, Windows 번들 검사와 실제 사용자 PC의 사내 LLM 모델·화면 검증은 각각 구분합니다.
 
 ## 이전 이름이 기록에 남는 경우
 

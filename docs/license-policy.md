@@ -83,7 +83,7 @@ AGPL 5조의 aggregate 규정은 별개 저작물의 단순 집합과 결합 저
 
 원본 [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html), [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html), [GPL-2.0](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), [LGPL-3.0](https://www.gnu.org/licenses/lgpl-3.0.html), [CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode), [Microsoft redistribution](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)을 식별자로 제공합니다. 판정 근거는 위 표의 **실제 고정 배포본 원문**이며 온라인 최신 버전이나 프로젝트의 대표 라이선스만으로 하위 구성을 덮어쓰지 않습니다. 잠금 자료는 [python-runtime-lock.json](../python-runtime-lock.json), [mcp-runtime-lock.json](../mcp-runtime-lock.json), [rea-runtime-lock.json](../rea-runtime-lock.json), [skills-lock.json](../skills-lock.json)입니다.
 
-0.2.6은 개인 OVPack 가져오기·읽기 전용 개인 검색과 로컬 내보내기 도구를 추가합니다. OpenViking 가상 사용자 컨테이너의 부모 처리 어댑터는 고정 원본 helper hash를 검사하며 SDK 아카이브/소유권/충돌 검사를 유지합니다. 원본 SDK 파일은 변경하지 않고 런처에서 보완합니다. 어댑터를 포함한 L-Vibe 소스와 기존 AGPL 대응 소스는 반입 묶음에 제공합니다. 0.5.0 SDK는 빌드 PC의 이관 검사에만 사용하며 직원 배포 런타임은 0.5.4를 유지합니다. 기존 Chrome/MSVC·copyleft 관련 미확인 항목은 그대로 남습니다.
+0.2.6은 개인 OVPack 가져오기·읽기 전용 개인 검색과 로컬 내보내기 도구를 추가합니다. OpenViking 가상 사용자 컨테이너의 부모 처리 어댑터는 고정 원본 helper hash를 검사하며 SDK 아카이브/소유권/충돌 검사를 유지합니다. 원본 SDK 파일은 변경하지 않고 런처에서 보완합니다. 어댑터를 포함한 L-Vibe 소스와 기존 AGPL 대응 소스는 반입 묶음에 제공합니다. 0.5.0 SDK는 빌드 PC의 이관 검사에만 사용하며 사용자 배포 런타임은 0.5.4를 유지합니다. 기존 Chrome/MSVC·copyleft 관련 미확인 항목은 그대로 남습니다.
 
 0.3.3의 JSONC 설정 보존에는 Microsoft jsonc-parser 3.3.1(MIT)을 사용하며 원문을 `ned/licenses/jsonc-parser-MIT.txt`에 포함합니다. 작업표시줄 아이콘 교체 스크립트는 Ned 소스 묶음의 `scripts/ned-editor-branding.mjs`, 고정 원본·수정본·아이콘 해시는 설치 리소스의 `ned/editor-branding.json`에서 확인합니다.
 
