@@ -103,7 +103,7 @@ if(actionsTransport){
  const editorSource=path.join(root,editorFolder,`zed-ned-editor-source-v1.31.0-${compiledEditorVersion}.tar.gz`);
  if(!pinned||await fileHash(editorSource)!==pinned.sha256)throw Error('Corresponding editor source does not match build metadata');
  await cp(editorSource,path.join(root,'downloads/editor',archive));
- run('git',['-c','credential.helper=!gh auth git-credential','lfs','pull','--include=downloads/astryx/*.zip']);
+ run('python3',['scripts/release-inputs.py','--astryx-only']);
 }else run('git',['-c','credential.helper=!gh auth git-credential','lfs','pull','--include='+[`${candidatePath}/${prefix}-win-x64.exe`,'downloads/astryx/*.zip',`downloads/editor/*${editorArtifactVersion}*`].join(',')]);
 await cp(path.join(root,binaryDirectory,`${prefix}-win-x64.exe`),path.join(root,output,`${prefix}-win-x64.exe`));
 for(const [from,to]of [[`${prefix}-installer-audit.json`,'installer-audit.json'],[`${prefix}-payload-manifest.json`,'payload-manifest.json']])await cp(path.join(root,candidatePath,from),path.join(root,output,to));

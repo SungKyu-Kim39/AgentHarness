@@ -31,7 +31,6 @@ if(mode==='candidate'){
  const editorRun=checkedID('NED_EDITOR_RUN');
  if(isActionsTransportVersion(version))run(process.execPath,['scripts/verify-current-docs.mjs']);
  run('python3',['scripts/release-inputs.py']);
- run('git',['-c','credential.helper=!gh auth git-credential','lfs','pull','--include=downloads/astryx/*.zip']);
  run(process.execPath,['scripts/ned-package.mjs','release-prepare']);
  const old=await json('release-runtime-lock.json');if(old.version!==version)throw Error('Runtime preparation did not record '+version);
  run('gh',['run','watch',editorRun,'--exit-status','--interval','30']);

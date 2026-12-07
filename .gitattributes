@@ -1,21 +1,9 @@
 # Preserve pinned upstream Markdown byte-for-byte, including intentional hard breaks.
 vendor/skills/** -text -whitespace
 .agents/skills/**/references/upstream.md -text -whitespace
-downloads/*.exe filter=lfs diff=lfs merge=lfs -text
-downloads/*.tgz filter=lfs diff=lfs merge=lfs -text
+
 # Generated native test fixtures have byte-pinned SHA-256 records.
 downloads/*-windows-*-test.cjs text eol=lf
 
-# Candidate binaries stay immutable until installed Windows validation passes.
-downloads/candidates/**/*.exe filter=lfs diff=lfs merge=lfs -text
-downloads/candidates/**/*.tgz filter=lfs diff=lfs merge=lfs -text
-downloads/candidates/**/source/** filter=lfs diff=lfs merge=lfs -text
-
 # These source-probe inputs are compared to byte-pinned runtime manifests.
 scripts/sidecar-supervisor.py text eol=lf
-
-# Source-built managed editor and corresponding source.
-downloads/editor/*.exe filter=lfs diff=lfs merge=lfs -text
-downloads/editor/*.tar.gz filter=lfs diff=lfs merge=lfs -text
-
-downloads/astryx/*.zip filter=lfs diff=lfs merge=lfs -text

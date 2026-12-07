@@ -61,6 +61,7 @@
   ],
   "archive": {
     "name": "Ned-Astryx-0.7.16-windows-x64.zip",
+    "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/build-inputs-v1/Ned-Astryx-0.7.16-windows-x64.zip",
     "bytes": 24922585,
     "sha256": "70aa74491bc66c7eee3612c24a4903a7832fc018f6de33f739afd1c32df77162"
   },

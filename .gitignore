@@ -13,3 +13,12 @@ __pycache__/
 
 # Rebuilt and verified by skills:seed before host packaging.
 vendor/skill-seed/
+
+# Large binary build/release artifacts are transported via Actions/Releases, never Git/LFS.
+downloads/*.exe
+downloads/*.tgz
+downloads/candidates/**/*.exe
+downloads/candidates/**/*.tgz
+downloads/editor/*.exe
+downloads/editor/*.tar.gz
+downloads/astryx/*.zip

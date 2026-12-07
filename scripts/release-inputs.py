@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import sys
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +24,11 @@ def fetch(url, target, expected, size=None):
     print('Verified input:', target.name, target.stat().st_size)
 
 if __name__ == '__main__':
+    astryx_only = '--astryx-only' in sys.argv[1:]
+    astryx = json.loads((ROOT / 'astryx-offline-lock.json').read_text())['archive']
+    fetch(astryx['url'], ROOT / 'downloads/astryx' / astryx['name'], astryx['sha256'], astryx['bytes'])
+    if astryx_only:
+        sys.exit(0)
     baseline = json.loads((ROOT / 'scripts/ned-bootstrap-lock.json').read_text())
     fetch(baseline['url'], ROOT / '.cache/ned/bootstrap/installer.exe', baseline['sha256'], baseline['bytes'])
     lock = json.loads((ROOT / 'openviking-upgrade-lock.json').read_text())
