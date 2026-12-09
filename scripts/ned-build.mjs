@@ -90,7 +90,7 @@ if (process.argv[2] !== 'agent') {
     alias: hostAliases,
     define: { NED_VERSION: JSON.stringify(versionLabel) } });
   await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/cli.ts')], outfile: path.join(output, 'cli.cjs'),
-    define: { NED_VERSION: JSON.stringify(versionLabel) } });
+    define: { NED_VERSION: JSON.stringify(versionLabel), NED_CLI_ENTRY: 'true' } });
   await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/studio-preload.ts')], outfile: path.join(output, 'studio-preload.cjs') });
   await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/user-mcp-preload.ts')], outfile: path.join(output, 'user-mcp-preload.cjs'), external: ['electron'] });
   await build({ ...common, entryPoints: [path.join(root, 'distribution/ned/hud-preload.ts')], outfile: path.join(output, 'hud-preload.cjs'), external: ['electron'] });

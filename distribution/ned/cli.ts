@@ -5,10 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Peer } from './rpc';
 import { CliRelay } from './cli-relay';
-import { formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
+import { buildOpenCodeCliArgs, buildOpenCodeCliEnv, formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
 import type { CliAttachParams, CliAttachResult, CliHostStatus } from './cli-policy';
 
+export { buildOpenCodeCliArgs, buildOpenCodeCliEnv };
+
 declare const NED_VERSION: string;
+declare const NED_CLI_ENTRY: boolean | undefined;
 
 function currentVersion(): string {
   return typeof NED_VERSION === 'string' ? NED_VERSION : '0.5.0';
@@ -109,58 +112,6 @@ async function ensureHostPeer(dataRoot: string, hostExecutable: string, noTray: 
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   throw new Error('Ned 백그라운드 호스트 시작 대기 시간이 초과되었습니다(90초). Ned 앱 상태를 확인하세요.');
-}
-
-export function buildOpenCodeCliArgs(cmd: Extract<CliCommand, { kind: 'tui' | 'run' }>, relayUrl: string): string[] {
-  if (cmd.kind === 'tui') {
-    return [
-      '--server', relayUrl,
-      ...(cmd.continueSession ? ['--continue'] : []),
-      ...(cmd.sessionId ? ['--session', cmd.sessionId] : []),
-      ...(cmd.prompt !== undefined ? ['--prompt', cmd.prompt] : []),
-    ];
-  }
-  return [
-    'run',
-    '--server', relayUrl,
-    ...(cmd.continueSession ? ['--continue'] : []),
-    ...(cmd.sessionId ? ['--session', cmd.sessionId] : []),
-    ...(cmd.fork ? ['--fork'] : []),
-    ...(cmd.model ? ['--model', cmd.model] : []),
-    ...(cmd.agent ? ['--agent', cmd.agent] : []),
-    ...(cmd.format ? ['--format', cmd.format] : []),
-    ...cmd.files.flatMap(file => ['--file', file]),
-    ...(cmd.thinking ? ['--thinking'] : []),
-    ...(cmd.archived ? ['--archived'] : []),
-    ...(cmd.title !== undefined ? ['--title', cmd.title] : []),
-    ...cmd.message,
-  ];
-}
-
-export function buildOpenCodeCliEnv(dataRoot: string, password: string, baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const tuiRoot = path.join(dataRoot, 'runtime', 'cli-tui');
-  const env: NodeJS.ProcessEnv = { ...baseEnv };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return {
-    ...env,
-    XDG_CONFIG_HOME: path.join(tuiRoot, 'config'),
-    XDG_DATA_HOME: path.join(tuiRoot, 'data'),
-    XDG_CACHE_HOME: path.join(tuiRoot, 'cache'),
-    XDG_STATE_HOME: path.join(tuiRoot, 'state'),
-    OPENCODE_CONFIG_DIR: path.join(tuiRoot, 'config', 'opencode'),
-    OPENCODE_PASSWORD: password,
-    OPENCODE_SERVER_PASSWORD: password,
-    OPENCODE_CLIENT: 'ned-cli',
-    OPENCODE_DISABLE_AUTOUPDATE: '1',
-    OPENCODE_DISABLE_MODELS_FETCH: '1',
-    OPENCODE_CONFIG_PROJECT_DISABLE: '1',
-    OPENCODE_DISABLE_CLAUDE_CODE: '1',
-    OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: '1',
-    OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1',
-    DO_NOT_TRACK: '1',
-    OTEL_SDK_DISABLED: 'true',
-    HF_HUB_OFFLINE: '1',
-  };
 }
 
 export async function runCli(argv: readonly string[]): Promise<number> {
@@ -288,8 +239,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   }
 }
 
-const isMainEntry = typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module;
-if (isMainEntry && typeof process !== 'undefined' && Array.isArray(process.argv) && process.env.NED_CLI_NO_AUTORUN !== '1') {
+const isBuiltCliEntry = typeof NED_CLI_ENTRY !== 'undefined' && NED_CLI_ENTRY === true;
+if (isBuiltCliEntry && typeof process !== 'undefined' && Array.isArray(process.argv) && process.env.NED_CLI_NO_AUTORUN !== '1') {
   void runCli(process.argv.slice(2))
     .then(code => { process.exitCode = code; })
     .catch(error => {

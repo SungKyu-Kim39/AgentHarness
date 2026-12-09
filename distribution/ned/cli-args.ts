@@ -253,3 +253,55 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     message,
   };
 }
+
+export function buildOpenCodeCliArgs(cmd: Extract<CliCommand, { kind: 'tui' | 'run' }>, relayUrl: string): string[] {
+  if (cmd.kind === 'tui') {
+    return [
+      '--server', relayUrl,
+      ...(cmd.continueSession ? ['--continue'] : []),
+      ...(cmd.sessionId ? ['--session', cmd.sessionId] : []),
+      ...(cmd.prompt !== undefined ? ['--prompt', cmd.prompt] : []),
+    ];
+  }
+  return [
+    'run',
+    '--server', relayUrl,
+    ...(cmd.continueSession ? ['--continue'] : []),
+    ...(cmd.sessionId ? ['--session', cmd.sessionId] : []),
+    ...(cmd.fork ? ['--fork'] : []),
+    ...(cmd.model ? ['--model', cmd.model] : []),
+    ...(cmd.agent ? ['--agent', cmd.agent] : []),
+    ...(cmd.format ? ['--format', cmd.format] : []),
+    ...cmd.files.flatMap(file => ['--file', file]),
+    ...(cmd.thinking ? ['--thinking'] : []),
+    ...(cmd.archived ? ['--archived'] : []),
+    ...(cmd.title !== undefined ? ['--title', cmd.title] : []),
+    ...cmd.message,
+  ];
+}
+
+export function buildOpenCodeCliEnv(dataRoot: string, password: string, baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const tuiRoot = path.join(dataRoot, 'runtime', 'cli-tui');
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return {
+    ...env,
+    XDG_CONFIG_HOME: path.join(tuiRoot, 'config'),
+    XDG_DATA_HOME: path.join(tuiRoot, 'data'),
+    XDG_CACHE_HOME: path.join(tuiRoot, 'cache'),
+    XDG_STATE_HOME: path.join(tuiRoot, 'state'),
+    OPENCODE_CONFIG_DIR: path.join(tuiRoot, 'config', 'opencode'),
+    OPENCODE_PASSWORD: password,
+    OPENCODE_SERVER_PASSWORD: password,
+    OPENCODE_CLIENT: 'ned-cli',
+    OPENCODE_DISABLE_AUTOUPDATE: '1',
+    OPENCODE_DISABLE_MODELS_FETCH: '1',
+    OPENCODE_CONFIG_PROJECT_DISABLE: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1',
+    DO_NOT_TRACK: '1',
+    OTEL_SDK_DISABLED: 'true',
+    HF_HUB_OFFLINE: '1',
+  };
+}

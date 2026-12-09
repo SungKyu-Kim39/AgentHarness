@@ -12,7 +12,7 @@ import { AgentOwner } from '../distribution/ned/owner';
 import { Peer } from '../distribution/ned/rpc';
 import { CliRelay } from '../distribution/ned/cli-relay';
 import { PermissionPolicy } from '../distribution/ned/permission-policy';
-import { buildOpenCodeCliArgs, buildOpenCodeCliEnv } from '../distribution/ned/cli';
+import { buildOpenCodeCliArgs, buildOpenCodeCliEnv } from '../distribution/ned/cli-args';
 import { configSchema } from '../src/shared/contracts';
 import type { CliAttachResult } from '../distribution/ned/cli-policy';
 

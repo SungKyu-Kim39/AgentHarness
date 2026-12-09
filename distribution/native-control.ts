@@ -808,6 +808,13 @@ export class NativeRuntime {
         if (type !== 'session.execution.failed') this.onTurnComplete(sessionId);
       }
     };
+    const waitReconnect = () => new Promise<void>(resolve => {
+      if (abort.signal.aborted) { resolve(); return; }
+      const onAbort = () => { clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => { abort.signal.removeEventListener('abort', onAbort); resolve(); }, 1000);
+      timer.unref?.();
+      abort.signal.addEventListener('abort', onAbort, { once: true });
+    });
     const pump = async () => {
       while (!abort.signal.aborted && this.backend === backend) {
         try {
@@ -816,7 +823,7 @@ export class NativeRuntime {
             signal: abort.signal,
           });
           if (!response.ok || !response.body) {
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            await waitReconnect();
             continue;
           }
           const reader = response.body.getReader();
@@ -839,7 +846,7 @@ export class NativeRuntime {
           }
         } catch {
           if (abort.signal.aborted) break;
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          await waitReconnect();
         }
       }
     };

@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { parseCliArgs, formatCliHelp } from '../distribution/ned/cli-args';
-import { buildOpenCodeCliArgs, buildOpenCodeCliEnv } from '../distribution/ned/cli';
+import { parseCliArgs, formatCliHelp, buildOpenCodeCliArgs, buildOpenCodeCliEnv } from '../distribution/ned/cli-args';
 
 test('parseCliArgs parses TUI, run, host, and Orca flags accurately', () => {
   const base = path.resolve('/tmp/workspace');
