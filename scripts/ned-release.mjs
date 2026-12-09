@@ -5,9 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createPackage } from '@electron/asar';
 import { fileHash,verifyManifest } from './installer-audit.mjs';
-import { verifyBundledHost } from './ned-host-smoke.mjs';
+import { verifyBundledHost, verifyBundledCli } from './ned-host-smoke.mjs';
 import { updateReleaseLauncher, updateReleaseMcpNodeWorker, updateReleaseSupervisor } from './release-supervisor.mjs';
-import { isReleaseVersion, isGhidraVersion, isModernVersion, isWorkspaceToolsVersion } from './release-policy.mjs';
+import { isCliVersion, isReleaseVersion, isGhidraVersion, isModernVersion, isWorkspaceToolsVersion } from './release-policy.mjs';
 
 const json=async file=>JSON.parse(await readFile(file,'utf8'));
 const exists=file=>access(file).then(()=>true,()=>false);
@@ -134,6 +134,11 @@ export async function refreshReleaseHost(root,cache,staged,version,sourceCommit)
  await createPackage(app,path.join(staged,'resources/app.asar'));
  const resources=path.join(staged,'resources/ned');
  await cp(path.join(cache,'app/agent.cjs'),path.join(resources,'agent.cjs'));
+ let cliSmoke;
+ if(isCliVersion(version)){
+  await cp(path.join(cache,'app/cli.cjs'),path.join(resources,'cli.cjs'));
+  cliSmoke=verifyBundledCli(await readFile(path.join(resources,'cli.cjs')));
+ }
  await cp(path.join(cache,'app/ACP-THIRD-PARTY-NOTICES.txt'),path.join(resources,'licenses/ACP-THIRD-PARTY-NOTICES.txt'));
  await cp(path.join(root,'.cache/opencode/source/LICENSE'),path.join(resources,'licenses/OpenCode-MIT.txt'));
  await rm(path.join(resources,'skills'),{recursive:true,force:true});await cp(path.join(root,'vendor/skills'),path.join(resources,'skills'),{recursive:true});
@@ -155,7 +160,7 @@ export async function refreshReleaseHost(root,cache,staged,version,sourceCommit)
  if(isModernVersion(version))for(const file of ['egm-lock.json','studio-assets-lock.json',...(isWorkspaceToolsVersion(version)?['workspace-tools-lock.json','workspace-tools-node-lock.json']:[])])await cp(path.join(root,file),path.join(resources,'locks',file));
  for(const [from,to]of [['agent-desktop-lock.json','agent-desktop.json'],['ned-runtime-lock.json','zed.json'],['ned-acp-lock.json','acp.json'],['electron-runtime-lock.json','electron.json'],['desktop-runtime-lock.json','opencode.json']])await cp(path.join(root,from),path.join(resources,'locks',to));
  await cp(path.join(root,'release-runtime-lock.json'),path.join(resources,'locks/release-runtime.json'));
- const info={schemaVersion:1,product:'Ned',version,buildRevision:process.env.NED_BUILD_REVISION||undefined,sourceCommit,baselineRuntime:(await json(path.join(root,'release-runtime-lock.json'))).baseline,hostBuiltFromSource:true,acpBuiltFromPinnedSource:true,upstreamAcpSourceLockSha256:await fileHash(path.join(root,'ned-acp-lock.json')),buildDependencyLockSha256:await fileHash(path.join(root,'scripts/acp-build/package-lock.json')),hostModuleSmoke:smoke,windowsAcceptance:false};
+ const info={schemaVersion:1,product:'Ned',version,buildRevision:process.env.NED_BUILD_REVISION||undefined,sourceCommit,baselineRuntime:(await json(path.join(root,'release-runtime-lock.json'))).baseline,hostBuiltFromSource:true,acpBuiltFromPinnedSource:true,upstreamAcpSourceLockSha256:await fileHash(path.join(root,'ned-acp-lock.json')),buildDependencyLockSha256:await fileHash(path.join(root,'scripts/acp-build/package-lock.json')),hostModuleSmoke:smoke,...(cliSmoke?{cliModuleSmoke:cliSmoke}:{}),windowsAcceptance:false};
  await writeFile(path.join(resources,'build-info.json'),JSON.stringify(info,null,2)+'\n');
  return info;
 }

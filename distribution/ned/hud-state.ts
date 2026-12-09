@@ -8,6 +8,7 @@ export interface HudSessionDescriptor {
   id: string;
   project?: string;
   mode?: string;
+  origin?: 'zed' | 'cli';
   hooksConfigured?: boolean;
   subagents?: {
     running: number;
@@ -29,6 +30,7 @@ export interface HudSessionSnapshot {
   id: string;
   projectName?: string;
   mode: string;
+  origin?: 'zed' | 'cli';
   model: {
     name?: string;
     phase: 'idle' | 'waiting' | 'streaming' | 'compacting' | 'error';
@@ -281,6 +283,7 @@ export class HudTracker {
         id: descriptor.id,
         ...(descriptor.project ? { projectName: path.basename(descriptor.project) } : {}),
         mode: descriptor.mode ?? 'build',
+        ...(descriptor.origin ? { origin: descriptor.origin } : {}),
         model: {
           name: sessionPrimary?.model ?? usage?.model ?? state.defaultModelName,
           phase: sessionPhase,

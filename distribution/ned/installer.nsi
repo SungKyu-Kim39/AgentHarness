@@ -189,6 +189,9 @@ FunctionEnd
   StrCpy $5 "ok"
   !insertmacro NedCheckUnlocked "$INSTDIR\Ned.exe"
   ${If} $5 == "ok"
+    !insertmacro NedCheckUnlocked "$INSTDIR\bin\ned.exe"
+  ${EndIf}
+  ${If} $5 == "ok"
     !insertmacro NedCheckUnlocked "$INSTDIR\resources\zed\Zed.exe"
   ${EndIf}
   ${If} $5 == "ok"
@@ -204,7 +207,7 @@ FunctionEnd
     !insertmacro NedCheckUnlocked "$INSTDIR\resources\runtime\windows-x64\agent-desktop\agent-desktop.exe"
   ${EndIf}
   ${If} $5 == "locked"
-    MessageBox MB_OK|MB_ICONSTOP "Ned 또는 편집기가 실행 중입니다. Zed 편집기와 시스템 트레이의 Ned를 모두 종료한 뒤 ${ACTION_TEXT}를 다시 실행하세요. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Ned 또는 편집기가 실행 중입니다. Zed 편집기, 열려 있는 Ned CLI 터미널(또는 ned host stop), 시스템 트레이의 Ned를 모두 종료한 뒤 ${ACTION_TEXT}를 다시 실행하세요. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
@@ -230,6 +233,7 @@ FunctionEnd
   !insertmacro NedOwnedEntry "LICENSE.electron.txt"
   !insertmacro NedOwnedEntry "LICENSES.chromium.html"
   !insertmacro NedOwnedEntry "Ned.exe"
+  !insertmacro NedOwnedEntry "bin"
   !insertmacro NedOwnedEntry "chrome_100_percent.pak"
   !insertmacro NedOwnedEntry "chrome_200_percent.pak"
   !insertmacro NedOwnedEntry "d3dcompiler_47.dll"
@@ -403,6 +407,8 @@ Section "Ned"
   File /r "${NED_APP_DIR}\*"
   IfErrors install_failed
   IfFileExists "$INSTDIR\Ned.exe" 0 install_failed
+  IfFileExists "$INSTDIR\bin\ned.exe" 0 install_failed
+  IfFileExists "$INSTDIR\resources\ned\cli.cjs" 0 install_failed
   IfFileExists "$INSTDIR\resources\zed\Zed.exe" 0 install_failed
   IfFileExists "$INSTDIR\resources\zed\bin\zed.exe" 0 install_failed
   IfFileExists "$INSTDIR\resources\app.asar" 0 install_failed
@@ -443,6 +449,8 @@ Section "Ned"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ned" "UninstallString" '"$INSTDIR\Uninstall Ned.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ned" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ned" "NoRepair" 1
+  ; Update HKCU\Environment\Path via native UTF-16 Win32 helper (no 1024-char NSIS truncation).
+  ExecWait '"$INSTDIR\bin\ned.exe" --internal-path-add "$INSTDIR\bin"'
   CreateDirectory "$APPDATA\Ned"
   IfFileExists "$APPDATA\Ned\settings.enc.json" import_done
   IfFileExists "$APPDATA\L-Vibe\settings.enc.json" import_done
@@ -504,6 +512,9 @@ Section "Uninstall"
   ; A prior installation on another drive must not remove the active shortcuts.
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ned" "InstallLocation"
   ${If} $0 == $INSTDIR
+    ${If} ${FileExists} "$INSTDIR\bin\ned.exe"
+      ExecWait '"$INSTDIR\bin\ned.exe" --internal-path-remove "$INSTDIR\bin"'
+    ${EndIf}
     Delete "$DESKTOP\Ned.lnk"
     RMDir /r "$SMPROGRAMS\Ned"
     DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ned"

@@ -39,6 +39,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 .chip.rea{background:#4c1d95;color:#ede9fe}
 .chip.plan{background:#1e3a5f;color:#dbeafe}
 .chip.full{background:#3f2e12;color:#fde68a}
+.chip.cli{background:#164e63;color:#a5f3fc}
 .chip.active{background:#163829;color:#86efac}
 .close{-webkit-app-region:no-drag;border:none;background:transparent;color:#94a3b8;font-size:14px;line-height:1;padding:2px 5px;border-radius:4px;cursor:pointer;flex-shrink:0}
 .close:hover{background:#2a3142;color:#fff}
@@ -80,10 +81,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
   </div>
   <div id="sessionList" class="sessions"></div>
   <div class="bottom">
-    <span id="subagents" class="metric">하위 <strong>0</strong></span>
-    <span id="edits" class="metric">변경 <strong>0</strong></span>
-    <span id="hook" class="metric">훅 <strong>미설정</strong></span>
-    <span id="knowledge" class="metric">기억 <strong>대기</strong></span>
+    <span id="subagents" class="metric">Subagent <strong>0</strong></span>
+    <span id="edits" class="metric">수정 파일 <strong>0</strong></span>
+    <span id="hook" class="metric">Hook <strong>미설정</strong></span>
+    <span id="knowledge" class="metric">지식 <strong>대기</strong></span>
   </div>
 </div>
 <script nonce="${nonce}">
@@ -148,6 +149,13 @@ function renderSessionRow(item, single) {
   dot.className = 'dot sm ' + phase;
   left.append(dot);
 
+  if (item.origin === 'cli') {
+    const cliChip = document.createElement('span');
+    cliChip.className = 'chip cli';
+    cliChip.textContent = 'CLI';
+    left.append(cliChip);
+  }
+
   const proj = document.createElement('span');
   proj.className = 'proj';
   proj.textContent = item.projectName || '세션';
@@ -198,11 +206,11 @@ function renderSessionRow(item, single) {
   metaLeft.className = 'row-meta-left';
   const sa = item.subagents || { running: 0, queued: 0, unconfirmed: 0 };
   metaLeft.append(
-    makeMetaItem('하위', sa.running + (sa.queued ? '+' + sa.queued : ''), sa.running > 0 ? 'ok' : ''),
-    makeMetaItem('변경', String(item.editedFiles || 0), item.editedFiles > 0 ? 'ok' : ''),
+    makeMetaItem('Subagent', sa.running + (sa.queued ? '+' + sa.queued : ''), sa.running > 0 ? 'ok' : ''),
+    makeMetaItem('수정 파일', String(item.editedFiles || 0), item.editedFiles > 0 ? 'ok' : ''),
   );
   const hk = hookLabel(item.hookStatus || item.lastHook?.status);
-  const hookSpan = makeMetaItem('훅', hk.text, hk.cls);
+  const hookSpan = makeMetaItem('Hook', hk.text, hk.cls);
   if (item.lastHook?.name) hookSpan.title = item.lastHook.name + ' (' + item.lastHook.file + ')';
   meta.append(metaLeft, hookSpan);
 
@@ -246,12 +254,12 @@ function render(data) {
   list.scrollTop = prevScroll;
 
   const sa = data.subagents || { running: 0, queued: 0, unconfirmed: 0 };
-  setMetric($('subagents'), '하위', sa.running + (sa.queued ? '+' + sa.queued : ''), sa.running > 0 ? 'ok' : '');
-  setMetric($('edits'), '변경', String(data.editedFiles || 0), (data.editedFiles || 0) > 0 ? 'ok' : '');
+  setMetric($('subagents'), 'Subagent', sa.running + (sa.queued ? '+' + sa.queued : ''), sa.running > 0 ? 'ok' : '');
+  setMetric($('edits'), '수정 파일', String(data.editedFiles || 0), (data.editedFiles || 0) > 0 ? 'ok' : '');
   const hk = hookLabel(data.hookStatus || data.lastHook?.status);
-  setMetric($('hook'), '훅', hk.text, hk.cls);
+  setMetric($('hook'), 'Hook', hk.text, hk.cls);
   const kText = knowledgeLabel(data.knowledge);
-  setMetric($('knowledge'), '기억', kText, data.knowledge?.status === 'error' ? 'fail' : data.knowledge?.status === 'ready' ? 'ok' : '');
+  setMetric($('knowledge'), '지식', kText, data.knowledge?.status === 'error' ? 'fail' : data.knowledge?.status === 'ready' ? 'ok' : '');
 }
 $('closeBtn').onclick = () => { if (window.nedHud?.close) void window.nedHud.close(); };
 if (window.nedHud) {

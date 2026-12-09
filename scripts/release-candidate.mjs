@@ -4,7 +4,7 @@ import {readFile,writeFile,mkdir,cp,stat,appendFile,access} from 'node:fs/promis
 import path from 'node:path';
 import {fileHash} from './installer-audit.mjs';
 import {sourceEditorInputs} from './ned-source-editor.mjs';
-import {isActionsTransportVersion,isRebuiltEditorReusable,isSupportedReleaseVersion,isValidRevision,pinnedEditorRevision} from './release-policy.mjs';
+import {isActionsTransportVersion,isCliVersion,isRebuiltEditorReusable,isSupportedReleaseVersion,isValidRevision,pinnedEditorRevision} from './release-policy.mjs';
 const root=path.resolve(import.meta.dirname,'..');
 const branch=process.env.GITHUB_REF_NAME;
 const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:root,stdio:'inherit',...options});
@@ -38,7 +38,7 @@ if(mode==='candidate'){
  const reuseEditor=isRebuiltEditorReusable(version,revision);
  if(editor.conclusion!=='success'||editor.path!=='.github/workflows/windows-offline-smoke.yml'||(!reuseEditor&&editor.head_branch!==branch))throw Error('Unverified editor build');
  if(reuseEditor)run('git',['merge-base','--is-ancestor',editor.head_sha,'HEAD']);
- run('git',['diff','--exit-code',editor.head_sha,'HEAD','--','scripts/patch-ned-editor.mjs','scripts/ned-editor-version.mjs','scripts/release-policy.mjs','ned-editor-source-lock.json','assets/ned-icon.png','package.json']);
+ run('git',['diff','--exit-code',editor.head_sha,'HEAD','--','scripts/patch-ned-editor.mjs','scripts/ned-editor-version.mjs','scripts/release-policy.mjs','ned-editor-source-lock.json','assets/ned-icon.png','package.json',...(isCliVersion(version)?['distribution/ned/cli-launcher/main.rs']:[])]);
  const editorArtifacts=gh(['api',`repos/${process.env.GH_REPO}/actions/runs/${editorRun}/artifacts`]).artifacts.filter(item=>!item.expired);
  const artifactName=value=>`ned-editor-${value}-${editor.head_sha}`;
  // This patched editor ran before the source-build job exported build_revision.
@@ -54,7 +54,8 @@ if(mode==='candidate'){
   editorBuild.releaseRevision=editorRevision;
   editorBuild.compiledArtifactVersion=compiledArtifactVersion;
  }
- for(const filename of [value=>`Ned-editor-${value}.exe`,value=>`zed-ned-editor-source-v1.31.0-${value}.tar.gz`]){
+ const editorFilenames=[value=>`Ned-editor-${value}.exe`,value=>`zed-ned-editor-source-v1.31.0-${value}.tar.gz`,...(isCliVersion(version)?[value=>`Ned-cli-${value}.exe`]:[])];
+ for(const filename of editorFilenames){
   const compiled=filename(compiledArtifactVersion),pinned=filename(editorArtifactVersion);
   const item=editorBuild.files.find(record=>record.name===compiled);
   if(!item)throw Error('Editor artifact manifest does not include '+compiled);

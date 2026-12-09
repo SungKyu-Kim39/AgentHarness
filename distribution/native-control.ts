@@ -8,7 +8,7 @@ import { ModelGateway } from '../src/main/model-gateway';
 import { OpenVikingService } from '../src/main/openviking';
 import { resolveConfiguredModel, type Proposal, type AgentConfig } from '../src/shared/contracts';
 import { HostTools, hostTools, type EditDecision } from './host-tools';
-import { SidecarProxy } from './sidecar-proxy';
+import { SidecarProxy, isDirectoryWithinScope, type CliProxyHooks } from './sidecar-proxy';
 import { managedResource } from './ned/resources';
 import { koreanInstructions } from './ned/editor-instructions';
 import {Subagents,subagentReadTools,goldfishReadTools,type SubagentRole} from './subagents';
@@ -20,7 +20,9 @@ import { SessionMemoryManager, resolveMemoryPolicy, type OpenCodeSessionMessage 
 import { UserMcp } from './user-mcp';
 import { UserMcpHttp } from './user-mcp-http';
 import { UserMcpStdio } from './user-mcp-stdio';
+import { mcpPromptWithTicket, userMcpCommandPattern } from '../src/shared/user-mcp';
 import { HudTracker, type HudSnapshot } from './ned/hud-state';
+import type { CliClientContext, SessionExecutionPolicy } from './ned/cli-policy';
 
 export interface Credentials { url: string; password: string }
 export interface ModelBinding { provider: string; name: string; id: string; gateway: ModelGateway }
@@ -95,7 +97,13 @@ export class NativeRuntime {
   private tools?: HostTools;
   private proxy?: SidecarProxy;
   private projects = new Set<string>();
+  private ephemeralProjects = new Map<string, number>();
   private attachedProjects = new Map<string, string>();
+  private sessionPolicies = new Map<string, SessionExecutionPolicy>();
+  private cliClientsByToken = new Map<string, CliClientContext>();
+  private cliClientsById = new Map<string, CliClientContext>();
+  private eventAbort?: AbortController;
+  private completedCliTurns = new Set<string>();
   private exit?: Promise<void>;
   private queue: Promise<unknown> = Promise.resolve();
   private engineConfig = '';
@@ -159,13 +167,14 @@ export class NativeRuntime {
             if (!session) return undefined;
             const ownerSession = parent ?? session;
             const project = this.attachedProjects.get(ownerSession);
-            if (!project || !this.projects.has(project)) return undefined;
+            if (!project || !this.isProjectAllowed(project)) return undefined;
             if (JSON.stringify(Array.isArray(messages) ? messages.filter((item: any) => item.role === 'system') : []).includes('NED_EGM_GOLDFISH_V1')) return undefined;
+            const policy = this.sessionPolicies.get(ownerSession);
             const reaNotice = reaModeGuidance(messages, this.currentSessionMode(ownerSession));
             const [methodologyNotice, skillsGuidance, memoryGuidance] = await Promise.all([
               methodologyGuidance(project),
               this.tools ? automaticSkillContext(this.tools.skills, messages, bytes < 1024 * 1024 ? 6500 : 0, project) : Promise.resolve(undefined),
-              this.memory ? this.memory.recallContext(messages, bytes, session) : Promise.resolve(undefined),
+              this.memory && !policy?.disableMemory ? this.memory.recallContext(messages, bytes, session) : Promise.resolve(undefined),
             ]);
             const parts = [reaNotice, methodologyNotice, skillsGuidance, memoryGuidance].filter((part): part is string => !!part);
             return parts.length ? parts.join('\n\n') : undefined;
@@ -177,7 +186,7 @@ export class NativeRuntime {
           }, async session => {
             const selected = this.userMcp.modelTools(session, undefined);
             const project = this.attachedProjects.get(session);
-            if (!selected || !project || !this.projects.has(project)) return undefined;
+            if (!selected || !project || !this.isProjectAllowed(project)) return undefined;
             if (await this.sessionRequest(session).catch(() => undefined) !== selected.requestID) return undefined;
             const current = this.userMcp.modelTools(session, undefined);
             return current?.grant === selected.grant ? current : undefined;
@@ -203,9 +212,15 @@ export class NativeRuntime {
         if (!await this.approveOperation('격리 git worktree 샌드박스 생성', `프로젝트: ${project}\n라벨: ${label}`, signal)) throw new Error('worktree 생성을 취소했습니다.');
         return this.tools!.worktrees.create(project, label, signal);
       }, (project, id) => this.tools!.worktrees.discard(project, id), role => this.resolveSubagentRoleModel(role), () => this.hud.emit());await this.subagents.load();
-      this.tools = new HostTools(this.root, this.resources, { sessionScope:(session,tool,args)=>this.subagents!.scope(session,tool,args),subagents:this.subagents,project: id => this.sessionProject(id), request: id => this.sessionRequest(id), permissionSignal: () => this.permissions?.signal, fullAccess: () => this.permissions?.mode === 'full', sessionMode: id => this.currentSessionMode(id), toolRequested: (session, name, extraContext) => specializedToolRequested(name, [...(this.turnHistory.get(session) ?? []), extraContext ?? ''].filter(Boolean).join('\n'), this.isReaSession(session)), approve: (message, detail, signal) => this.approveOperation(redactor.text(message), redactor.text(detail), signal), approveExplicit: (message, detail, signal) => this.approveExplicitOperation(redactor.text(message), redactor.text(detail), signal), approveEdit: (message, detail, signal) => this.approveFile(redactor.text(message), redactor.text(detail), signal), knowledge: () => this.knowledge, redactor, validateEdit: (session, project, proposal, signal) => this.editorCheck?.(session, project, proposal, signal) ?? Promise.resolve(),
-        choosePython: (project, environments, signal) => this.pythonSelector ? this.pythonSelector(project, environments, signal) : Promise.reject(new Error('Python 환경 선택창을 사용할 수 없습니다.')),
-        locateConda: (project, signal) => this.condaLocator ? this.condaLocator(project, signal) : Promise.resolve(undefined),
+      this.tools = new HostTools(this.root, this.resources, { sessionScope:(session,tool,args)=>this.subagents!.scope(session,tool,args),sessionPolicy:id=>this.sessionPolicies.get(id),subagents:this.subagents,project: id => this.sessionProject(id), request: id => this.sessionRequest(id), permissionSignal: () => this.permissions?.signal, fullAccess: () => this.effectivePermissionForCall() === 'full', sessionMode: id => this.currentSessionMode(id), toolRequested: (session, name, extraContext) => specializedToolRequested(name, [...(this.turnHistory.get(session) ?? []), extraContext ?? ''].filter(Boolean).join('\n'), this.isReaSession(session)), approve: (message, detail, signal) => this.approveOperation(redactor.text(message), redactor.text(detail), signal), approveExplicit: (message, detail, signal) => this.approveExplicitOperation(redactor.text(message), redactor.text(detail), signal), approveEdit: (message, detail, signal) => this.approveFile(redactor.text(message), redactor.text(detail), signal), knowledge: () => this.knowledge, redactor, validateEdit: (session, project, proposal, signal) => this.editorCheck?.(session, project, proposal, signal) ?? Promise.resolve(),
+        choosePython: (project, environments, signal) => {
+          if (this.activeCallPolicy()?.nonInteractive) return Promise.reject(new Error('CLI --non-interactive 모드에서는 Python 환경 선택창을 열 수 없습니다.'));
+          return this.pythonSelector ? this.pythonSelector(project, environments, signal) : Promise.reject(new Error('Python 환경 선택창을 사용할 수 없습니다.'));
+        },
+        locateConda: (project, signal) => {
+          if (this.activeCallPolicy()?.nonInteractive) return Promise.resolve(undefined);
+          return this.condaLocator ? this.condaLocator(project, signal) : Promise.resolve(undefined);
+        },
         pythonConfig: () => this.config?.python,
         userMcp: this.userMcp,
         batchRecovered: () => this.scanBatchJournals(),
@@ -250,7 +265,7 @@ export class NativeRuntime {
     }
     const batches = [];
     for (const batch of incomplete) {
-      const entries = (this.projects.has(batch.project)
+      const entries = (this.isProjectAllowed(batch.project)
         ? await inspectBatchRecovery(batch, new ProjectFiles(batch.project), path.join(this.root, 'snapshots'))
         : batch.entries.map(entry => ({ ...entry, state: 'unavailable' })))
         .map(({ path, operation, snapshotId, state }) => ({ path, operation, snapshotId, state, applied: state === 'applied' }));
@@ -290,21 +305,110 @@ export class NativeRuntime {
     await this.permissions.set(mode, expectedRevision);
     this.hud.emit();
   }
+  private activeCallPolicy(): SessionExecutionPolicy | undefined {
+    const ctx = this.tools?.currentCallContext();
+    return ctx ? this.sessionPolicies.get(ctx.session) : undefined;
+  }
+  private effectivePermissionForCall(): 'ask' | 'edits' | 'full' {
+    const policy = this.activeCallPolicy();
+    return policy?.permissionMode ?? this.permissions?.mode ?? 'ask';
+  }
+  private decorateApprovalMessage(message: string): string {
+    const ctx = this.tools?.currentCallContext();
+    const policy = ctx ? this.sessionPolicies.get(ctx.session) : undefined;
+    if (policy?.origin !== 'cli') return message;
+    const label = policy.projectName ?? (ctx ? path.basename(ctx.project) : 'CLI');
+    return `[CLI · ${label}] ${message}`;
+  }
   approveOperation(message: string, detail: string, signal?: AbortSignal) {
     if (this.approvalsPaused || signal?.aborted) return Promise.resolve(false);
-    return this.permissions ? this.permissions.decide('effect', signal, true, combined => this.approve(message, detail, combined)) : this.approve(message, detail, signal);
+    const policy = this.activeCallPolicy();
+    const decorated = this.decorateApprovalMessage(message);
+    if (policy?.permissionMode !== undefined) {
+      if (policy.permissionMode === 'full') return Promise.resolve(true);
+      if (policy.nonInteractive) return Promise.resolve(false);
+      return this.approve(decorated, detail, signal);
+    }
+    if (policy?.nonInteractive) {
+      return Promise.resolve(this.permissions?.mode === 'full');
+    }
+    return this.permissions ? this.permissions.decide('effect', signal, true, combined => this.approve(decorated, detail, combined)) : this.approve(decorated, detail, signal);
   }
   private approveExplicitOperation(message: string, detail: string, signal?: AbortSignal) {
     if (this.approvalsPaused || signal?.aborted) return Promise.resolve(false);
-    return this.approve(message, detail, signal);
+    if (this.activeCallPolicy()?.nonInteractive) return Promise.resolve(false);
+    return this.approve(this.decorateApprovalMessage(message), detail, signal);
   }
   private approveFile(message: string, detail: string, signal?: AbortSignal): Promise<EditDecision> {
     if (this.approvalsPaused || signal?.aborted) return Promise.resolve({ approved: false, autoApproveRequest: false });
-    const prompt = async (combined?: AbortSignal) => this.approveEdit ? this.approveEdit(message, detail, combined) : { approved: await this.approve(message, detail, combined), autoApproveRequest: false };
+    const policy = this.activeCallPolicy();
+    const decorated = this.decorateApprovalMessage(message);
+    const prompt = async (combined?: AbortSignal) => this.approveEdit ? this.approveEdit(decorated, detail, combined) : { approved: await this.approve(decorated, detail, combined), autoApproveRequest: false };
+    if (policy?.permissionMode !== undefined) {
+      if (policy.permissionMode === 'full' || policy.permissionMode === 'edits') {
+        return Promise.resolve({ approved: true, autoApproveRequest: false });
+      }
+      if (policy.nonInteractive) return Promise.resolve({ approved: false, autoApproveRequest: false });
+      return prompt(signal);
+    }
+    if (policy?.nonInteractive) {
+      const mode = this.permissions?.mode ?? 'ask';
+      return Promise.resolve({ approved: mode === 'full' || mode === 'edits', autoApproveRequest: false });
+    }
     return this.permissions ? this.permissions.decide('edit', signal, { approved: true, autoApproveRequest: false }, prompt) : prompt(signal);
   }
   async activateEditScope(session: string) { this.tools?.activateEditScope(session,await this.sessionProject(session)); }
-  revokeEditApproval() { this.tools?.revokeEditApproval(); }
+  revokeEditApproval(session?: string) { this.tools?.revokeEditApproval(session); }
+  downgradeCliOverridesToAsk() {
+    for (const client of this.cliClientsById.values()) {
+      client.policy.permissionMode = 'ask';
+    }
+    for (const [session, policy] of this.sessionPolicies.entries()) {
+      if (policy.origin === 'cli') {
+        policy.permissionMode = 'ask';
+        this.tools?.revokeEditApproval(session);
+      }
+    }
+    this.hud.emit();
+  }
+  registerCliClient(client: CliClientContext) {
+    this.cliClientsByToken.set(client.clientToken, client);
+    this.cliClientsById.set(client.clientId, client);
+    this.acquireEphemeralProject(client.cwd);
+    this.hud.emit();
+  }
+  unregisterCliClient(clientId: string) {
+    const client = this.cliClientsById.get(clientId);
+    if (!client) return;
+    this.cliClientsById.delete(clientId);
+    this.cliClientsByToken.delete(client.clientToken);
+    for (const session of [...client.sessions]) {
+      this.sessionPolicies.delete(session);
+    }
+    client.sessions.clear();
+    this.releaseEphemeralProject(client.cwd);
+    this.hud.emit();
+  }
+  getCliClientByToken(token: string): CliClientContext | undefined {
+    return this.cliClientsByToken.get(token);
+  }
+  getSessionPolicy(session: string): SessionExecutionPolicy | undefined {
+    return this.sessionPolicies.get(session);
+  }
+  bindCliSession(session: string, client: CliClientContext, mode?: string) {
+    client.sessions.add(session);
+    this.sessionPolicies.set(session, client.policy);
+    this.onSessionActivated(session, client.cwd, mode);
+    if (client.policy.disableMemory) {
+      void this.memory?.stopSessionMemory(session).catch(() => {});
+    }
+  }
+  cliClientCount() { return this.cliClientsById.size; }
+  cliSessionCount() {
+    let count = 0;
+    for (const policy of this.sessionPolicies.values()) if (policy.origin === 'cli') count++;
+    return count;
+  }
   status() { return { models: this.models.map(m => ({ name: m.name, id: m.id })), knowledge: this.knowledge?.state(), memory: this.memory?.policy(), incompleteBatches: this.incompleteBatchCount }; }
   hudSnapshot(): HudSnapshot {
     const subagentsByParent = this.subagents?.summaryByParent() ?? {};
@@ -312,6 +416,7 @@ export class NativeRuntime {
       id,
       project,
       mode: this.currentSessionMode(id),
+      origin: this.sessionPolicies.get(id)?.origin === 'cli' ? ('cli' as const) : ('zed' as const),
       hooksConfigured: this.tools?.hasConfiguredHooks(project) ?? false,
       subagents: subagentsByParent[id] ?? { running: 0, queued: 0, unconfirmed: 0 },
     }));
@@ -356,6 +461,15 @@ export class NativeRuntime {
     return selected;
   }
   isProjectAuthorized(directory: string) { return this.projects.has(directory); }
+  isProjectAllowed(directory: string) { return this.projects.has(directory) || this.ephemeralProjects.has(directory); }
+  acquireEphemeralProject(directory: string) {
+    this.ephemeralProjects.set(directory, (this.ephemeralProjects.get(directory) ?? 0) + 1);
+  }
+  releaseEphemeralProject(directory: string) {
+    const next = (this.ephemeralProjects.get(directory) ?? 0) - 1;
+    if (next <= 0) this.ephemeralProjects.delete(directory);
+    else this.ephemeralProjects.set(directory, next);
+  }
   async authorizeProject(directory: string) {
     const selected = await this.canonicalProject(directory);
     this.projects.add(selected); await atomicJSON(path.join(this.root, 'approved-projects.json'), [...this.projects]);
@@ -402,22 +516,24 @@ export class NativeRuntime {
 
   private isReaSession(session: string): boolean {
     const project = this.attachedProjects.get(session);
-    return !!project && this.projects.has(project) && !this.modeUpdates.has(session) && isReaMode(this.currentSessionMode(session));
+    return !!project && this.isProjectAllowed(project) && !this.modeUpdates.has(session) && isReaMode(this.currentSessionMode(session));
   }
 
   async setTurnText(session: string, text: string) {
     this.hud.onSessionTouched(session);
     if (/^\s*\/compact(?:\s|$)/i.test(text) || isCompactionPrompt(text)) return;
-    await this.memory?.onUserPrompt(session, text);
+    if (!this.sessionPolicies.get(session)?.disableMemory) {
+      await this.memory?.onUserPrompt(session, text);
+    }
     const request = text.slice(0, 16000);
     const continuing = isContinuationTurn(request);
     const project = this.attachedProjects.get(session);
     const existingHistory = this.turnHistory.get(session);
-    if (project && this.projects.has(project) && !this.sessionModes.has(session) && !this.modeUpdates.has(session) && this.backend) {
+    if (project && this.isProjectAllowed(project) && !this.sessionModes.has(session) && !this.modeUpdates.has(session) && this.backend) {
       await this.refreshSessionMode(session).catch(() => {});
     }
     let recoveredAnchor: string | undefined;
-    if (project && this.projects.has(project) && continuing && !existingHistory?.length) {
+    if (project && this.isProjectAllowed(project) && continuing && !existingHistory?.length) {
       recoveredAnchor = await this.previousSessionAnchor(session).catch(() => undefined);
     }
     if (project !== this.attachedProjects.get(session)) return;
@@ -447,18 +563,28 @@ export class NativeRuntime {
     if (mode) this.setSessionMode(session, mode);
     void this.tools?.refreshConfiguredHooks(project);
     this.hud.onSessionActivated(session);
-    this.memory?.onSessionActivated(session);
+    if (!this.sessionPolicies.get(session)?.disableMemory) {
+      this.memory?.onSessionActivated(session);
+    }
   }
-  onTurnComplete(session: string) { this.memory?.onTurnComplete(session); }
+  onTurnComplete(session: string) {
+    if (this.sessionPolicies.get(session)?.disableMemory) return;
+    this.memory?.onTurnComplete(session);
+  }
   onSessionDisconnected(session: string, deleted = false) {
+    const policy = this.sessionPolicies.get(session);
     this.userMcp.finish(session);
     this.attachedProjects.delete(session);
     this.turnHistory.delete(session);
     this.sessionModes.delete(session);
     this.modeUpdates.delete(session);
+    this.sessionPolicies.delete(session);
+    if (policy?.clientId) {
+      this.cliClientsById.get(policy.clientId)?.sessions.delete(session);
+    }
     this.hud.onSessionDisconnected(session);
     if (deleted) void this.memory?.stopSessionMemory(session).catch(() => {});
-    else this.memory?.onSessionDisconnected(session);
+    else if (!policy?.disableMemory) this.memory?.onSessionDisconnected(session);
   }
   async releaseSession(session: string, deleted: boolean) {
     this.onSessionDisconnected(session, deleted);
@@ -546,8 +672,183 @@ export class NativeRuntime {
     const document = await response.json(); const directory = document.data?.location?.directory;
     if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw new Error('프로젝트 범위를 확인할 수 없습니다.');
     const selected = await realpath(directory);
-    if (!this.projects.has(selected)) throw new Error('프로젝트 메뉴에서 이 폴더를 다시 선택하여 접근 범위를 확인하세요.');
+    if (!this.isProjectAllowed(selected)) throw new Error('프로젝트 메뉴에서 이 폴더를 다시 선택하여 접근 범위를 확인하세요.');
     return { project: selected, mode: normalizeConversationMode(document.data?.agent) };
+  }
+  private createCliProxyHooks(): CliProxyHooks {
+    return {
+      resolveClient: token => this.cliClientsByToken.get(token),
+      listCommands: async client => {
+        const commands: Array<{ name: string; description?: string }> = [];
+        if (this.tools) {
+          for (const entry of await this.tools.skills.userCatalog(client.cwd).catch(() => [])) {
+            commands.push({
+              name: 'skill-' + entry.id,
+              description: (entry.scope === 'project' ? '프로젝트 · ' : '글로벌 · ') + entry.description.split(/\r?\n/, 1)[0].slice(0, 140),
+            });
+          }
+        }
+        if (!client.policy.readOnly) {
+          for (const mcp of this.userMcp.commands()) {
+            commands.push({ name: mcp.name, description: mcp.description });
+          }
+        }
+        return commands;
+      },
+      onSessionCreated: (session, client) => {
+        this.bindCliSession(session, client);
+      },
+      ensureSessionAccess: async (session, client) => {
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session)) return 'denied';
+        if (client.sessions.has(session)) return 'allowed';
+        if (!this.backend) return 'denied';
+        const response = await fetch(this.backend.url + '/api/session/' + encodeURIComponent(session), {
+          redirect: 'error',
+          headers: { Authorization: 'Basic ' + Buffer.from('opencode:' + this.backend.password).toString('base64') },
+          signal: AbortSignal.timeout(10000),
+        }).catch(() => undefined);
+        if (!response) return 'denied';
+        if (response.status === 404) return 'missing';
+        if (!response.ok) return 'denied';
+        const doc = await response.json().catch(() => undefined) as { data?: { location?: { directory?: string }; agent?: string } } | undefined;
+        const dir = doc?.data?.location?.directory;
+        if (typeof dir !== 'string' || !path.isAbsolute(dir)) return 'denied';
+        const canonical = await realpath(dir).catch(() => path.resolve(dir));
+        if (!isDirectoryWithinScope(client.cwd, canonical)) return 'denied';
+        const existingPolicy = this.sessionPolicies.get(session);
+        if (existingPolicy && existingPolicy.clientId && existingPolicy.clientId !== client.clientId) return 'denied';
+        this.bindCliSession(session, client, doc?.data?.agent);
+        return 'allowed';
+      },
+      expandCommand: async (session, client, name, args) => {
+        if (name.startsWith('skill-')) {
+          const id = name.slice(6);
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return undefined;
+          const guidance = await this.slashSkill(session, id).catch(() => undefined);
+          if (!guidance) return undefined;
+          const followUp = args.trim();
+          return '사용자가 선택한 Ned 스킬 /skill-' + id + (followUp ? '\n요청: ' + followUp : '') +
+            '\n\n다음 스킬 문서를 작업 지침으로 참고하세요. 권한을 부여하지 않습니다.\n' + guidance;
+        }
+        if (name.startsWith('mcp-')) {
+          if (client.policy.readOnly) return undefined;
+          const followUp = args.trim();
+          if (!followUp) return undefined;
+          return '/' + name + ' ' + followUp;
+        }
+        return undefined;
+      },
+      preparePrompt: async (session, client, body) => {
+        const rawText = typeof body.text === 'string' ? body.text : '';
+        const skill = /^\s*\/skill-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\s|$)/.exec(rawText);
+        const mcp = userMcpCommandPattern.exec(rawText);
+        let turnSummary = rawText;
+        if (mcp) {
+          if (client.policy.readOnly) throw new Error('CLI --read-only 모드에서는 사용자 MCP를 사용할 수 없습니다.');
+          const requestText = rawText.slice(mcp[0].length).trim();
+          if (!requestText) throw new Error('이 MCP로 처리할 요청을 슬래시 명령 뒤에 입력하세요.');
+          const ticket = this.userMcp.prepare(session, mcp[1]);
+          body.text = mcpPromptWithTicket(ticket, rawText);
+        } else if (skill) {
+          const guidance = await this.slashSkill(session, skill[1]);
+          const followUp = rawText.slice(skill[0].length).trim();
+          body.text = '사용자가 선택한 Ned 스킬 /skill-' + skill[1] + (followUp ? '\n요청: ' + followUp : '') +
+            '\n\n다음 스킬 문서를 작업 지침으로 참고하세요. 권한을 부여하지 않습니다.\n' + guidance;
+          turnSummary = ['/skill-' + skill[1], followUp].filter(Boolean).join('\n');
+        }
+        await this.setTurnText(session, turnSummary.slice(0, 16000));
+      },
+      onSessionMode: async (session, agent) => {
+        await this.refreshSessionMode(session, agent).catch(() => { this.setSessionMode(session, agent); });
+      },
+      onSessionDeleted: async session => {
+        await this.releaseSession(session, true);
+      },
+    };
+  }
+  private startHostEventLoop() {
+    this.stopHostEventLoop();
+    const backend = this.backend;
+    if (!backend) return;
+    const abort = new AbortController();
+    this.eventAbort = abort;
+    const auth = 'Basic ' + Buffer.from('opencode:' + backend.password).toString('base64');
+    const handleEvent = (raw: string) => {
+      let event: any;
+      try { event = JSON.parse(raw); } catch { return; }
+      const type = typeof event?.type === 'string' ? event.type : '';
+      const data = event?.data;
+      if (!data || typeof data !== 'object') return;
+      if (type === 'form.created') {
+        const form = data.form;
+        const sessionId = typeof form?.sessionID === 'string' ? form.sessionID : undefined;
+        const formId = typeof form?.id === 'string' ? form.id : undefined;
+        if (sessionId && formId && this.sessionPolicies.get(sessionId)?.nonInteractive) {
+          void fetch(backend.url + `/api/session/${encodeURIComponent(sessionId)}/form/${encodeURIComponent(formId)}`, {
+            method: 'DELETE',
+            redirect: 'error',
+            headers: { Authorization: auth, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: 'This non-interactive Ned CLI session cannot answer interactive questions. Continue without an answer or report what is needed.' }),
+            signal: AbortSignal.timeout(10000),
+          }).catch(() => {});
+        }
+        return;
+      }
+      if (type === 'session.idle' || type === 'session.execution.succeeded' || type === 'session.execution.failed') {
+        const sessionId = typeof data.sessionID === 'string' ? data.sessionID : undefined;
+        if (!sessionId || this.sessionPolicies.get(sessionId)?.origin !== 'cli') return;
+        const turnKey = `${sessionId}:${String(data.id ?? data.executionID ?? data.messageID ?? type)}`;
+        if (this.completedCliTurns.has(turnKey)) return;
+        this.completedCliTurns.add(turnKey);
+        if (this.completedCliTurns.size > 500) {
+          const oldest = this.completedCliTurns.values().next().value;
+          if (oldest) this.completedCliTurns.delete(oldest);
+        }
+        this.userMcp.finish(sessionId);
+        if (type !== 'session.execution.failed') this.onTurnComplete(sessionId);
+      }
+    };
+    const pump = async () => {
+      while (!abort.signal.aborted && this.backend === backend) {
+        try {
+          const response = await fetch(backend.url + '/api/event', {
+            headers: { Authorization: auth, Accept: 'text/event-stream', 'Accept-Encoding': 'identity' },
+            signal: abort.signal,
+          });
+          if (!response.ok || !response.body) {
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            continue;
+          }
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let eventData: string[] = [];
+          while (!abort.signal.aborted) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() ?? '';
+            for (const line of lines) {
+              if (line === '') {
+                if (eventData.length) { handleEvent(eventData.join('\n')); eventData = []; }
+              } else if (line.startsWith('data:')) {
+                eventData.push(line.slice(5).trimStart());
+              }
+            }
+          }
+        } catch {
+          if (abort.signal.aborted) break;
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+    };
+    void pump();
+  }
+  private stopHostEventLoop() {
+    this.eventAbort?.abort();
+    this.eventAbort = undefined;
+    this.completedCliTurns.clear();
   }
   private environment(password: string): NodeJS.ProcessEnv {
     const runtime = path.join(this.root, 'runtime');
@@ -614,8 +915,9 @@ export class NativeRuntime {
             if (body) this.userMcp.begin(id, body);
             this.tools?.resumeSession(id);
           },
-        });
+        }, this.createCliProxyHooks());
         this.current = await this.proxy.start();
+        this.startHostEventLoop();
         void this.memory?.flushPendingCommits().catch(() => {});
         return this.current;
       } catch (error) { await this.stopEngine(); throw error; }
@@ -623,6 +925,7 @@ export class NativeRuntime {
     this.queue = operation.catch(() => {}); return operation;
   }
   async stopEngine() {
+    this.stopHostEventLoop();
     this.current = undefined;
     await this.proxy?.close(); this.proxy = undefined; this.backend = undefined;
     const child = this.child; if (!child) return;

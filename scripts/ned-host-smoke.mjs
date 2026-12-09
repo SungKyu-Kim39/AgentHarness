@@ -84,6 +84,42 @@ export function verifyHudPreload(bytes) {
   return { passed: true, exposed: 'nedHud', channel: 'ned-hud' };
 }
 
+/** The bundled CLI entrypoint must load cleanly with Node builtins only. */
+export function verifyBundledCli(bytes) {
+  const imports = new Set();
+  const mod = { exports: {} };
+  const context = vm.createContext({
+    module: mod, exports: mod.exports, Buffer, URL, URLSearchParams,
+    TextEncoder, TextDecoder, AbortController, AbortSignal, structuredClone,
+    setTimeout, clearTimeout, setInterval, clearInterval, console,
+    process: {
+      platform: process.platform,
+      env: { NED_CLI_NO_AUTORUN: '1' },
+      argv: ['Ned.exe', 'cli.cjs'],
+      versions: process.versions,
+      cwd: () => process.cwd(),
+      execPath: process.execPath,
+      pid: process.pid,
+      stdout: { write() {} },
+      stderr: { write() {} },
+      on() {},
+      off() {},
+      once() {},
+    },
+    require(id) {
+      imports.add(id);
+      if (!isBuiltin(id)) throw new Error('UNBUNDLED_CLI_IMPORT: ' + id);
+      return require(id);
+    },
+  });
+  new vm.Script(Buffer.from(bytes).toString('utf8'), { filename: 'distributed-cli.cjs' }).runInContext(context, { timeout: 10000 });
+  const exported = mod.exports;
+  if (typeof exported?.runCli !== 'function' || typeof exported?.buildOpenCodeCliArgs !== 'function' || typeof exported?.buildOpenCodeCliEnv !== 'function') {
+    throw new Error('Bundled CLI did not export expected entry functions');
+  }
+  return { passed: true, nonBuiltinImports: [...imports].filter(id => !isBuiltin(id)) };
+}
+
 if (process.argv[1] === import.meta.filename) {
   console.log(JSON.stringify(verifyBundledHost(await readFile(process.argv[2]))));
 }

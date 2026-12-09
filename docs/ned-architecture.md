@@ -1,6 +1,6 @@
 # Ned의 구성과 데이터 흐름
 
-Ned는 Zed 편집기, 전용 OpenCode 엔진, 도구와 서비스를 관리하는 호스트로 구성됩니다. 사용자가 IDE와 에이전트, 지식 서버를 각각 설치하지 않아도 사용할 수 있도록 한 배포판입니다. 현재 설명은 0.4.6 기준이며, OpenCode Desktop 화면을 사용하던 L-Vibe 0.2.7은 이전 구성으로 보관합니다.
+Ned는 Zed 편집기, 전용 OpenCode 엔진, 도구와 서비스를 관리하는 호스트, 그리고 0.5.0에서 추가된 네이티브 CLI 런처(`bin\ned.exe` + `CliRelay`)로 구성됩니다. 사용자가 IDE와 에이전트, 지식 서버를 각각 설치하지 않아도 사용할 수 있도록 한 배포판입니다. 현재 설명은 0.5.0 기준이며, OpenCode Desktop 화면을 사용하던 L-Vibe 0.2.7은 이전 구성으로 보관합니다.
 
 Zed는 코드 편집과 탐색, 대화 화면을 제공합니다. Ned Agent를 선택하면 OpenCode가 세션을 진행하고 필요한 호스트 도구를 호출합니다. 기본 Zed Agent를 선택하면 Zed 자체 하네스가 도구를 선택·실행하며 OpenCode나 Ned ACP를 사용하지 않습니다. Ned 호스트는 설정과 키, 승인, 프로젝트 접근, 프로세스 실행·종료와 사내 모델 연결을 관리합니다. Aegis·Conductor(기본 Aegis, Conductor 초기화 프로젝트는 Conductor 우선, EGM은 명시적 호출 전용), 스킬 50개, OpenViking, Serena, Graphify, REA, Workspace Tools(AST·Bandit·Mermaid)와 MCP 4종(Serena, Git, Playwright, DuckDB Local)도 이 호스트를 통해 연결합니다.
 
@@ -93,7 +93,7 @@ Windows ACP 실행은 Zed → 번들 Python 콘솔 감독 프로세스 → Elect
 
 Zed는 주로 GPL-3.0-or-later이며 Apache-2.0 구성 요소도 있습니다. 대응 소스와 제3자 고지를 함께 제공하며, Ned 호스트의 라이선스와 구분합니다. 최소 OS는 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다.
 
-Windows Server 설치와 실제 사내 Windows GUI·모델·네트워크 검증의 범위는 버전별 기록에서 확인합니다. [0.4.6 검증 기록](validation-0.4.6.md)
+Windows Server 설치와 실제 사내 Windows GUI·모델·네트워크 검증의 범위는 버전별 기록에서 확인합니다. [0.5.0 검증 기록](validation-0.5.0.md)
 
 ## 편집기 표시와 Astryx
 
@@ -113,4 +113,4 @@ EGM의 Goldfish는 새 읽기 전용 하위 세션과 별도 시스템 지침을
 
 ## 0.4.x 통합 확장 계층과 안전 경계
 
-권한 정책에 따라 프로젝트 지식과 개인 공통 지식을 OpenViking에 저장하며, 주 대화는 `openViking.memory` 정책과 시크릿 마스킹·opt-out에 따라 백그라운드 VLM 요약으로 개인 기억을 자동 추출·회상합니다. [지식 사용법](knowledge-notes.md)과 [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md)를 참고하세요. 0.4.x에서는 사내 PyPI 미러 라우팅(`.venv` 관리·오프라인 패키지 API 역추적·`marimo`/`Streamlit` 루프백 프리뷰), 턴별 Shadow Git 체크포인트와 `git worktree` 병렬 샌드박스(`spawn_subagent(isolation="worktree")`), Spec-Driven 워크플로(`specs/<feature>/`), 고정 해시 `workspace-tools` 번들(다국어 `ast-grep-py`·`bandit`·오프라인 `mermaid`), OpenAPI 로컬 Mock·계약 검증, 역할별 멀티모델 라우팅(`compaction.model`, `subagents.roles`), SHA-256 신뢰 승인 기반 프로젝트 Post-Edit 자동 검증 훅(`.ned/hooks.json`), 알림 영역 플로팅 상태 관제 바(HUD)를 호스트 권한·스냅샷·Job Object 소유권 경계 안에서 통합 제공합니다. 사내 DRM 보호 문서는 내장 Office/HWP/PDF 도구 대신 사내 전용 사용자 MCP(`/mcp-<id>`)로 연동합니다. [0.4.0 변경 사항](changes-0.4.0.md)을 참고하세요.
+권한 정책에 따라 프로젝트 지식과 개인 공통 지식을 OpenViking에 저장하며, 주 대화는 `openViking.memory` 정책과 시크릿 마스킹·opt-out에 따라 백그라운드 VLM 요약으로 개인 기억을 자동 추출·회상합니다. [지식 사용법](knowledge-notes.md), [CLI·Orca 안내](cli-guide.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md)를 참고하세요. 0.5.0에서는 무의존성 Rust 콘솔 런처(`bin\ned.exe`), 암호 토큰(`X-Ned-Client-Token`) 기반 `CliRelay`→`SidecarProxy` 경로·세션 격리, `HostTools`의 `AsyncLocalStorage` 문맥 전파·세션별 승인·프로젝트별 편집 큐 분리, `Ned.exe --headless` 수명 관리와 GUI 승격, 그리고 상태 관제 바(HUD) `[CLI]` 배지·레이블 정리를 추가해 Orca 같은 멀티 에이전트 오케스트레이터와 안전하게 병렬 연동할 수 있습니다. 0.4.x에서는 사내 PyPI 미러 라우팅(`.venv` 관리·오프라인 패키지 API 역추적·`marimo`/`Streamlit` 루프백 프리뷰), 턴별 Shadow Git 체크포인트와 `git worktree` 병렬 샌드박스(`spawn_subagent(isolation="worktree")`), Spec-Driven 워크플로(`specs/<feature>/`), 고정 해시 `workspace-tools` 번들(다국어 `ast-grep-py`·`bandit`·오프라인 `mermaid`), OpenAPI 로컬 Mock·계약 검증, 역할별 멀티모델 라우팅(`compaction.model`, `subagents.roles`), SHA-256 신뢰 승인 기반 프로젝트 Post-Edit 자동 검증 훅(`.ned/hooks.json`), 알림 영역 플로팅 상태 관제 바(HUD)를 호스트 권한·스냅샷·Job Object 소유권 경계 안에서 통합 제공합니다. 사내 DRM 보호 문서는 내장 Office/HWP/PDF 도구 대신 사내 전용 사용자 MCP(`/mcp-<id>`)로 연동합니다. [0.5.0 변경 사항](changes-0.5.0.md)을 참고하세요.

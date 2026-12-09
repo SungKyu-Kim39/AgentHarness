@@ -12,8 +12,13 @@ export async function sourceEditorInputs(root){
  const compiledRevision=build.buildRevision??'';
  const compiledVersion=identity.version+(compiledRevision?'-'+compiledRevision:'');
  if(build.schemaVersion!==1||build.version!==identity.version||(build.releaseRevision??compiledRevision)!==identity.revision||(build.compiledArtifactVersion??compiledVersion)!==compiledVersion||build.upstreamCommit!==lock.upstream.commit||!Array.isArray(build.files))throw Error('Unreviewed source-built editor metadata');
- const files={};for(const name of [identity.binary,identity.archive]){
+ const requiredFiles=[identity.binary,identity.archive,...(identity.cliBinary?[identity.cliBinary]:[])];
+ const files={};for(const name of requiredFiles){
   const item=build.files.find(f=>f.name===name),bytes=await readFile(path.join(directory,name));if(!item||bytes.length!==item.bytes||sha(bytes)!==item.sha256)throw Error('Source-built editor hash mismatch: '+name);files[name]={...item,bytesData:bytes};
+ }
+ if(identity.cliBinary){
+  const launcherSha=sha(await readFile(path.join(root,'distribution/ned/cli-launcher/main.rs')));
+  if(build.cliLauncherSourceSha256!==launcherSha)throw Error('Source-built CLI launcher source hash mismatch');
  }
  const archive=path.join(directory,identity.archive);
  const change=JSON.parse(execFileSync('tar',['-xOf',archive,'./NED_EDITOR_CHANGES.json'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
@@ -33,6 +38,10 @@ export async function installSourceEditor(root,staged){
  branded.record.sourceBuild=input.build;branded.record.sourceChanges=input.change;
  await writeFile(path.join(staged,'resources/zed/Zed.exe'),branded.bytes);
  await writeFile(path.join(staged,'resources/ned/editor-branding.json'),JSON.stringify(branded.record,null,2)+'\n');
+ if(input.identity.cliBinary){
+  const binDir=path.join(staged,'bin');await mkdir(binDir,{recursive:true});
+  await writeFile(path.join(binDir,'ned.exe'),input.files[input.identity.cliBinary].bytesData);
+ }
  const sources=path.join(staged,'resources/ned/sources');await mkdir(sources,{recursive:true});
  await rm(path.join(sources,'zed-source-v1.28.1.tar.gz'),{force:true});
  const archive=path.join(root,'downloads/editor',input.identity.archive);
@@ -53,6 +62,10 @@ export async function verifySourceEditor(root,resources){
  const input=await sourceEditorInputs(root),record=JSON.parse(await readFile(path.join(resources,'ned/editor-branding.json'))),bytes=await readFile(path.join(resources,'zed/Zed.exe'));
  if(record.sourceBuild?.sourceCommit!==input.build.sourceCommit||record.originalSha256!==input.files[input.identity.binary].sha256||record.modifiedSha256!==sha(bytes)||JSON.stringify(record.sourceChanges)!==JSON.stringify(input.change))throw Error('Installed source-built editor provenance mismatch');
  if(JSON.stringify(JSON.parse(await readFile(path.join(resources,'ned/sources/NED_EDITOR_CHANGES.json'))))!==JSON.stringify(input.change))throw Error('Installed editor source changes mismatch');
+ if(input.identity.cliBinary){
+  const cliBytes=await readFile(path.join(resources,'..','bin','ned.exe'));
+  if(sha(cliBytes)!==input.files[input.identity.cliBinary].sha256)throw Error('Installed source-built CLI launcher hash mismatch');
+ }
  verifyEditorIcon(bytes,await readFile(path.join(root,'assets/ned-icon.ico')));
- return {sourceCommit:input.build.sourceCommit,upstreamCommit:input.build.upstreamCommit,menuAndAboutFromSource:true,correspondingSourceLocation:'offline TGZ source/'+input.identity.archive,windowsGuiAcceptance:false};
+ return {sourceCommit:input.build.sourceCommit,upstreamCommit:input.build.upstreamCommit,menuAndAboutFromSource:true,...(input.identity.cliBinary?{cliLauncherFromSource:true}:{}),correspondingSourceLocation:'offline TGZ source/'+input.identity.archive,windowsGuiAcceptance:false};
 }

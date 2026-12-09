@@ -1,6 +1,6 @@
 # Ned
 
-[0.4.6 rebuild2 변경 사항](docs/changes-0.4.6-rebuild2.md) · [0.4.6 rebuild2 검증](docs/validation-0.4.6-rebuild2.md) · [자연어 자동 도구 연결 소개·안내(무링크)](docs/ned-auto-routing-guide.md)
+[0.5.0 변경 사항](docs/changes-0.5.0.md) · [CLI·Orca 안내](docs/cli-guide.md) · [0.5.0 검증](docs/validation-0.5.0.md) · [자연어 자동 도구 연결 소개·안내(무링크)](docs/ned-auto-routing-guide.md)
 
 최신 정식 릴리스는 [Ned 0.4.6 rebuild2](https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.4.6-rebuild2)입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](docs/validation-0.4.6-rebuild2.md).
 
@@ -8,9 +8,11 @@ Ned는 사내 LLM 모델과 Zed 편집기, OpenCode 에이전트, 개발 도구�
 
 Zed에서 코드를 직접 편집하면서 Ned에 코드 조사, 수정, 빌드, 문서 작성을 요청할 수 있습니다. 필요한 런타임과 스킬은 폐쇄망 반입 전에 묶어 두고, 모델 연결 정보는 중앙 JSON에서 관리합니다.
 
-[자연어 자동 도구 연결 가이드](docs/ned-auto-routing-guide.md) · [소개와 활용](docs/ned-introduction.md) · [Zed와의 차이](docs/ned-vs-zed.md) · [설치 안내](docs/offline-setup.md) · [모델 설정](docs/model-controls.md) · [권한 설정](docs/approval-modes.md) · [라이선스](docs/license-policy.md)
+[CLI·Orca 안내](docs/cli-guide.md) · [자연어 자동 도구 연결 가이드](docs/ned-auto-routing-guide.md) · [소개와 활용](docs/ned-introduction.md) · [Zed와의 차이](docs/ned-vs-zed.md) · [설치 안내](docs/offline-setup.md) · [모델 설정](docs/model-controls.md) · [권한 설정](docs/approval-modes.md) · [라이선스](docs/license-policy.md)
 
 AI Agent가 처음이라면 [상세 사용 안내서](docs/ned-user-guide.md) 또는 사내 공유용 링크 없는 단일 문서인 [자연어 자동 도구 연결 소개·안내·상세 가이드](docs/ned-auto-routing-guide.md)를 먼저 읽어 보세요. 기본 Zed와의 차이, 자연어 의도 분석과 자동 도구·스킬 연결 구조, 주요 구성 요소, 스킬 50개의 용도·요청 예시와 첫 작업 순서를 설명합니다.
+
+0.5.0에서는 Zed GUI 없이도 Windows 터미널과 **Orca** 같은 멀티 에이전트 오케스트레이터에서 Ned를 병렬 실행할 수 있는 **대화형 CLI 모드(`ned`)와 비대화형 단발 실행(`ned run`)**을 추가했습니다. 무의존성 네이티브 콘솔 런처(`bin\ned.exe`)가 설치 시 사용자 `PATH`에 안전하게 등록되며, 세션별 권한 오버라이드(`--permission`), `--read-only`, `--no-subagents`, `--no-memory`, `--non-interactive`, 헤드리스 백그라운드 호스트(`Ned.exe --headless`)와 상태 관제 바(HUD) `[CLI]` 배지·레이블 정리(`Subagent`·`수정 파일`·`Hook`·`지식`)를 함께 제공합니다. 자세한 사용법은 [CLI·Orca 안내](docs/cli-guide.md)를 참고하세요.
 
 0.4.x에서는 사내 PyPI 미러 라우팅 연동 `.venv` 관리(`manage_python_venv`)와 오프라인 패키지 API 역추적(`python_package_docs`), `marimo`/`Streamlit` 루프백 데이터 앱 프리뷰(`python_app_preview`), Shadow Git 턴 체크포인트(`project_checkpoint`)와 `git worktree` 병렬 샌드박스(`worktree_sandbox`, `spawn_subagent(isolation="worktree")`), Spec-Driven 워크플로(`spec_workflow`), 다국어 `ast-grep-py` 검색·치환(`ast_search`)과 로컬 정적 보안 감사(`code_audit`), OpenAPI 로컬 Mock·계약 검증(`api_mock_server`, `api_contract_test`), `.drawio` 및 오프라인 Mermaid SVG/PNG 렌더링(`diagram_generate`), 역할별 멀티모델 라우팅(`compaction.model`, `subagents.roles`), 선언형 Post-Edit 자동 검증 훅(`.ned/hooks.json`), 알림 영역 플로팅 상태 관제 바(HUD), 핵심 위주로 정리한 기본 스킬 50개를 통합 제공합니다. 사내 Office·한글(HWP)·PDF 문서는 DRM 보호 환경이므로 내장 문서 읽기·쓰기 도구는 제외하고 사내 전용 사용자 MCP(`/mcp-<id>`)를 통해 연동합니다.
 

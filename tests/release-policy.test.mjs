@@ -8,6 +8,7 @@ import {
   isActionsTransportVersion,
   isUserDataPreservedVersion,
   isWorkspaceToolsVersion,
+  isCliVersion,
   isSupportedReleaseVersion,
   isRebuiltEditorReusable,
   hasUserMcp,
@@ -85,4 +86,14 @@ test('release-policy covers historical 0.3.x versions and generalizes cleanly to
   assert.equal(previousReleaseVersion('0.4.4', 'rebuild1'), '0.4.4');
   assert.equal(previousReleaseVersion('0.4.5', ''), '0.4.4-rebuild1');
   assert.equal(previousReleaseVersion('0.4.5', 'rebuild1'), '0.4.5');
+
+  assert.equal(isCliVersion('0.4.6'), false);
+  assert.equal(isCliVersion('0.5.0'), true);
+  assert.equal(isSupportedReleaseVersion('0.5.0'), true);
+  assert.equal(isWorkspaceToolsVersion('0.5.0'), true);
+  assert.equal(hasUserMcp('0.5.0'), true);
+  assert.equal(isStableRelease('0.5.0'), true);
+  assert.equal(isStableRelease('0.5.0', 'rebuild1'), false);
+  assert.equal(previousReleaseVersion('0.5.0', ''), '0.4.6-rebuild2');
+  assert.equal(previousReleaseVersion('0.5.0', 'rebuild1'), '0.5.0');
 });

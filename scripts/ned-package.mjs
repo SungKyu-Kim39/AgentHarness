@@ -11,11 +11,11 @@ import { Data, Resource } from 'resedit';
 import { verifyAsciiTree, verifyAsciiTar } from './package-paths.mjs';
 import { verifyManifest, fileHash, payloadInventory } from './installer-audit.mjs';
 import { brandEditor, verifyEditorIcon } from './ned-editor-branding.mjs';
-import { verifyBundledHost, verifyUserMcpPreload, verifyHudPreload } from './ned-host-smoke.mjs';
+import { verifyBundledHost, verifyUserMcpPreload, verifyHudPreload, verifyBundledCli } from './ned-host-smoke.mjs';
 import { prepareRelease, refreshReleaseHost } from './ned-release.mjs';
 import {nedSigning} from './ned-signing.mjs';
 import {installSourceEditor,verifySourceEditor} from './ned-source-editor.mjs';
-import {isReleaseVersion,isGhidraVersion,isModernVersion,isNoSeedVersion,isActionsTransportVersion,isWorkspaceToolsVersion,isValidRevision} from './release-policy.mjs';
+import {isCliVersion,isReleaseVersion,isGhidraVersion,isModernVersion,isNoSeedVersion,isActionsTransportVersion,isWorkspaceToolsVersion,isValidRevision} from './release-policy.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const json = async p => JSON.parse(await readFile(p, 'utf8'));
 const version = (await json(path.join(root,'package.json'))).version;
@@ -34,6 +34,7 @@ const fullRelease = isReleaseVersion(version);
 const ghidraRelease = isGhidraVersion(version);
 const modernRelease = isModernVersion(version);
 const workspaceToolsRelease = isWorkspaceToolsVersion(version);
+const cliRelease = isCliVersion(version);
 const sourceEditorRelease = (version==='0.3.8'&&revision==='rebuild1') || modernRelease;
 if(['0.3.7','0.3.8','0.3.12','0.3.13','0.3.14','0.3.15','0.3.16'].includes(version) && !revision && ['release','package','bundle'].includes(mode))throw new Error('Published release artifacts are immutable; use NED_BUILD_REVISION=rebuild1 for the reviewed runtime update');
 const verifierCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
@@ -168,7 +169,7 @@ async function audit() {
   await rm(extracted,{recursive:true,force:true});await mkdir(extracted,{recursive:true});
   try {
     const seven=await getPath7za();run(seven,['t',installer]);
-    const compared=['Ned.exe','resources/app.asar','resources/ned/agent.cjs','resources/ned/icon.ico','resources/zed/Zed.exe','resources/ned/editor-branding.json'];
+    const compared=['Ned.exe','resources/app.asar','resources/ned/agent.cjs','resources/ned/icon.ico','resources/zed/Zed.exe','resources/ned/editor-branding.json',...(cliRelease?['bin/ned.exe','resources/ned/cli.cjs']:[])];
     const checkpointFile=path.join(cache,'installer-audit-checkpoint-'+artifactVersion+'.json');
     const installerSha256=await fileHash(installer);
     let payloadHashes, completePayload;
@@ -191,6 +192,7 @@ async function audit() {
     const hostModuleSmoke=verifyBundledHost(extractFile(path.join(resources,'app.asar'),'main.cjs'));
     const userMcpPreloadSmoke=verifyUserMcpPreload(extractFile(path.join(resources,'app.asar'),'user-mcp-preload.cjs'));
     const hudPreloadSmoke=verifyHudPreload(extractFile(path.join(resources,'app.asar'),'hud-preload.cjs'));
+    const cliModuleSmoke=cliRelease?verifyBundledCli(await readFile(path.join(resources,'ned/cli.cjs'))):undefined;
     for(const file of compared)
       if(await fileHash(path.join(extracted,file))!==payloadHashes[file]) throw new Error('Installer bytes differ: '+file);
     const editorBranding=await json(path.join(resources,'ned/editor-branding.json'));
@@ -231,7 +233,7 @@ async function audit() {
       await writeFile(path.join(output,'payload-manifest.json'),bytes);
       payloadComparison={files:Object.keys(actual).length,allStagedBytesVerified:true,manifestSha256:createHash('sha256').update(bytes).digest('hex'),generatedInstallerFiles};
     }
-    const report={auditSourceCommit:verifierCommit,buildRevision:revision||undefined,runtimeOptimization,payloadComparison,sourceCommit:buildCommit,schemaVersion:1,product:'Ned',version,verifiedFrom:'installer-archive',os:process.platform,createdAt:new Date().toISOString(),installer:{name:path.basename(installer),bytes:(await stat(installer)).size,sha256:await fileHash(installer)},paths,components,editorBranding,sourceEditor,astryx,hostModuleSmoke,userMcpPreloadSmoke,hudPreloadSmoke,windowsAcceptance:false};
+    const report={auditSourceCommit:verifierCommit,buildRevision:revision||undefined,runtimeOptimization,payloadComparison,sourceCommit:buildCommit,schemaVersion:1,product:'Ned',version,verifiedFrom:'installer-archive',os:process.platform,createdAt:new Date().toISOString(),installer:{name:path.basename(installer),bytes:(await stat(installer)).size,sha256:await fileHash(installer)},paths,components,editorBranding,sourceEditor,astryx,hostModuleSmoke,userMcpPreloadSmoke,hudPreloadSmoke,...(cliModuleSmoke?{cliModuleSmoke}:{}),windowsAcceptance:false};
     await writeFile(path.join(output,'installer-audit.json'),JSON.stringify(report,null,2)+'\n');return report;
   } finally {await rm(extracted,{recursive:true,force:true});}
 }
@@ -245,6 +247,7 @@ async function bundle() {
   await cp(path.join(output,'installer-audit.json'),path.join(stage,'INSTALLER_AUDIT.json'));
   if(fullRelease)await cp(path.join(root,'docs/bundled-skills.md'),path.join(stage,'SKILLS_GUIDE.md'));
   if(fullRelease)await cp(path.join(root,'docs/openviking-0.5.7-update.md'),path.join(stage,'OPENVIKING_UPDATE.md'));
+  if(cliRelease)await cp(path.join(root,'docs/cli-guide.md'),path.join(stage,'CLI_GUIDE.md'));
   if(ghidraRelease)for(const [from,to] of [['docs/python-conda.md','python-conda.md'],['docs/git-and-binary-analysis.md','git-and-binary-analysis.md'],['docs/extension-guide.md','extension-guide.md'],['docs/openviking-studio.md','openviking-studio.md'],['docs/compaction-troubleshooting.md','compaction-troubleshooting.md']])await cp(path.isAbsolute(from)?from:path.join(root,from),path.join(stage,to));
   if(report.payloadComparison){
     if(await fileHash(path.join(output,'payload-manifest.json'))!==report.payloadComparison.manifestSha256)throw Error('Stale complete payload manifest');

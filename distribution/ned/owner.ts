@@ -1,11 +1,19 @@
 import { createServer, type Server } from 'node:net';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chmod, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Peer } from './rpc';
 import { atomicJSON } from '../../src/main/config';
 import type { NativeRuntime, Credentials } from '../native-control';
 import type { Proposal } from '../../src/shared/contracts';
+import { permissionMode } from './permission-policy';
+import type { CliAttachParams, CliAttachResult, CliClientContext, CliHostStatus, SessionExecutionPolicy } from './cli-policy';
+
+export interface AgentOwnerOptions {
+  onCliPeersChange?: (count: number) => void;
+  getHostStatus?: () => CliHostStatus;
+  requestHostStop?: (force?: boolean) => Promise<{ stopped: boolean; message?: string }>;
+}
 
 export class AgentOwner {
   private token = randomBytes(32).toString('hex');
@@ -13,6 +21,8 @@ export class AgentOwner {
   private peers = new Set<Peer>();
   private peerAuthorized = new Map<Peer, Set<string>>();
   private sessions = new Map<string, Peer>();
+  private cliPeers = new Map<string, { peer: Peer; context: CliClientContext }>();
+  private peerCliClient = new Map<Peer, string>();
   private pendingBinds = new Set<string>();
   readonly descriptor: string;
   private endpoint = '';
@@ -21,12 +31,37 @@ export class AgentOwner {
   private releases = new Map<string, Promise<void>>();
   private unwatchPermissions?: () => void;
   private unwatchMcp?: () => void;
-  constructor(private root: string, private runtime: NativeRuntime, private connection: Credentials,
-    private selectProject: (directory: string) => Promise<boolean>) {
+  constructor(
+    private root: string,
+    private runtime: NativeRuntime,
+    private connection: Credentials,
+    private selectProject: (directory: string) => Promise<boolean>,
+    private options?: AgentOwnerOptions,
+  ) {
     this.descriptor = path.join(root, 'runtime', 'ned-agent.json');
   }
   clearAuthorized() {
     for (const set of this.peerAuthorized.values()) set.clear();
+  }
+  cliPeerCount() {
+    return this.cliPeers.size;
+  }
+  private detachCliClient(clientId: string, interruptSessions: boolean) {
+    const entry = this.cliPeers.get(clientId);
+    if (!entry) return;
+    this.cliPeers.delete(clientId);
+    this.peerCliClient.delete(entry.peer);
+    const ownedSessions = [...entry.context.sessions];
+    this.runtime.unregisterCliClient(clientId);
+    for (const session of ownedSessions) {
+      this.runtime.onSessionDisconnected(session);
+      if (interruptSessions) {
+        const work = this.runtime.interruptSession(session).catch(() => {});
+        this.cancelled.add(work);
+        void work.finally(() => this.cancelled.delete(work));
+      }
+    }
+    this.options?.onCliPeersChange?.(this.cliPeers.size);
   }
   async start() {
     await mkdir(path.dirname(this.descriptor), { recursive: true, mode: 0o700 });
@@ -48,6 +83,75 @@ export class AgentOwner {
         }
         if (this.stopping) throw new Error('Ned is stopping');
         if (method === 'permissions/get') return this.runtime.permissionStatus();
+        if (method === 'cli/status') {
+          if (this.options?.getHostStatus) return this.options.getHostStatus();
+          const st = this.runtime.status();
+          return {
+            mode: 'headless',
+            version: '0.5.0',
+            editorRunning: false,
+            cliPeers: this.cliPeers.size,
+            cliSessions: this.runtime.cliSessionCount(),
+            permissionMode: this.runtime.permissionStatus().mode,
+            knowledgeStatus: st.knowledge?.status ?? 'unconfigured',
+            memoryEnabled: Boolean(st.memory?.enabled),
+          } satisfies CliHostStatus;
+        }
+        if (method === 'cli/stop') {
+          if (!this.options?.requestHostStop) {
+            return { stopped: false, message: '현재 호스트는 원격 종료를 지원하지 않습니다.' };
+          }
+          return this.options.requestHostStop(params?.force === true);
+        }
+        if (method === 'cli/attach') {
+          const req = params as CliAttachParams | undefined;
+          if (!req || typeof req.cwd !== 'string' || !path.isAbsolute(req.cwd)) {
+            throw new Error('Absolute working directory required');
+          }
+          if (this.peerCliClient.has(peer)) {
+            throw new Error('CLI client already attached on this connection');
+          }
+          const cwd = await this.runtime.canonicalProject(req.cwd);
+          const override = req.permissionOverride !== undefined ? permissionMode(req.permissionOverride) : undefined;
+          const clientId = randomUUID();
+          const clientToken = randomBytes(32).toString('hex');
+          const policy: SessionExecutionPolicy = {
+            origin: 'cli',
+            clientId,
+            projectName: path.basename(cwd),
+            ...(override ? { permissionMode: override } : {}),
+            readOnly: req.readOnly === true,
+            disableSubagents: req.disableSubagents === true,
+            disableMemory: req.disableMemory === true,
+            nonInteractive: req.nonInteractive === true,
+          };
+          const context: CliClientContext = {
+            clientId,
+            clientToken,
+            cwd,
+            pid: typeof req.pid === 'number' && Number.isSafeInteger(req.pid) ? req.pid : 0,
+            clientKind: req.clientKind === 'run' ? 'run' : 'tui',
+            policy,
+            sessions: new Set<string>(),
+          };
+          this.cliPeers.set(clientId, { peer, context });
+          this.peerCliClient.set(peer, clientId);
+          this.runtime.registerCliClient(context);
+          this.options?.onCliPeersChange?.(this.cliPeers.size);
+          return {
+            clientId,
+            clientToken,
+            cwd,
+            sidecarUrl: this.connection.url,
+            sidecarPassword: this.connection.password,
+            effectivePermission: override ?? this.runtime.permissionStatus().mode,
+          } satisfies CliAttachResult;
+        }
+        if (method === 'cli/detach') {
+          const clientId = this.peerCliClient.get(peer);
+          if (clientId) this.detachCliClient(clientId, true);
+          return {};
+        }
         const owns = (session: unknown): session is string => typeof session === 'string' && attached.has(session) && this.sessions.get(session) === peer;
         if (method === 'permissions/set') {
           if (!owns(params?.session)) throw new Error('Session not attached');
@@ -140,6 +244,8 @@ export class AgentOwner {
       const authenticationTimer = setTimeout(() => { if (!authenticated) peer.close(); }, 10000);
       peer.onClose(() => {
         clearTimeout(authenticationTimer); this.peers.delete(peer); this.peerAuthorized.delete(peer);
+        const cliClientId = this.peerCliClient.get(peer);
+        if (cliClientId) this.detachCliClient(cliClientId, true);
         for (const [session, owner] of [...this.sessions.entries()]) if (owner === peer) {
           this.sessions.delete(session);
           if (attached.has(session)) {
@@ -163,6 +269,13 @@ export class AgentOwner {
   }
   private bufferMismatchEvents: Array<{ recordedAt: string; attempts?: number; editorLength?: number; diskLength?: number; diskHasBom?: boolean; diskHasStandaloneCr?: boolean }> = [];
   async checkBuffer(session: string, project: string, proposal: Proposal, signal?: AbortSignal) {
+    const policy = this.runtime.getSessionPolicy(session);
+    if (policy?.origin === 'cli') {
+      if (!policy.clientId || !this.cliPeers.has(policy.clientId)) {
+        throw new Error('CLI 연결이 종료되어 파일 수정을 보류합니다.');
+      }
+      return;
+    }
     const peer = this.sessions.get(session);
     if (!peer) throw new Error('편집기 연결이 없어 파일 수정을 보류합니다.');
     const response = await peer.call('checkBuffer', {

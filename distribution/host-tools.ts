@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { verifyFiles } from '../src/main/parallel-files';
 import { TerminalJobs } from './terminal-jobs';
 import { createServer, type Server } from 'node:http';
@@ -6,6 +7,7 @@ import { readFile, mkdir, mkdtemp, writeFile, copyFile, lstat, rm, unlink } from
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { managedResource } from './ned/resources';
+import { isReadOnlyBlockedTool, type SessionExecutionPolicy } from './ned/cli-policy';
 import { z } from 'zod';
 import { DesktopTools, desktopTools, desktopToolNames } from './desktop-tools';
 import { VisualStudioBuild } from './vs-build';
@@ -307,6 +309,11 @@ export const hostTools: ToolSpec[] = [
   ...desktopTools,
 ];
 export type EditDecision = { approved: boolean; autoApproveRequest: boolean; autoApproveSession?: boolean };
+export interface HostCallContext {
+  session: string;
+  project: string;
+}
+
 const pathArg = z.string().min(1).max(4096);
 export class HostTools {
   readonly token = randomBytes(32).toString('hex');
@@ -316,11 +323,12 @@ export class HostTools {
   private cancelled = new Set<string>();
   private resourceStops = new Map<string, Promise<void>>();
   private runs = new Map<string, symbol>();
-  private editQueue: Promise<void> = Promise.resolve();
-  private editGrant?: { session: string; project: string; run: symbol; request?: string };
-  private sessionEditGrant?: { session: string; project: string };
-  private editPolicyEpoch = 0;
-  private editPolicyAbort = new AbortController();
+  private editQueues = new Map<string, Promise<void>>();
+  private editGrants = new Map<string, { session: string; project: string; run: symbol; request?: string }>();
+  private sessionEditGrants = new Map<string, { session: string; project: string }>();
+  private editPolicyEpochs = new Map<string, number>();
+  private editPolicyAborts = new Map<string, AbortController>();
+  private readonly callContextStorage = new AsyncLocalStorage<HostCallContext>();
   readonly skills: OfflineSkills;
   readonly extensions: McpExtensions;
   readonly builds: VisualStudioBuild;
@@ -341,6 +349,7 @@ export class HostTools {
   constructor(readonly root: string, readonly resources: string, private options: {
     project: (session: string) => Promise<string>;
     sessionScope?: (session:string,tool:string,args:unknown)=>Promise<{session:string;signal?:AbortSignal;contextText?:string;projectOverride?:string}>;
+    sessionPolicy?: (session: string) => SessionExecutionPolicy | undefined;
     subagents?: {reserveBatchWrites?(project:string,paths:string[]):()=>void;spawn(parent:string,input:{role:'research'|'worker'|'goldfish';reviewer?:string;title:string;prompt:string;writePaths:string[];isolation?:'shared'|'worktree'},signal?:AbortSignal):Promise<unknown>;status(parent:string,id?:string,waitMs?:number,offset?:number):Promise<unknown>;stop(parent:string,id:string):Promise<unknown>};
     request?: (session: string) => Promise<string>;
     permissionSignal?: () => AbortSignal | undefined;
@@ -437,6 +446,9 @@ export class HostTools {
   }
   private async scope(session:string,tool:string,args:unknown):Promise<{session:string;signal?:AbortSignal;contextText?:string;projectOverride?:string}>{if(typeof session!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(session))throw Error('유효한 세션이 필요합니다.');return this.options.sessionScope?this.options.sessionScope(session,tool,args):{session};}
   async call(name:string,args:unknown,session:string,signal?:AbortSignal):Promise<string>{const scope=await this.scope(session,name,args);return this.callScoped(name,args,scope.session,scope.signal?(signal?AbortSignal.any([signal,scope.signal]):scope.signal):signal,scope.contextText,scope.projectOverride);}
+  currentCallContext(): HostCallContext | undefined {
+    return this.callContextStorage.getStore();
+  }
   private async callScoped(name: string, args: unknown, session: string, signal?: AbortSignal, extraContext?: string, projectOverride?: string): Promise<string> {
     const authority = this.options.permissionSignal?.();
     if (authority) signal = signal ? AbortSignal.any([signal, authority]) : authority;
@@ -444,8 +456,19 @@ export class HostTools {
     if (this.cancelled.has(session)) throw new Error('중지된 작업입니다.');
     signal?.throwIfAborted();
     if (!hostTools.some(t => t.name === name)) throw new Error('등록되지 않은 도구입니다.');
+    const policy = this.options.sessionPolicy?.(session);
+    if (policy?.readOnly && isReadOnlyBlockedTool(name, args)) {
+      throw new Error('CLI --read-only 모드에서는 파일 수정, 명령 실행, 쓰기 도구를 사용할 수 없습니다.');
+    }
+    if (policy?.disableSubagents && name === 'spawn_subagent') {
+      throw new Error('CLI --no-subagents 옵션으로 내부 하위 Agent(Subagent)가 비활성화되었습니다.');
+    }
     const run = this.runs.get(session) ?? Symbol(); this.runs.set(session, run);
-    const project = projectOverride ?? await this.options.project(session), files = new ProjectFiles(project);
+    const project = projectOverride ?? await this.options.project(session);
+    return this.callContextStorage.run({ session, project }, () => this.executeScoped(name, args, session, project, run, signal, extraContext, projectOverride, authority));
+  }
+  private async executeScoped(name: string, args: unknown, session: string, project: string, run: symbol, signal?: AbortSignal, extraContext?: string, projectOverride?: string, authority?: AbortSignal): Promise<string> {
+    const files = new ProjectFiles(project);
     if ((name === 'rea_ghidra' || name === 'rea_inspect') && this.options.sessionMode) {
       const mode = this.options.sessionMode(session);
       if (!isReaMode(mode)) throw new Error(reaModeRequiredWarning(mode));
@@ -489,7 +512,7 @@ export class HostTools {
           })));
         }
         if (!a.batchId) throw new Error('복구할 batchId가 필요합니다.');
-        return this.withEditQueue(async () => {
+        return this.withEditQueue(project, async () => {
           signal?.throwIfAborted();
           const batch = (await inspectIncompleteBatchJournals(journalDir, project)).find(record => record.id === a.batchId);
           if (!batch) throw new Error('현재 프로젝트에 해당 복구 기록이 없습니다.');
@@ -517,7 +540,7 @@ export class HostTools {
       if (a.operation === 'create') return JSON.stringify(await this.checkpoints.create(project, a.label ?? 'manual', signal));
       if (!a.checkpointId) throw new Error('checkpointId가 필요합니다.');
       if (a.operation === 'diff') return JSON.stringify(await this.checkpoints.diff(project, a.checkpointId, signal));
-      return JSON.stringify(await this.withEditQueue(() => this.checkpoints.restore(session, project, a.checkpointId!, batchHooks, signal)));
+      return JSON.stringify(await this.withEditQueue(project, () => this.checkpoints.restore(session, project, a.checkpointId!, batchHooks, signal)));
     }
     if (name === 'worktree_sandbox') {
       const a = z.object({ operation: z.enum(['list', 'create', 'diff', 'apply', 'discard']), id: z.string().min(1).max(64).optional(), label: z.string().max(120).optional() }).strict().parse(args);
@@ -529,7 +552,7 @@ export class HostTools {
       if (!a.id) throw new Error('worktree id가 필요합니다.');
       if (a.operation === 'diff') return JSON.stringify(await this.worktrees.diff(project, a.id, signal));
       if (a.operation === 'apply') {
-        const applied = await this.withEditQueue(() => this.worktrees.apply(session, project, a.id!, batchHooks, signal));
+        const applied = await this.withEditQueue(project, () => this.worktrees.apply(session, project, a.id!, batchHooks, signal));
         if (applied.status === 'applied' && Array.isArray(applied.paths)) {
           for (const filePath of applied.paths) this.options.onFileEdited?.(session, project, filePath);
         }
@@ -541,7 +564,7 @@ export class HostTools {
     if (name === 'spec_workflow') {
       const a = z.object({ operation: z.enum(['init', 'list', 'status', 'verify']), feature: z.string().max(80).optional(), title: z.string().max(120).optional(), goal: z.string().max(2000).optional() }).strict().parse(args);
       const runSpec = () => this.specs.call(session, project, a, batchHooks, signal);
-      const result = a.operation === 'init' ? await this.withEditQueue(runSpec) : await runSpec();
+      const result = a.operation === 'init' ? await this.withEditQueue(project, runSpec) : await runSpec();
       if (result.status === 'created' && 'createdFiles' in result && Array.isArray(result.createdFiles)) {
         for (const filePath of result.createdFiles) this.options.onFileEdited?.(session, project, filePath);
       }
@@ -556,7 +579,7 @@ export class HostTools {
           await this.checkpoints.autoCheckpointBeforeEdit(session, project, request, signal);
         } : undefined,
       }, signal);
-      const result = a.apply ? await this.withEditQueue(runAst) : await runAst();
+      const result = a.apply ? await this.withEditQueue(project, runAst) : await runAst();
       if (result.status === 'applied' && 'paths' in result && Array.isArray(result.paths)) {
         for (const filePath of result.paths) this.options.onFileEdited?.(session, project, filePath);
       }
@@ -568,7 +591,7 @@ export class HostTools {
     }
     if (name === 'diagram_generate') {
       const a = z.object({ format: z.enum(['drawio', 'mermaid-svg', 'mermaid-png']), outputPath: pathArg, source: z.union([z.string().min(1).max(200000), z.record(z.unknown())]) }).strict().parse(args);
-      const result = await this.diagrams.generate(session, project, a as any, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(fn) });
+      const result = await this.diagrams.generate(session, project, a as any, signal, { reserveWrites: batchHooks.reserveWrites, withEditQueue: fn => this.withEditQueue(project, fn) });
       if (result.status === 'written' && typeof result.path === 'string') {
         this.options.onFileEdited?.(session, project, result.path);
       }
@@ -674,10 +697,11 @@ export class HostTools {
           ? { ...z.object({ path: pathArg, edits: z.array(patchEditSchema).min(1).max(50) }).strict().parse(args), content: undefined }
           : { ...z.object({ path: pathArg, content: z.string().max(2 * 1024 * 1024) }).strict().parse(args), edits: undefined };
       const label = deleting ? '파일 삭제' : patching ? '파일 부분 수정' : '파일 수정';
-      const applied = await this.withEditQueue(async (): Promise<{ path: string; payload: Record<string, unknown> }> => {
+      const applied = await this.withEditQueue(project, async (): Promise<{ path: string; payload: Record<string, unknown> }> => {
         if (!this.accepting || signal?.aborted || this.cancelled.has(session) || this.runs.get(session) !== run) throw new Error('중지되었거나 다른 요청으로 전환되었습니다.');
-        const policyEpoch = this.editPolicyEpoch;
-        const editSignal = signal ? AbortSignal.any([signal, this.editPolicyAbort.signal]) : this.editPolicyAbort.signal;
+        const policyEpoch = this.sessionEditEpoch(session);
+        const editAbort = this.sessionEditAbort(session);
+        const editSignal = signal ? AbortSignal.any([signal, editAbort.signal]) : editAbort.signal;
         const request = await this.options.request?.(session);
         let proposal: Proposal;
         let replacements = 0;
@@ -711,21 +735,23 @@ export class HostTools {
               : '';
           detail = `대화: ${session}\n프로젝트: ${project}\n대상: ${parsed.path}\n작업: ${label}${meta}\n\n변경 전\n${beforePreview}\n\n변경 후\n${deleting ? '(파일이 삭제됩니다. 원본은 호스트 스냅샷에 보관합니다.)' : afterPreview}`;
         }
-        const granted = this.editGrant?.session === session && this.editGrant.project === project && this.editGrant.run === run && this.editGrant.request === request;
-        const sessionGranted = this.sessionEditGrant?.session === session && this.sessionEditGrant.project === project;
+        const editGrant = this.editGrants.get(session);
+        const sessionEditGrant = this.sessionEditGrants.get(session);
+        const granted = editGrant?.session === session && editGrant.project === project && editGrant.run === run && editGrant.request === request;
+        const sessionGranted = sessionEditGrant?.session === session && sessionEditGrant.project === project;
         const decision: EditDecision = (granted || sessionGranted) ? { approved: true, autoApproveRequest: granted } : this.options.approveEdit
           ? await this.options.approveEdit(`${label} 승인: ${parsed.path}`, detail, editSignal)
           : { approved: await this.options.approve(`${label} 승인: ${parsed.path}`, detail, editSignal), autoApproveRequest: false };
         const unchanged = !this.options.request || await this.options.request(session) === request;
-        if (this.editPolicyEpoch !== policyEpoch || !unchanged || !decision.approved || !this.accepting || editSignal.aborted || this.cancelled.has(session) || this.runs.get(session) !== run) throw new Error('수정이 거절되었거나 작업이 중지되었습니다. 파일을 변경하지 않았습니다.');
-        if (decision.autoApproveSession) this.sessionEditGrant = { session, project };
-        if (decision.autoApproveRequest) this.editGrant = { session, project, run, request };
+        if (this.sessionEditEpoch(session) !== policyEpoch || !unchanged || !decision.approved || !this.accepting || editSignal.aborted || this.cancelled.has(session) || this.runs.get(session) !== run) throw new Error('수정이 거절되었거나 작업이 중지되었습니다. 파일을 변경하지 않았습니다.');
+        if (decision.autoApproveSession) this.sessionEditGrants.set(session, { session, project });
+        if (decision.autoApproveRequest) this.editGrants.set(session, { session, project, run, request });
         await this.options.validateEdit?.(session, project, proposal, editSignal);
-        if (this.editPolicyEpoch !== policyEpoch || !this.accepting || editSignal.aborted || this.cancelled.has(session) || this.runs.get(session) !== run || (this.options.request && await this.options.request(session) !== request)) throw new Error('요청이 바뀌어 파일 수정을 보류합니다.');
+        if (this.sessionEditEpoch(session) !== policyEpoch || !this.accepting || editSignal.aborted || this.cancelled.has(session) || this.runs.get(session) !== run || (this.options.request && await this.options.request(session) !== request)) throw new Error('요청이 바뀌어 파일 수정을 보류합니다.');
         if (!projectOverride) await this.checkpoints.autoCheckpointBeforeEdit(session, project, request, editSignal);
         await atomicJSON(path.join(this.root, 'snapshots', session, proposal.id + '.json'), proposal);
         try { await files.apply(proposal, editSignal); }
-        catch (error) { this.revokeEditApproval(); throw error; }
+        catch (error) { this.revokeEditApproval(session); throw error; }
         if (patching) {
           return {
             path: proposal.path,
@@ -834,13 +860,18 @@ export class HostTools {
       throw new Error('등록되지 않은 도구입니다.');
     } finally { await rm(temp, { recursive: true, force: true }); }
   }
-  private async withEditQueue<T>(work: () => Promise<T>): Promise<T> {
-    const previous = this.editQueue;
+  private async withEditQueue<T>(project: string, work: () => Promise<T>): Promise<T> {
+    const key = process.platform === 'win32' ? project.toLowerCase() : project;
+    const previous = this.editQueues.get(key) ?? Promise.resolve();
     let release!: () => void;
-    this.editQueue = new Promise<void>(resolve => { release = resolve; });
+    const current = new Promise<void>(resolve => { release = resolve; });
+    this.editQueues.set(key, current);
     await previous;
     try { return await work(); }
-    finally { release(); }
+    finally {
+      release();
+      if (this.editQueues.get(key) === current) this.editQueues.delete(key);
+    }
   }
   private trackChild(session: string, child: ChildProcess) {
     let owned = this.children.get(session);
@@ -898,15 +929,73 @@ export class HostTools {
       return JSON.stringify({ source: 'morluto/rea', mode: 'static-only', tool, result });
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); child.stdin.end(); child.kill(); }
   }
-  activateEditScope(session: string, project: string) { if(this.sessionEditGrant && (this.sessionEditGrant.session!==session || this.sessionEditGrant.project!==project)) this.revokeEditApproval(); }
-  editApprovalStatus() { return this.sessionEditGrant ? { mode: 'session-project' as const, ...this.sessionEditGrant } : { mode: 'ask' as const }; }
-  revokeEditApproval() { this.sessionEditGrant = undefined; this.editGrant = undefined; this.editPolicyEpoch++; this.editPolicyAbort.abort(); this.editPolicyAbort = new AbortController(); }
+  private isCliSession(session: string) {
+    return this.options.sessionPolicy?.(session)?.origin === 'cli';
+  }
+  private sessionEditEpoch(session: string) {
+    return this.editPolicyEpochs.get(session) ?? 0;
+  }
+  private sessionEditAbort(session: string) {
+    let controller = this.editPolicyAborts.get(session);
+    if (!controller) {
+      controller = new AbortController();
+      this.editPolicyAborts.set(session, controller);
+    }
+    return controller;
+  }
+  activateEditScope(session: string, project: string) {
+    if (this.isCliSession(session)) {
+      const own = this.sessionEditGrants.get(session);
+      if (own && own.project !== project) this.revokeEditApproval(session);
+      return;
+    }
+    for (const [grantSession, grant] of [...this.sessionEditGrants.entries()]) {
+      if (this.isCliSession(grantSession)) continue;
+      if (grant.session !== session || grant.project !== project) this.revokeEditApproval(grantSession);
+    }
+  }
+  editApprovalStatus(session?: string) {
+    if (session) {
+      const grant = this.sessionEditGrants.get(session);
+      return grant ? { mode: 'session-project' as const, ...grant } : { mode: 'ask' as const };
+    }
+    for (const [grantSession, grant] of this.sessionEditGrants.entries()) {
+      if (!this.isCliSession(grantSession)) return { mode: 'session-project' as const, ...grant };
+    }
+    const first = this.sessionEditGrants.values().next().value;
+    return first ? { mode: 'session-project' as const, ...first } : { mode: 'ask' as const };
+  }
+  revokeEditApproval(session?: string) {
+    if (session) {
+      this.sessionEditGrants.delete(session);
+      this.editGrants.delete(session);
+      this.editPolicyEpochs.set(session, this.sessionEditEpoch(session) + 1);
+      const controller = this.editPolicyAborts.get(session);
+      if (controller) {
+        controller.abort();
+        this.editPolicyAborts.set(session, new AbortController());
+      }
+      return;
+    }
+    const targets = new Set<string>([
+      ...this.sessionEditGrants.keys(),
+      ...this.editGrants.keys(),
+      ...this.editPolicyAborts.keys(),
+    ]);
+    this.sessionEditGrants.clear();
+    this.editGrants.clear();
+    for (const target of targets) {
+      this.editPolicyEpochs.set(target, this.sessionEditEpoch(target) + 1);
+      this.editPolicyAborts.get(target)?.abort();
+    }
+    this.editPolicyAborts.clear();
+  }
   revokePostEditHookTrust() { return this.postEditHooks.revokeTrust(); }
   hasConfiguredHooks(project: string) { return this.postEditHooks.hasConfiguredHooks(project); }
   refreshConfiguredHooks(project: string) { return this.postEditHooks.refreshConfiguredHooks(project); }
   async close() {
     this.revokeEditApproval();
-    this.accepting = false; this.editGrant = undefined; this.runs.clear();
+    this.accepting = false; this.editGrants.clear(); this.runs.clear();
     for (const controllers of this.operations.values()) for (const controller of controllers) controller.abort();
     try { await Promise.all([this.extensions.close(), this.builds.close(), this.desktop.close(), this.git.close(), this.ghidra.close(), this.python.close(), this.terminal.close(), this.venv.close(), this.dataApps.close(), this.checkpoints.close(), this.worktrees.close(), this.astAudit.close(), this.diagrams.close(), this.apiTools.close(), this.postEditHooks.close()]); }
     finally {
@@ -917,7 +1006,7 @@ export class HostTools {
     }
   }
   cancelSession(session: string) {
-    if (this.sessionEditGrant?.session === session) this.revokeEditApproval();
+    this.revokeEditApproval(session);
     if (!this.resourceStops.has(session)) {
       const stopping = Promise.allSettled([this.desktop.cancel(session), this.ghidra.cancel(session)]).then(results => {
         const failed = results.find(result => result.status === 'rejected');
@@ -931,11 +1020,18 @@ export class HostTools {
     this.dataApps.cancel(session);
     this.apiTools.cancel(session);
     this.postEditHooks.cancel(session);
-    this.cancelled.add(session); this.editGrant = undefined; this.runs.delete(session);
+    this.cancelled.add(session); this.editGrants.delete(session); this.runs.delete(session);
     for (const controller of this.operations.get(session) ?? []) controller.abort();
     for (const child of this.children.get(session) ?? []) child.kill('SIGKILL');
   }
-  resumeSession(session: string) { if(this.sessionEditGrant && this.sessionEditGrant.session!==session)this.revokeEditApproval(); this.desktop.resume(session); this.editGrant = undefined; this.runs.set(session, Symbol()); this.cancelled.delete(session); }
+  resumeSession(session: string) {
+    if (!this.isCliSession(session)) {
+      for (const grantSession of [...this.sessionEditGrants.keys()]) {
+        if (grantSession !== session && !this.isCliSession(grantSession)) this.revokeEditApproval(grantSession);
+      }
+    }
+    this.desktop.resume(session); this.editGrants.delete(session); this.runs.set(session, Symbol()); this.cancelled.delete(session);
+  }
   async waitSessionStop(session: string) {
     const deadline = Date.now() + 15000;
     while (this.operations.get(session)?.size) {

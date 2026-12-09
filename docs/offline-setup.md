@@ -1,12 +1,12 @@
 # Ned 설치와 첫 실행
 
-이 안내는 0.4.6 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid) 등 관련 런타임을 단일 설치 EXE에 함께 포함하므로 사용자 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다.
+이 안내는 0.5.0 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid), 대화형 CLI 런처(`bin\ned.exe`) 등 관련 런타임을 단일 설치 EXE에 함께 포함하므로 사용자 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다.
 
-지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.4.6.md)을 참고하세요.
+지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.5.0.md)을 참고하세요.
 
 ## 설치하고 설정하기
 
-1. 전달받은 설치 파일(`Ned-0.4.6-win-x64.exe` 등 해당 버전 EXE)과 설정 파일(`agent-config.json`)을 같은 폴더에 둡니다.
+1. 전달받은 설치 파일(`Ned-0.5.0-win-x64.exe` 등 해당 버전 EXE)과 설정 파일(`agent-config.json`)을 같은 폴더에 둡니다.
 2. 기존 Ned·L-Vibe와 개인 Zed를 완전히 종료한 뒤 설치 EXE를 실행합니다. 기본 위치는 `%LOCALAPPDATA%\Programs\Ned`이며, `D:\Programs\Ned` 같은 전용 폴더를 선택할 수 있습니다. 폴더와 상위 경로는 설치기가 자동으로 만듭니다. 일반 사용자 설치로 관리자 권한을 요구하지 않습니다.
 3. 최초 설정을 확인·편집합니다. EXE 옆에 둔 `agent-config.json`이 있으면 설치기가 `%APPDATA%\Ned\config-import.json`으로 복사합니다. **설치 후 편집할 파일은 이 준비 사본입니다.** 전달받은 원본 JSON을 나중에 바꿔도 이미 복사한 내용은 갱신되지 않습니다. 설치 전에 원본 `agent-config.json`에 사내 LLM 모델 정보를 이미 채워 두었다면 바로 다음 단계로 진행하면 됩니다. 원본 파일이 없으면 기본 예제를 준비합니다.
 4. Ned를 실행합니다. 설정을 검증하고 암호화한 뒤 빈 시작 화면을 엽니다. 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 작업 폴더를 선택하고, **Ctrl+Shift+A**로 대화를 시작합니다. 모델은 대화의 선택 메뉴에서 바꿀 수 있습니다.
@@ -54,7 +54,7 @@ Ned가 준비되는 동안 설정·모델 중계·스킬 문서 검사·편집�
 기본 스킬 50종은 Ned가 설치 파일에서 직접 읽습니다. OpenViking은 백그라운드에서 시작하며 프로젝트 지식을 색인하고 검색합니다. 설치나 업데이트에서 기본 스킬을 등록하는 단계는 없어졌습니다. 기존 지식과 이미 가져온 개인 자료는 유지하며 Ned의 새 개인 공통 지식 `.ovpack` 가져오기는 제거했습니다.
 
 사용자 스킬은 `%APPDATA%\Ned\skills\<스킬-ID>\SKILL.md`(모든 프로젝트 공통) 또는 프로젝트 폴더 안 `.ned\skills\<스킬-ID>\SKILL.md`(해당 프로젝트 전용)에 저장합니다.
-0.3.16부터는 Ned를 재시작하지 않아도 바로 탐색·자동 라우팅에 반영되며 업데이트가 파일을 지우지 않습니다. 알림 영역의 **상태 관제 바 표시** 메뉴로 컨텍스트 사용률·모델 대기·하위 작업·훅 상태를 보여주는 경량 플로팅 HUD를 켜고 끌 수 있습니다.
+0.3.16부터는 Ned를 재시작하지 않아도 바로 탐색·자동 라우팅에 반영되며 업데이트가 파일을 지우지 않습니다. 알림 영역의 **상태 관제 바 표시** 메뉴로 컨텍스트 사용률·모델 대기·Subagent·수정 파일·Hook·지식 상태를 보여주는 경량 플로팅 HUD를 켜고 끌 수 있습니다. 0.5.0부터는 설치 시 `$INSTDIR\bin\ned.exe`가 사용자 `PATH`에 자동 등록되므로, 최초 GUI 설정을 마친 뒤 새 터미널에서 `ned` 또는 `ned run`을 바로 실행할 수 있습니다.
 [글로벌 스킬 등록 예시](extension-guide.md#사용자-글로벌-스킬-등록)
 
 ## 이전 버전에서 업데이트할 때
@@ -81,6 +81,6 @@ Ned의 승인 설정에 따라 실행하며, 출력과 종료 코드를 반환�
 개인 설정과 이전 모델·sandbox 승인은 복제하지 않습니다. [형식과 백업 안내](zed-history-import.md)를 읽습니다.
 
 EGM 설계·검토는 Ned Agent에 `egm-draft`, `egm-review` 등 필요한 워크플로를 명시적으로 요청합니다.
-[사용자 스킬·MCP 등록](extension-guide.md), [EGM 안내](egm.md), [전체 50종 안내](bundled-skills.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md), [버전 변경 사항](changes-0.4.6.md)을 제공합니다.
+[CLI·Orca 안내](cli-guide.md), [사용자 스킬·MCP 등록](extension-guide.md), [EGM 안내](egm.md), [전체 50종 안내](bundled-skills.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md), [버전 변경 사항](changes-0.5.0.md)을 제공합니다.
 
 [프로젝트·개인 공통 지식](knowledge-notes.md) · [권한 설정](approval-modes.md)

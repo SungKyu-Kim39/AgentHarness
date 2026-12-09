@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,cp,access} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileHash} from './installer-audit.mjs';
-import {hasUserMcp,isActionsTransportVersion,isRebuiltEditorReusable,isStableRelease,isSupportedReleaseVersion,isUserDataPreservedVersion,pinnedEditorRevision,previousReleaseVersion} from './release-policy.mjs';
+import {hasUserMcp,isActionsTransportVersion,isCliVersion,isRebuiltEditorReusable,isStableRelease,isSupportedReleaseVersion,isUserDataPreservedVersion,pinnedEditorRevision,previousReleaseVersion} from './release-policy.mjs';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..'),repo=process.env.GH_REPO,branch=process.env.GITHUB_REF_NAME;
 const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:root,stdio:'inherit',...options});
@@ -49,6 +49,9 @@ if(verifyMcpWindow&&audit.userMcpPreloadSmoke?.passed!==true)throw Error('User M
 if(verifyMcpWindow&&['loadedFromAsar','registered','checked','persistence'].some(key=>proof.userMcpManagementWindow?.[key]!==true))throw Error('User MCP management window lacks installed GUI validation');
 const categorizedSlash=userMcp&&(version!=='0.4.2'||editorRevision==='rebuild3');
 if((artifactVersion==='0.4.2-rebuild2'||categorizedSlash)&&proof.userMcpManagementWindow?.transport!=='https-loopback')throw Error('Local HTTPS MCP registration lacks installed GUI validation');
+const cliRelease=isCliVersion(version);
+if(cliRelease&&audit.cliModuleSmoke?.passed!==true)throw Error('CLI entrypoint lacks installer validation');
+if(cliRelease&&(proof.cliLauncherVerified!==true||proof.cliPathRegistered!==true||proof.cliPathCleanedOnUninstall!==true||proof.longPathPreserved!==true))throw Error('CLI launcher or PATH lifecycle lacks installed Windows validation');
 if(proof.version!==artifactVersion||proof.candidateSource!==source||proof.installerSha256!==audit.installer.sha256||audit.sourceCommit!==source||!audit.payloadComparison?.allStagedBytesVerified||proof.runtimeSourceOverride||proof.upgradedFrom!==previousVersion||proof.userGlobalSkillsPreserved!==true)throw Error('Windows installed bytes/provenance mismatch');
 let tests=0,passed=0,skipped=0;
 for(const name of groups){
@@ -56,16 +59,17 @@ for(const name of groups){
  const field=key=>Number(text.match(new RegExp('^# '+key+' (\\d+)','m'))?.[1]);
  if(!Number.isSafeInteger(field('tests'))||field('tests')<1||field('fail')!==0||field('cancelled')!==0)throw Error('Incomplete installed Windows report: '+name);
  if(categorizedSlash&&name==='upgrade'&&!/^ok \d+ - installed Ned ACP categorizes slash commands and executes only a slash-selected external MCP\r?$/m.test(text))throw Error('Categorized slash commands lack installed ACP validation');
- if(/^0\.4\.6-rebuild\d+$/.test(artifactVersion)&&name==='upgrade'){
+ if((/^0\.4\.6-rebuild\d+$/.test(artifactVersion)||cliRelease)&&name==='upgrade'){
   for(const required of [
    'real Ned engine delegates research and edits to two controlled children, returns results, and stops a silent queued child',
    'a child finishing after the ACP prompt ends still delivers the parent integration answer to the editor exactly once',
    'real engine recovers from upstream HTTP 400 context-limit on both normal prompts and manual /compact via ModelGateway',
+   ...(cliRelease?['real engine runs two isolated CLI worktree sessions in parallel with per-session permission and read-only enforcement']:[]),
   ])if(!new RegExp('^ok \\d+ - '+required.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\r?$','m').test(text))throw Error('Required engine integration check missing from installed Windows report: '+required);
  }
  tests+=field('tests');passed+=field('pass');skipped+=field('skipped');
 }
-if((!isPrerelease||/^0\.4\.6-rebuild\d+$/.test(artifactVersion))&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');
+if((!isPrerelease||/^0\.4\.6-rebuild\d+$/.test(artifactVersion)||cliRelease)&&categorizedSlash&&(skipped!==0||passed!==tests))throw Error('Stable release requires every Windows installer test to pass');
 const finalManifest=`downloads/${prefix}-bundle-manifest.json`;
 const stagedAlready=await exists(finalManifest);
 const binaryAsset=name=>name.endsWith('.exe')||name.endsWith('.tgz');
@@ -147,7 +151,7 @@ await writeFile(path.join(root,`downloads/${prefix}-bundle-verification.json`),J
 let readme=await readFile(path.join(root,'README.md'),'utf8');
 readme=readme.replace(/^최신 (?:게시 )?(?:사전|정식) 릴리스는 .*$/m,`최신 ${releaseChannel}는 [Ned ${displayVersion}](${releaseUrl})입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](${validationFile}).`)
  .replace(/최신 배포는 .*?입니다\./,`최신 배포는 [Ned ${displayVersion}](${releaseUrl})입니다.`)
- .replace(/현재 배포 기준은 0\.[34]\.\d+(?: rebuild\d+)?입니다\./,`현재 배포 기준은 ${displayVersion}입니다.`);
+ .replace(/현재 배포 기준은 0\.[345]\.\d+(?: rebuild\d+)?입니다\./,`현재 배포 기준은 ${displayVersion}입니다.`);
 await writeFile(path.join(root,'README.md'),readme);
 const optionalLinks=optional?'\n- '+optional.assets.map(item=>`[${item.name.includes('-core-')?'Core 설치 EXE':'리버싱 팩'}](${releaseUrl.replace('/tag/','/download/')}/${item.name}) · [SHA-256](${item.name}.sha256)`).join('\n- '):'';
 const oldDownloads=await readFile(path.join(root,'downloads/README.md'),'utf8');
@@ -205,6 +209,7 @@ for(const asset of published.assets){
 await writeFile(path.join(root,`downloads/${prefix}-public-verification.json`),JSON.stringify({schemaVersion:1,version:artifactVersion,releaseUrl,recordedAt:new Date().toISOString(),authenticated:false,verifiedFullDownloads:true,assets:verified},null,2)+'\n');
 await writeFile(path.join(root,`downloads/${prefix}-release-state.json`),JSON.stringify({schemaVersion:1,product:'Ned',version:artifactVersion,sourceCommit:source,artifactCommit,releaseUrl,filesPublished:true,releaseAssetsPublished:true,publicDownloadsFullyVerified:true,windowsRunId:Number(validationRun),installer:audit.installer,bundle:{name:bundle.archive,bytes:bundle.bytes,sha256:bundle.sha256},releaseReady:false,isPrerelease,releaseAssetCount:verified.length,assets:verified},null,2)+'\n');
 await commit([`downloads/${prefix}-public-verification.json`,`downloads/${prefix}-release-state.json`],`docs: verify every public Ned ${artifactVersion} release download`);
-run('git',['fetch','origin','main','work']);
-for(const target of ['main','work']){run('git',['merge-base','--is-ancestor','origin/'+target,'HEAD']);run('git',['-c','credential.helper=!gh auth git-credential','push','origin','HEAD:refs/heads/'+target]);}
+const syncTargets=['main',...(capture('git',['ls-remote','--heads','origin','work'])?['work']:[])];
+run('git',['fetch','origin',...syncTargets]);
+for(const target of syncTargets){run('git',['merge-base','--is-ancestor','origin/'+target,'HEAD']);run('git',['-c','credential.helper=!gh auth git-credential','push','origin','HEAD:refs/heads/'+target]);}
 console.log('Published and fully verified '+releaseUrl);
