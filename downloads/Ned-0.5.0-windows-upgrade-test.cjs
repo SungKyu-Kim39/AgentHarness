@@ -453,8 +453,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path74, errorMaps, issueData } = params;
-      const fullPath = [...path74, ...issueData.path || []];
+      const { data, path: path73, errorMaps, issueData } = params;
+      const fullPath = [...path73, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -762,11 +762,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path74, key) {
+      constructor(parent, value, path73, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path74;
+        this._path = path73;
         this._key = key;
       }
       get path() {
@@ -4954,12 +4954,12 @@ function parseTree(text3, errors = [], options = ParseOptions.DEFAULT) {
   }
   return result;
 }
-function findNodeAtLocation(root, path74) {
+function findNodeAtLocation(root, path73) {
   if (!root) {
     return void 0;
   }
   let node = root;
-  for (let segment of path74) {
+  for (let segment of path73) {
     if (typeof segment === "string") {
       if (node.type !== "object" || !Array.isArray(node.children)) {
         return void 0;
@@ -5325,14 +5325,14 @@ var init_parser = __esm({
 
 // node_modules/jsonc-parser/lib/esm/impl/edit.js
 function setProperty(text3, originalPath, value, options) {
-  const path74 = originalPath.slice();
+  const path73 = originalPath.slice();
   const errors = [];
   const root = parseTree(text3, errors);
   let parent = void 0;
   let lastSegment = void 0;
-  while (path74.length > 0) {
-    lastSegment = path74.pop();
-    parent = findNodeAtLocation(root, path74);
+  while (path73.length > 0) {
+    lastSegment = path73.pop();
+    parent = findNodeAtLocation(root, path73);
     if (parent === void 0 && value !== void 0) {
       if (typeof lastSegment === "string") {
         value = { [lastSegment]: value };
@@ -5475,8 +5475,8 @@ var init_edit = __esm({
 });
 
 // node_modules/jsonc-parser/lib/esm/main.js
-function modify(text3, path74, value, options) {
-  return setProperty(text3, path74, value, options);
+function modify(text3, path73, value, options) {
+  return setProperty(text3, path73, value, options);
 }
 function applyEdits(text3, edits) {
   let sortedEdits = edits.slice(0).sort((a, b) => {
@@ -6225,8 +6225,8 @@ var init_desktop_launch = __esm({
         if (process.platform !== "win32") throw new Error("\uC571 \uC2E4\uD589\uC740 Windows\uC5D0\uC11C \uC9C0\uC6D0\uD569\uB2C8\uB2E4.");
         const executable2 = builtins[app.toLowerCase()] ? import_node_path13.default.join(process.env.SystemRoot ?? "C:\\Windows", "System32", builtins[app.toLowerCase()]) : app;
         if (!import_node_path13.default.win32.isAbsolute(executable2) || !/\.exe$/i.test(executable2) || /^\\\\/.test(executable2)) throw new Error("calculator/notepad/paint \uB610\uB294 \uB85C\uCEEC GUI .exe\uC758 \uC808\uB300 \uACBD\uB85C\uB97C \uC9C0\uC815\uD558\uC138\uC694.");
-        const resolved = await (0, import_promises10.realpath)(executable2), stat4 = await (0, import_promises10.lstat)(resolved);
-        if (!stat4.isFile() || stat4.size > 512 * 1024 * 1024) throw new Error("\uC571 \uC2E4\uD589 \uB300\uC0C1 \uD30C\uC77C\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+        const resolved = await (0, import_promises10.realpath)(executable2), stat3 = await (0, import_promises10.lstat)(resolved);
+        if (!stat3.isFile() || stat3.size > 512 * 1024 * 1024) throw new Error("\uC571 \uC2E4\uD589 \uB300\uC0C1 \uD30C\uC77C\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
         const bytes = await (0, import_promises10.readFile)(resolved);
         validateGuiExecutable(bytes, resolved);
         return { executable: resolved, sha256: (0, import_node_crypto5.createHash)("sha256").update(bytes).digest("hex"), cwd: import_node_path13.default.dirname(resolved), arguments: [] };
@@ -7398,15 +7398,15 @@ var init_files = __esm({
         let cursor = root;
         for (let i = 0; i < parts.length; i++) {
           cursor = import_node_path16.default.join(cursor, parts[i]);
-          const stat4 = await (0, import_promises13.lstat)(cursor).catch((e) => {
+          const stat3 = await (0, import_promises13.lstat)(cursor).catch((e) => {
             if (allowMissing && e.code === "ENOENT") return void 0;
             throw e;
           });
-          if (stat4?.isSymbolicLink())
+          if (stat3?.isSymbolicLink())
             throw new Error(
               "\uC2EC\uBCFC\uB9AD \uB9C1\uD06C\xB7junction\uC744 \uD1B5\uD55C \uACBD\uB85C\uB294 \uD5C8\uC6A9\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."
             );
-          if (stat4) {
+          if (stat3) {
             const rel = import_node_path16.default.relative(root, await (0, import_promises13.realpath)(cursor));
             if (rel.startsWith("..") || import_node_path16.default.isAbsolute(rel))
               throw new Error("\uD504\uB85C\uC81D\uD2B8 \uBC94\uC704\uB97C \uBC97\uC5B4\uB0AC\uC2B5\uB2C8\uB2E4.");
@@ -7416,8 +7416,8 @@ var init_files = __esm({
       }
       async read(relative3) {
         const file = await this.resolve(relative3);
-        const stat4 = await (0, import_promises13.lstat)(file);
-        if (!stat4.isFile() || stat4.size > MAX_FILE)
+        const stat3 = await (0, import_promises13.lstat)(file);
+        if (!stat3.isFile() || stat3.size > MAX_FILE)
           throw new Error("2 MiB \uC774\uD558\uC758 \uC77C\uBC18 \uD14D\uC2A4\uD2B8 \uD30C\uC77C\uB9CC \uC77D\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.");
         const bytes = await (0, import_promises13.readFile)(file);
         if (bytes.includes(0))
@@ -7477,8 +7477,8 @@ var init_files = __esm({
       }
       async readStrictUtf8(relative3) {
         const file = await this.resolve(relative3);
-        const stat4 = await (0, import_promises13.lstat)(file);
-        if (!stat4.isFile() || stat4.size > MAX_FILE)
+        const stat3 = await (0, import_promises13.lstat)(file);
+        if (!stat3.isFile() || stat3.size > MAX_FILE)
           throw new Error("2 MiB \uC774\uD558\uC758 \uC77C\uBC18 \uD14D\uC2A4\uD2B8 \uD30C\uC77C\uB9CC \uC77D\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.");
         const bytes = await (0, import_promises13.readFile)(file);
         if (bytes.includes(0))
@@ -7537,8 +7537,8 @@ var init_files = __esm({
             await (0, import_promises13.rename)(target, held);
             captured = true;
             await this.resolve(proposal.path, true);
-            const stat4 = await (0, import_promises13.lstat)(held);
-            if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size > MAX_FILE || !(await (0, import_promises13.readFile)(held)).equals(Buffer.from(proposal.before, "utf8"))) {
+            const stat3 = await (0, import_promises13.lstat)(held);
+            if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > MAX_FILE || !(await (0, import_promises13.readFile)(held)).equals(Buffer.from(proposal.before, "utf8"))) {
               proposal.status = "conflict";
               throw new Error("\uC2B9\uC778 \uD6C4 \uC678\uBD80 \uBCC0\uACBD\uC744 \uBC1C\uACAC\uD574 \uC0AD\uC81C\uB97C \uC911\uB2E8\uD588\uC2B5\uB2C8\uB2E4.");
             }
@@ -8374,8 +8374,8 @@ var init_external_read = __esm({
         if (await this.target(input, signal) !== target) throw new Error("\uC2B9\uC778 \uD6C4 \uB300\uC0C1 \uACBD\uB85C\uAC00 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
         const file = await (0, import_promises16.open)(target, "r");
         try {
-          const stat4 = await file.stat();
-          if (!stat4.isFile() || stat4.size > 2 * 1024 * 1024) throw new Error("\uD30C\uC77C \uC885\uB958 \uB610\uB294 \uD06C\uAE30\uAC00 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
+          const stat3 = await file.stat();
+          if (!stat3.isFile() || stat3.size > 2 * 1024 * 1024) throw new Error("\uD30C\uC77C \uC885\uB958 \uB610\uB294 \uD06C\uAE30\uAC00 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
           const bytes = Buffer.alloc(2 * 1024 * 1024 + 1);
           let bytesRead = 0;
           while (bytesRead < bytes.length) {
@@ -10129,9 +10129,9 @@ var init_checkpoints = __esm({
             if (EXCLUDED_FILE.test(rel) || ignored.has(rel)) continue;
             const resolved = await files.resolve(rel, true).catch(() => void 0);
             if (!resolved) continue;
-            const stat4 = await (0, import_promises21.lstat)(resolved).catch(() => void 0);
-            if (!stat4?.isFile() || stat4.isSymbolicLink()) continue;
-            if (stat4.size > MAX_CHECKPOINT_FILE_BYTES) {
+            const stat3 = await (0, import_promises21.lstat)(resolved).catch(() => void 0);
+            if (!stat3?.isFile() || stat3.isSymbolicLink()) continue;
+            if (stat3.size > MAX_CHECKPOINT_FILE_BYTES) {
               skippedLarge++;
               continue;
             }
@@ -10141,7 +10141,7 @@ var init_checkpoints = __esm({
             if (copied + bytes > 16 * 1024 * 1024) await flush();
             const blob = import_node_path24.default.join(contentDir, String(indexedFiles + batch.length));
             await (0, import_promises21.writeFile)(blob, text3, { mode: 384 });
-            batch.push({ relative: rel, blob, mode: !isWin2 && stat4.mode & 73 ? "100755" : "100644" });
+            batch.push({ relative: rel, blob, mode: !isWin2 && stat3.mode & 73 ? "100755" : "100644" });
             copied += bytes;
           }
           await flush();
@@ -10514,9 +10514,9 @@ var init_worktree_sandbox = __esm({
           throw new Error(`\uD604\uC7AC \uD504\uB85C\uC81D\uD2B8\uC5D0 \uC18D\uD55C \uC720\uD6A8\uD55C worktree \uC0CC\uB4DC\uBC15\uC2A4\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${id}`);
         }
         const baseReal = await (0, import_promises22.realpath)(import_node_path25.default.join(this.root, "worktrees")).catch(() => void 0);
-        const stat4 = await (0, import_promises22.lstat)(record.path).catch(() => void 0);
+        const stat3 = await (0, import_promises22.lstat)(record.path).catch(() => void 0);
         const entryReal = await (0, import_promises22.realpath)(record.path).catch(() => void 0);
-        if (!baseReal || !stat4?.isDirectory() || stat4.isSymbolicLink() || entryReal !== import_node_path25.default.join(baseReal, record.id)) {
+        if (!baseReal || !stat3?.isDirectory() || stat3.isSymbolicLink() || entryReal !== import_node_path25.default.join(baseReal, record.id)) {
           throw new Error(`\uD604\uC7AC \uD504\uB85C\uC81D\uD2B8\uC5D0 \uC18D\uD55C \uC720\uD6A8\uD55C worktree \uC0CC\uB4DC\uBC15\uC2A4\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${id}`);
         }
         return record;
@@ -10643,11 +10643,11 @@ ${summary}`,
         if (!record || record.project !== project) {
           throw new Error(`\uD604\uC7AC \uD504\uB85C\uC81D\uD2B8\uC5D0 \uC18D\uD55C \uC720\uD6A8\uD55C worktree \uC0CC\uB4DC\uBC15\uC2A4\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${id}`);
         }
-        const stat4 = await (0, import_promises22.lstat)(record.path).catch(() => void 0);
+        const stat3 = await (0, import_promises22.lstat)(record.path).catch(() => void 0);
         await (0, import_promises22.mkdir)(import_node_path25.default.join(this.root, "worktree-ops"), { recursive: true, mode: 448 });
         const work = await (0, import_promises22.mkdtemp)(import_node_path25.default.join(this.root, "worktree-ops/rm-"));
         try {
-          if (!stat4) {
+          if (!stat3) {
             const pruned = await this.runGit(project, work, ["worktree", "prune"], signal);
             if (pruned.exitCode !== 0) throw new Error("\uB204\uB77D\uB41C Worktree \uC815\uB9AC\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC791\uC5C5 \uAE30\uB85D\uC744 \uC720\uC9C0\uD569\uB2C8\uB2E4.");
           } else {
@@ -11565,17 +11565,17 @@ var require_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path74) {
-      const ctrl = callVisitor(key, node, visitor, path74);
+    function visit_(key, node, visitor, path73) {
+      const ctrl = callVisitor(key, node, visitor, path73);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path74, ctrl);
-        return visit_(key, ctrl, visitor, path74);
+        replaceNode(key, path73, ctrl);
+        return visit_(key, ctrl, visitor, path73);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path74 = Object.freeze(path74.concat(node));
+          path73 = Object.freeze(path73.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path74);
+            const ci = visit_(i, node.items[i], visitor, path73);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -11586,13 +11586,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path74 = Object.freeze(path74.concat(node));
-          const ck = visit_("key", node.key, visitor, path74);
+          path73 = Object.freeze(path73.concat(node));
+          const ck = visit_("key", node.key, visitor, path73);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path74);
+          const cv = visit_("value", node.value, visitor, path73);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -11613,17 +11613,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path74) {
-      const ctrl = await callVisitor(key, node, visitor, path74);
+    async function visitAsync_(key, node, visitor, path73) {
+      const ctrl = await callVisitor(key, node, visitor, path73);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path74, ctrl);
-        return visitAsync_(key, ctrl, visitor, path74);
+        replaceNode(key, path73, ctrl);
+        return visitAsync_(key, ctrl, visitor, path73);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path74 = Object.freeze(path74.concat(node));
+          path73 = Object.freeze(path73.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path74);
+            const ci = await visitAsync_(i, node.items[i], visitor, path73);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -11634,13 +11634,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path74 = Object.freeze(path74.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path74);
+          path73 = Object.freeze(path73.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path73);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path74);
+          const cv = await visitAsync_("value", node.value, visitor, path73);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -11667,23 +11667,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path74) {
+    function callVisitor(key, node, visitor, path73) {
       if (typeof visitor === "function")
-        return visitor(key, node, path74);
+        return visitor(key, node, path73);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path74);
+        return visitor.Map?.(key, node, path73);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path74);
+        return visitor.Seq?.(key, node, path73);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path74);
+        return visitor.Pair?.(key, node, path73);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path74);
+        return visitor.Scalar?.(key, node, path73);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path74);
+        return visitor.Alias?.(key, node, path73);
       return void 0;
     }
-    function replaceNode(key, path74, node) {
-      const parent = path74[path74.length - 1];
+    function replaceNode(key, path73, node) {
+      const parent = path73[path73.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -12295,10 +12295,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema2, path74, value) {
+    function collectionFromPath(schema2, path73, value) {
       let v = value;
-      for (let i = path74.length - 1; i >= 0; --i) {
-        const k = path74[i];
+      for (let i = path73.length - 1; i >= 0; --i) {
+        const k = path73[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -12317,7 +12317,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path74) => path74 == null || typeof path74 === "object" && !!path74[Symbol.iterator]().next().done;
+    var isEmptyPath = (path73) => path73 == null || typeof path73 === "object" && !!path73[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema2) {
         super(type);
@@ -12347,11 +12347,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path74, value) {
-        if (isEmptyPath(path74))
+      addIn(path73, value) {
+        if (isEmptyPath(path73))
           this.add(value);
         else {
-          const [key, ...rest] = path74;
+          const [key, ...rest] = path73;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -12365,8 +12365,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path74) {
-        const [key, ...rest] = path74;
+      deleteIn(path73) {
+        const [key, ...rest] = path73;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -12380,8 +12380,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path74, keepScalar) {
-        const [key, ...rest] = path74;
+      getIn(path73, keepScalar) {
+        const [key, ...rest] = path73;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -12399,8 +12399,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path74) {
-        const [key, ...rest] = path74;
+      hasIn(path73) {
+        const [key, ...rest] = path73;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -12410,8 +12410,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path74, value) {
-        const [key, ...rest] = path74;
+      setIn(path73, value) {
+        const [key, ...rest] = path73;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -14926,9 +14926,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path74, value) {
+      addIn(path73, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path74, value);
+          this.contents.addIn(path73, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -15003,14 +15003,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path74) {
-        if (Collection.isEmptyPath(path74)) {
+      deleteIn(path73) {
+        if (Collection.isEmptyPath(path73)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path74) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path73) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -15025,10 +15025,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path74, keepScalar) {
-        if (Collection.isEmptyPath(path74))
+      getIn(path73, keepScalar) {
+        if (Collection.isEmptyPath(path73))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path74, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path73, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -15039,10 +15039,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path74) {
-        if (Collection.isEmptyPath(path74))
+      hasIn(path73) {
+        if (Collection.isEmptyPath(path73))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path74) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path73) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -15059,13 +15059,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path74, value) {
-        if (Collection.isEmptyPath(path74)) {
+      setIn(path73, value) {
+        if (Collection.isEmptyPath(path73)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path74), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path73), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path74, value);
+          this.contents.setIn(path73, value);
         }
       }
       /**
@@ -17026,9 +17026,9 @@ var require_cst_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    visit2.itemAtPath = (cst, path74) => {
+    visit2.itemAtPath = (cst, path73) => {
       let item = cst;
-      for (const [field, index] of path74) {
+      for (const [field, index] of path73) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -17037,23 +17037,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit2.parentCollection = (cst, path74) => {
-      const parent = visit2.itemAtPath(cst, path74.slice(0, -1));
-      const field = path74[path74.length - 1][0];
+    visit2.parentCollection = (cst, path73) => {
+      const parent = visit2.itemAtPath(cst, path73.slice(0, -1));
+      const field = path73[path73.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path74, item, visitor) {
-      let ctrl = visitor(item, path74);
+    function _visit(path73, item, visitor) {
+      let ctrl = visitor(item, path73);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path74.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path73.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -17064,10 +17064,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path74);
+            ctrl = ctrl(item, path73);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path74) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path73) : ctrl;
     }
     exports2.visit = visit2;
   }
@@ -22069,8 +22069,8 @@ var init_mcp_extensions = __esm({
           for (const item of manifest.files) {
             if (typeof item.path !== "string" || item.path.includes("\\") || item.path.split("/").some((p) => !p || p === ".." || p === ".") || import_node_path31.default.isAbsolute(item.path)) throw new Error("MCP manifest \uACBD\uB85C \uC624\uB958");
             const file = import_node_path31.default.join(base, item.path);
-            const stat4 = await (0, import_promises29.lstat)(file);
-            if (!stat4.isFile() || stat4.isSymbolicLink() || (0, import_node_crypto23.createHash)("sha256").update(await (0, import_promises29.readFile)(file)).digest("hex") !== item.sha256) throw new Error("MCP \uB7F0\uD0C0\uC784 \uBB34\uACB0\uC131 \uAC80\uC0AC \uC2E4\uD328");
+            const stat3 = await (0, import_promises29.lstat)(file);
+            if (!stat3.isFile() || stat3.isSymbolicLink() || (0, import_node_crypto23.createHash)("sha256").update(await (0, import_promises29.readFile)(file)).digest("hex") !== item.sha256) throw new Error("MCP \uB7F0\uD0C0\uC784 \uBB34\uACB0\uC131 \uAC80\uC0AC \uC2E4\uD328");
           }
         })();
       }
@@ -22078,8 +22078,8 @@ var init_mcp_extensions = __esm({
         if (!(await (0, import_promises29.lstat)(source)).isFile()) throw new Error("MCP \uC785\uB825\uC740 \uC77C\uBC18 \uD30C\uC77C\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4.");
         const file = await (0, import_promises29.open)(source, import_node_fs5.constants.O_RDONLY | (import_node_fs5.constants.O_NOFOLLOW ?? 0));
         try {
-          const stat4 = await file.stat();
-          if (!stat4.isFile() || stat4.size > max || budget.bytes + stat4.size > 256 * 1024 * 1024) throw new Error("MCP \uBCF5\uC0AC \uC785\uB825 \uD06C\uAE30 \uC81C\uD55C\uC744 \uCD08\uACFC\uD588\uC2B5\uB2C8\uB2E4.");
+          const stat3 = await file.stat();
+          if (!stat3.isFile() || stat3.size > max || budget.bytes + stat3.size > 256 * 1024 * 1024) throw new Error("MCP \uBCF5\uC0AC \uC785\uB825 \uD06C\uAE30 \uC81C\uD55C\uC744 \uCD08\uACFC\uD588\uC2B5\uB2C8\uB2E4.");
           const limit = Math.min(max, 256 * 1024 * 1024 - budget.bytes);
           const chunks = [];
           let bytes = 0;
@@ -22106,8 +22106,8 @@ var init_mcp_extensions = __esm({
         for (const relative3 of await files.list()) {
           if (relative3.split("/").some((p) => [".serena", ".clangd", ".cache", ".vscode", ".idea"].includes(p.toLowerCase())) || /(^|\/)(opencode\.jsonc?|\.mcp\.json|compile_flags\.txt)$/i.test(relative3)) continue;
           const original = await files.resolve(relative3);
-          const stat4 = await (0, import_promises29.lstat)(original);
-          if (stat4.isFile() && stat4.size <= 2 * 1024 * 1024) await this.copy(original, import_node_path31.default.join(source, relative3), budget, 2 * 1024 * 1024);
+          const stat3 = await (0, import_promises29.lstat)(original);
+          if (stat3.isFile() && stat3.size <= 2 * 1024 * 1024) await this.copy(original, import_node_path31.default.join(source, relative3), budget, 2 * 1024 * 1024);
         }
         return source;
       }
@@ -25323,14 +25323,14 @@ function skillRecords(bytes) {
   return value;
 }
 async function smallFile(file) {
-  const stat4 = await (0, import_promises31.lstat)(file);
-  if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size > 1024 * 1024) throw new Error("OV_NAMESPACE_STATE");
+  const stat3 = await (0, import_promises31.lstat)(file);
+  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 1024 * 1024) throw new Error("OV_NAMESPACE_STATE");
   return (0, import_promises31.readFile)(file);
 }
 async function directory(file) {
   try {
-    const stat4 = await (0, import_promises31.lstat)(file);
-    if (!stat4.isDirectory() || stat4.isSymbolicLink()) throw new Error("OV_NAMESPACE_PATH");
+    const stat3 = await (0, import_promises31.lstat)(file);
+    if (!stat3.isDirectory() || stat3.isSymbolicLink()) throw new Error("OV_NAMESPACE_PATH");
     return true;
   } catch (error) {
     if (error.code === "ENOENT") return false;
@@ -25348,17 +25348,17 @@ async function exists2(file) {
 }
 async function noLinks(folder) {
   for (const entry of await (0, import_promises31.readdir)(folder, { withFileTypes: true })) {
-    const file = import_node_path33.default.join(folder, entry.name), stat4 = await (0, import_promises31.lstat)(file);
-    if (stat4.isSymbolicLink() || !stat4.isDirectory() && !stat4.isFile()) throw new Error("OV_NAMESPACE_PATH");
-    if (stat4.isDirectory()) await noLinks(file);
+    const file = import_node_path33.default.join(folder, entry.name), stat3 = await (0, import_promises31.lstat)(file);
+    if (stat3.isSymbolicLink() || !stat3.isDirectory() && !stat3.isFile()) throw new Error("OV_NAMESPACE_PATH");
+    if (stat3.isDirectory()) await noLinks(file);
   }
 }
 async function migrateVikingNamespace(folder, runtime2, signal) {
   const active3 = import_node_path33.default.join(folder, "data"), journal = import_node_path33.default.join(folder, "namespace-migration.json");
   let record;
   try {
-    const stat5 = await (0, import_promises31.lstat)(journal);
-    if (!stat5.isFile() || stat5.isSymbolicLink() || stat5.size > 4096) throw new Error("OV_NAMESPACE_STATE");
+    const stat4 = await (0, import_promises31.lstat)(journal);
+    if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size > 4096) throw new Error("OV_NAMESPACE_STATE");
     record = JSON.parse(await (0, import_promises31.readFile)(journal, "utf8"));
     if (record?.schemaVersion !== 1 || !/^[a-f0-9]{32}$/.test(record.id) || !["exporting", "restoring", "committing", "ready", "failed"].includes(record.phase)) throw new Error("OV_NAMESPACE_STATE");
   } catch (error) {
@@ -25433,7 +25433,7 @@ async function migrateVikingNamespace(folder, runtime2, signal) {
     signal.throwIfAborted();
     return runtime2.request(route, { ...body === void 0 ? {} : { method: "POST", body }, signal });
   };
-  const stat4 = async (uri) => {
+  const stat3 = async (uri) => {
     try {
       await call("/api/v1/fs/stat?uri=" + encodeURIComponent(uri));
       return true;
@@ -25467,8 +25467,8 @@ async function migrateVikingNamespace(folder, runtime2, signal) {
     await call("/api/v1/pack/restore", { temp_file_id: id, on_conflict: "overwrite", vector_mode: "auto" });
     await call("/api/v1/system/wait", {});
     const oldResources = "viking://resources/" + previousVikingAccount, newResources = "viking://resources/ned";
-    if (await stat4(oldResources)) {
-      if (await stat4(newResources)) throw new Error("OV_NAMESPACE_CONFLICT");
+    if (await stat3(oldResources)) {
+      if (await stat3(newResources)) throw new Error("OV_NAMESPACE_CONFLICT");
       await call("/api/v1/fs/mv", { from_uri: oldResources, to_uri: newResources });
     }
     const listed = await call("/api/v1/skills?target_uri=" + encodeURIComponent("viking://agent/skills") + "&node_limit=1000");
@@ -25481,7 +25481,7 @@ async function migrateVikingNamespace(folder, runtime2, signal) {
       const remote = await detail(name);
       if (remote.result?.source?.[previousSkillOwner] !== "bundled-skills") continue;
       const from = "viking://agent/skills/" + name, to = "viking://agent/skills/ned-" + name.slice(previousSkillPrefix.length);
-      if (await stat4(to)) throw new Error("OV_NAMESPACE_CONFLICT");
+      if (await stat3(to)) throw new Error("OV_NAMESPACE_CONFLICT");
       const id2 = name.slice(previousSkillPrefix.length), saved = registry?.entries[id2];
       if (saved && saved.revision === remote.result.revision && saved.bundleHash === remote.result.source?.[previousSkillHash])
         moved.push({ id: id2, name: "ned-" + id2, fingerprint: fingerprint(remote.result) });
@@ -27153,7 +27153,7 @@ var init_host_tools = __esm({
               if (blocked.length) return JSON.stringify({
                 status: "blocked",
                 batchId: batch.id,
-                paths: blocked.map(({ path: path74, state }) => ({ path: path74, state }))
+                paths: blocked.map(({ path: path73, state }) => ({ path: path73, state }))
               });
               const proposals = entries.flatMap((entry) => entry.proposal ? [entry.proposal] : []);
               if (proposals.length) {
@@ -27582,8 +27582,8 @@ ${preview}`, signal) || !this.accepting || signal?.aborted || this.cancelled.has
           if (name === "rea_inspect") {
             const a = external_exports.object({ path: pathArg, kind: external_exports.enum(["go", "rust", "python-pyc", "electron-fuses", "model"]) }).strict().parse(args);
             const source = await files.resolve(a.path);
-            const stat4 = await (0, import_promises35.lstat)(source);
-            if (!stat4.isFile() || stat4.size > 64 * 1024 * 1024) throw new Error("\uC815\uC801 \uBD84\uC11D \uB300\uC0C1\uC740 64 MiB \uC774\uD558 \uC77C\uBC18 \uD30C\uC77C\uB9CC \uD5C8\uC6A9\uD569\uB2C8\uB2E4.");
+            const stat3 = await (0, import_promises35.lstat)(source);
+            if (!stat3.isFile() || stat3.size > 64 * 1024 * 1024) throw new Error("\uC815\uC801 \uBD84\uC11D \uB300\uC0C1\uC740 64 MiB \uC774\uD558 \uC77C\uBC18 \uD30C\uC77C\uB9CC \uD5C8\uC6A9\uD569\uB2C8\uB2E4.");
             const target = import_node_path36.default.join(temp, import_node_path36.default.basename(source));
             await (0, import_promises35.copyFile)(source, target);
             return await this.rea(session, target, a.kind, signal);
@@ -27920,12 +27920,12 @@ var init_permission_policy = __esm({
         for (const listener of this.listeners) listener();
       }
       async load() {
-        const stat4 = await (0, import_promises38.lstat)(this.file).catch((error) => {
+        const stat3 = await (0, import_promises38.lstat)(this.file).catch((error) => {
           if (error.code === "ENOENT") return void 0;
           throw error;
         });
-        if (!stat4) return;
-        if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size > 4096) throw new Error("Ned \uAD8C\uD55C \uC124\uC815 \uD30C\uC77C\uC744 \uD655\uC778\uD558\uC138\uC694. \uAE30\uC874 \uD30C\uC77C\uC744 \uBCF4\uC874\uD588\uC2B5\uB2C8\uB2E4.");
+        if (!stat3) return;
+        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 4096) throw new Error("Ned \uAD8C\uD55C \uC124\uC815 \uD30C\uC77C\uC744 \uD655\uC778\uD558\uC138\uC694. \uAE30\uC874 \uD30C\uC77C\uC744 \uBCF4\uC874\uD588\uC2B5\uB2C8\uB2E4.");
         let saved;
         try {
           saved = JSON.parse(await (0, import_promises38.readFile)(this.file, "utf8"));
@@ -27950,11 +27950,11 @@ var init_permission_policy = __esm({
           this.controller = new AbortController();
           const revision = this.generation + 1;
           try {
-            const stat4 = await (0, import_promises38.lstat)(this.file).catch((error) => {
+            const stat3 = await (0, import_promises38.lstat)(this.file).catch((error) => {
               if (error.code === "ENOENT") return void 0;
               throw error;
             });
-            if (stat4 && (!stat4.isFile() || stat4.isSymbolicLink())) throw new Error("\uAD8C\uD55C \uC124\uC815 \uD30C\uC77C\uC758 \uB9C1\uD06C\uB098 \uD3F4\uB354\uB97C \uB36E\uC5B4\uC4F8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+            if (stat3 && (!stat3.isFile() || stat3.isSymbolicLink())) throw new Error("\uAD8C\uD55C \uC124\uC815 \uD30C\uC77C\uC758 \uB9C1\uD06C\uB098 \uD3F4\uB354\uB97C \uB36E\uC5B4\uC4F8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
             await atomicJSON(this.file, { schemaVersion: 1, mode: next, revision });
             this.current = next;
             this.generation = revision;
@@ -31108,12 +31108,12 @@ var init_user_mcp2 = __esm({
         this.storeError = false;
         this.servers = [];
         try {
-          const stat4 = await (0, import_promises44.lstat)(this.file).catch((error) => {
+          const stat3 = await (0, import_promises44.lstat)(this.file).catch((error) => {
             if (error.code === "ENOENT") return void 0;
             throw error;
           });
-          if (!stat4) return;
-          if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size > 4 * 1024 * 1024 || !this.cipher.isEncryptionAvailable()) throw Error();
+          if (!stat3) return;
+          if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 4 * 1024 * 1024 || !this.cipher.isEncryptionAvailable()) throw Error();
           const envelope2 = external_exports.object({ schemaVersion: external_exports.literal(1), encrypted: external_exports.string() }).strict().parse(JSON.parse(await (0, import_promises44.readFile)(this.file, "utf8")));
           this.servers = registrySchema2.parse(JSON.parse(this.cipher.decryptString(Buffer.from(envelope2.encrypted, "base64"))));
         } catch {
@@ -32011,7 +32011,7 @@ var init_native_control = __esm({
         }
         const batches = [];
         for (const batch of incomplete) {
-          const entries = (this.isProjectAllowed(batch.project) ? await inspectBatchRecovery(batch, new ProjectFiles(batch.project), import_node_path47.default.join(this.root, "snapshots")) : batch.entries.map((entry) => ({ ...entry, state: "unavailable" }))).map(({ path: path74, operation, snapshotId, state }) => ({ path: path74, operation, snapshotId, state, applied: state === "applied" }));
+          const entries = (this.isProjectAllowed(batch.project) ? await inspectBatchRecovery(batch, new ProjectFiles(batch.project), import_node_path47.default.join(this.root, "snapshots")) : batch.entries.map((entry) => ({ ...entry, state: "unavailable" }))).map(({ path: path73, operation, snapshotId, state }) => ({ path: path73, operation, snapshotId, state, applied: state === "applied" }));
           batches.push({
             id: batch.id,
             operation: batch.operation,
@@ -32595,6 +32595,22 @@ var init_native_control = __esm({
             if (type !== "session.execution.failed") this.onTurnComplete(sessionId);
           }
         };
+        const waitReconnect = () => new Promise((resolve) => {
+          if (abort.signal.aborted) {
+            resolve();
+            return;
+          }
+          const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(() => {
+            abort.signal.removeEventListener("abort", onAbort);
+            resolve();
+          }, 1e3);
+          timer.unref?.();
+          abort.signal.addEventListener("abort", onAbort, { once: true });
+        });
         const pump = async () => {
           while (!abort.signal.aborted && this.backend === backend) {
             try {
@@ -32603,7 +32619,7 @@ var init_native_control = __esm({
                 signal: abort.signal
               });
               if (!response.ok || !response.body) {
-                await new Promise((resolve) => setTimeout(resolve, 1e3));
+                await waitReconnect();
                 continue;
               }
               const reader = response.body.getReader();
@@ -32629,7 +32645,7 @@ var init_native_control = __esm({
               }
             } catch {
               if (abort.signal.aborted) break;
-              await new Promise((resolve) => setTimeout(resolve, 1e3));
+              await waitReconnect();
             }
           }
         };
@@ -35825,7 +35841,7 @@ function sanitizeStudioUrl(value) {
 // tests/studio-policy.test.ts
 (0, import_node_test11.test)("Studio allows only its exact private origin, bundled UI, same-origin blobs and non-admin API routes", () => {
   const origin = studioOrigin({ baseUrl: "http://127.0.0.1:12345", headers: {} });
-  for (const path74 of ["/studio", "/studio/", "/studio/assets/code.js", "/health", "/api/v1/fs/ls?uri=viking%3A%2F%2Fuser", "/api/v1/skills"]) import_strict11.default.equal(studioRequestAllowed(origin, origin + path74), true, path74);
+  for (const path73 of ["/studio", "/studio/", "/studio/assets/code.js", "/health", "/api/v1/fs/ls?uri=viking%3A%2F%2Fuser", "/api/v1/skills"]) import_strict11.default.equal(studioRequestAllowed(origin, origin + path73), true, path73);
   import_strict11.default.equal(studioRequestAllowed(origin, `blob:${origin}/550e8400-e29b-41d4-a716-446655440000`), true);
   import_strict11.default.equal(studioRequestAllowed(origin, "blob:https://example.invalid/550e8400-e29b-41d4-a716-446655440000"), false);
   for (const url of ["https://example.invalid/studio", "http://127.0.0.1:12346/studio", "http://localhost:12345/studio", origin + "/api/v1/admin/accounts", origin + "/mcp", origin + "/api/v1/config", origin + "/studio/%2e%2e/secret", "file:///etc/passwd"]) import_strict11.default.equal(studioRequestAllowed(origin, url), false, url);
@@ -36776,8 +36792,8 @@ ${id} verified local guidance; keep facts and host permissions.
   const owner = new AgentOwner(app, runtime2, { url: address, password: "fixture" }, async () => true);
   t.after(() => owner.close());
   const descriptorPath = await owner.start();
-  const { readFile: readFile48 } = await import("node:fs/promises");
-  const descriptor = JSON.parse(await readFile48(descriptorPath, "utf8"));
+  const { readFile: readFile47 } = await import("node:fs/promises");
+  const descriptor = JSON.parse(await readFile47(descriptorPath, "utf8"));
   const sock = (0, import_node_net7.connect)(descriptor.socket);
   const peer = new Peer(sock, async () => ({}));
   t.after(() => peer.close());
@@ -39233,14 +39249,14 @@ var installedResources = process.env.NED_TEST_RESOURCES;
   "installed Ned ACP categorizes slash commands and executes only a slash-selected external MCP",
   { skip: !installedEngine || !installedResources, timeout: 6e4 },
   async (t) => {
-    const { mkdir: mkdir44, writeFile: writeFile32 } = await import("node:fs/promises");
-    const { spawn: spawn13 } = await import("node:child_process");
+    const { mkdir: mkdir43, writeFile: writeFile32 } = await import("node:fs/promises");
+    const { spawn: spawn12 } = await import("node:child_process");
     const { createInterface: createInterface2 } = await import("node:readline");
     const { NativeRuntime: NativeRuntime2 } = await Promise.resolve().then(() => (init_native_control(), native_control_exports));
     const { AgentOwner: AgentOwner2 } = await Promise.resolve().then(() => (init_owner(), owner_exports));
     const root = await (0, import_promises65.mkdtemp)(import_node_path68.default.join((0, import_node_os24.tmpdir)(), "ned-installed-user-mcp-"));
     const project = import_node_path68.default.join(root, "project");
-    await mkdir44(project);
+    await mkdir43(project);
     const remote = fakeMcp(), remotePort = await listening(remote.server);
     const seen = [];
     let observed = false, approvals = 0;
@@ -39274,7 +39290,7 @@ var installedResources = process.env.NED_TEST_RESOURCES;
     const data = import_node_path68.default.join(root, "data");
     for (const [scope, id] of [[import_node_path68.default.join(data, "skills"), "fixture-team-notes"], [import_node_path68.default.join(project, ".ned", "skills"), "fixture-project-notes"]]) {
       const folder = import_node_path68.default.join(scope, id);
-      await mkdir44(folder, { recursive: true });
+      await mkdir43(folder, { recursive: true });
       await writeFile32(import_node_path68.default.join(folder, "SKILL.md"), `---
 name: ${id}
 description: Slash command category fixture.
@@ -39305,7 +39321,7 @@ Summarize notes.
     await runtime2.authorizeProject(project);
     owner = new AgentOwner2(import_node_path68.default.join(root, "owner"), runtime2, await runtime2.connection([installedEngine]), async () => true);
     const descriptor = await owner.start();
-    agent = spawn13(process.execPath, [import_node_path68.default.join(installedResources, "ned", "agent.cjs"), descriptor], { stdio: "pipe", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+    agent = spawn12(process.execPath, [import_node_path68.default.join(installedResources, "ned", "agent.cjs"), descriptor], { stdio: "pipe", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
     const updates = [];
     const pending = /* @__PURE__ */ new Map();
     let sequence = 0, agentError = "";
@@ -39364,13 +39380,13 @@ Summarize notes.
   }
 );
 (0, import_node_test28.test)("local stdio MCP server supports command/args/cwd/env, enforces explicit approval, redacts env secrets, blocks Ned root and stops cleanly", async (t) => {
-  const { mkdir: mkdir44, writeFile: writeFile32 } = await import("node:fs/promises");
+  const { mkdir: mkdir43, writeFile: writeFile32 } = await import("node:fs/promises");
   const { UserMcpStdio: UserMcpStdio2 } = await Promise.resolve().then(() => (init_user_mcp_stdio(), user_mcp_stdio_exports));
   const root = await (0, import_promises65.mkdtemp)(import_node_path68.default.join((0, import_node_os24.tmpdir)(), "ned-user-mcp-stdio-"));
   const work = import_node_path68.default.join(root, "workspace");
   const data = import_node_path68.default.join(root, "ned-data");
-  await mkdir44(work, { recursive: true });
-  await mkdir44(data, { recursive: true });
+  await mkdir43(work, { recursive: true });
+  await mkdir43(data, { recursive: true });
   t.after(() => (0, import_promises65.rm)(root, { recursive: true, force: true }));
   const isWin7 = process.platform === "win32";
   const scriptPath = import_node_path68.default.join(work, isWin7 ? "fake-mcp.py" : "fake-mcp.cjs");
@@ -39708,7 +39724,7 @@ var HostLifecycle = class {
 // tests/cli-args.test.ts
 var import_node_test30 = require("node:test");
 var import_strict30 = __toESM(require("node:assert/strict"), 1);
-var import_node_path71 = __toESM(require("node:path"), 1);
+var import_node_path70 = __toESM(require("node:path"), 1);
 
 // distribution/ned/cli-args.ts
 var import_node_path69 = __toESM(require("node:path"), 1);
@@ -39971,14 +39987,124 @@ function parseCliArgs(argv, baseCwd = process.cwd()) {
     message
   };
 }
+function buildOpenCodeCliArgs(cmd, relayUrl) {
+  if (cmd.kind === "tui") {
+    return [
+      "--server",
+      relayUrl,
+      ...cmd.continueSession ? ["--continue"] : [],
+      ...cmd.sessionId ? ["--session", cmd.sessionId] : [],
+      ...cmd.prompt !== void 0 ? ["--prompt", cmd.prompt] : []
+    ];
+  }
+  return [
+    "run",
+    "--server",
+    relayUrl,
+    ...cmd.continueSession ? ["--continue"] : [],
+    ...cmd.sessionId ? ["--session", cmd.sessionId] : [],
+    ...cmd.fork ? ["--fork"] : [],
+    ...cmd.model ? ["--model", cmd.model] : [],
+    ...cmd.agent ? ["--agent", cmd.agent] : [],
+    ...cmd.format ? ["--format", cmd.format] : [],
+    ...cmd.files.flatMap((file) => ["--file", file]),
+    ...cmd.thinking ? ["--thinking"] : [],
+    ...cmd.archived ? ["--archived"] : [],
+    ...cmd.title !== void 0 ? ["--title", cmd.title] : [],
+    ...cmd.message
+  ];
+}
+function buildOpenCodeCliEnv(dataRoot, password, baseEnv = process.env) {
+  const tuiRoot = import_node_path69.default.join(dataRoot, "runtime", "cli-tui");
+  const env = { ...baseEnv };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return {
+    ...env,
+    XDG_CONFIG_HOME: import_node_path69.default.join(tuiRoot, "config"),
+    XDG_DATA_HOME: import_node_path69.default.join(tuiRoot, "data"),
+    XDG_CACHE_HOME: import_node_path69.default.join(tuiRoot, "cache"),
+    XDG_STATE_HOME: import_node_path69.default.join(tuiRoot, "state"),
+    OPENCODE_CONFIG_DIR: import_node_path69.default.join(tuiRoot, "config", "opencode"),
+    OPENCODE_PASSWORD: password,
+    OPENCODE_SERVER_PASSWORD: password,
+    OPENCODE_CLIENT: "ned-cli",
+    OPENCODE_DISABLE_AUTOUPDATE: "1",
+    OPENCODE_DISABLE_MODELS_FETCH: "1",
+    OPENCODE_CONFIG_PROJECT_DISABLE: "1",
+    OPENCODE_DISABLE_CLAUDE_CODE: "1",
+    OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: "1",
+    OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1",
+    DO_NOT_TRACK: "1",
+    OTEL_SDK_DISABLED: "true",
+    HF_HUB_OFFLINE: "1"
+  };
+}
 
-// distribution/ned/cli.ts
-var import_node_child_process13 = require("node:child_process");
-var import_node_net11 = require("node:net");
-var import_promises66 = require("node:fs/promises");
-var import_node_os25 = __toESM(require("node:os"), 1);
-var import_node_path70 = __toESM(require("node:path"), 1);
-init_rpc();
+// tests/cli-args.test.ts
+(0, import_node_test30.test)("parseCliArgs parses TUI, run, host, and Orca flags accurately", () => {
+  const base = import_node_path70.default.resolve("/tmp/workspace");
+  const def = parseCliArgs([], base);
+  import_strict30.default.equal(def.kind, "tui");
+  import_strict30.default.equal(def.cwd, base);
+  import_strict30.default.equal(def.readOnly, false);
+  const orcaWorker = parseCliArgs(["--permission", "full", "--no-subagents", "--no-memory", "--non-interactive", "subproj"], base);
+  import_strict30.default.equal(orcaWorker.kind, "tui");
+  import_strict30.default.equal(orcaWorker.cwd, import_node_path70.default.join(base, "subproj"));
+  import_strict30.default.equal(orcaWorker.permissionOverride, "full");
+  import_strict30.default.equal(orcaWorker.disableSubagents, true);
+  import_strict30.default.equal(orcaWorker.disableMemory, true);
+  import_strict30.default.equal(orcaWorker.nonInteractive, true);
+  const runCmd = parseCliArgs(["run", "-C", "wt-1", "--read-only", "--format=json", "-f", "a.ts", "--thinking", "review", "code"], base);
+  import_strict30.default.equal(runCmd.kind, "run");
+  import_strict30.default.equal(runCmd.cwd, import_node_path70.default.join(base, "wt-1"));
+  import_strict30.default.equal(runCmd.readOnly, true);
+  import_strict30.default.equal(runCmd.format, "json");
+  import_strict30.default.deepEqual(runCmd.files, ["a.ts"]);
+  import_strict30.default.equal(runCmd.thinking, true);
+  import_strict30.default.deepEqual(runCmd.message, ["review", "code"]);
+  const cliArgs = buildOpenCodeCliArgs(runCmd, "http://127.0.0.1:45678");
+  import_strict30.default.deepEqual(cliArgs, ["run", "--server", "http://127.0.0.1:45678", "--format", "json", "--file", "a.ts", "--thinking", "review", "code"]);
+  const hostStatus = parseCliArgs(["host", "status"], base);
+  import_strict30.default.deepEqual(hostStatus, { kind: "host", action: "status", force: false });
+  const hostStop = parseCliArgs(["host", "stop", "--force"], base);
+  import_strict30.default.deepEqual(hostStop, { kind: "host", action: "stop", force: true });
+  import_strict30.default.equal(parseCliArgs(["--version"], base).kind, "version");
+  import_strict30.default.equal(parseCliArgs(["--help"], base).kind, "help");
+  import_strict30.default.match(formatCliHelp("0.5.0"), /Ned 0\.5\.0/);
+});
+(0, import_node_test30.test)("parseCliArgs rejects unsafe upstream bypass flags and ambiguous paths", () => {
+  const base = import_node_path70.default.resolve("/tmp/workspace");
+  for (const flag of ["--worktree", "-w", "--server", "--standalone", "--auto", "--yolo", "--dangerously-skip-permissions"]) {
+    import_strict30.default.throws(() => parseCliArgs(["run", flag, "hi"], base));
+  }
+  import_strict30.default.throws(() => parseCliArgs(["--permission", "root"], base));
+  import_strict30.default.throws(() => parseCliArgs(["-C", "a", "b"], base));
+});
+(0, import_node_test30.test)("buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and strips ELECTRON_RUN_AS_NODE", () => {
+  const dataRoot = import_node_path70.default.resolve("/tmp/ned-data");
+  const env = buildOpenCodeCliEnv(dataRoot, "secret-pw", {
+    PATH: "/usr/bin",
+    ELECTRON_RUN_AS_NODE: "1",
+    OPENCODE_PASSWORD: "stale-user-password"
+  });
+  import_strict30.default.equal(env.ELECTRON_RUN_AS_NODE, void 0);
+  import_strict30.default.equal(env.OPENCODE_PASSWORD, "secret-pw");
+  import_strict30.default.equal(env.OPENCODE_SERVER_PASSWORD, "secret-pw");
+  import_strict30.default.equal(env.OPENCODE_DISABLE_AUTOUPDATE, "1");
+  import_strict30.default.equal(env.OPENCODE_DISABLE_MODELS_FETCH, "1");
+  import_strict30.default.equal(env.OPENCODE_CONFIG_PROJECT_DISABLE, "1");
+  import_strict30.default.equal(env.OPENCODE_DISABLE_CLAUDE_CODE, "1");
+  import_strict30.default.equal(env.HF_HUB_OFFLINE, "1");
+  import_strict30.default.equal(env.XDG_CONFIG_HOME, import_node_path70.default.join(dataRoot, "runtime", "cli-tui", "config"));
+  import_strict30.default.equal(env.OPENCODE_CONFIG_DIR, import_node_path70.default.join(dataRoot, "runtime", "cli-tui", "config", "opencode"));
+});
+
+// tests/cli-relay.test.ts
+var import_node_test31 = require("node:test");
+var import_strict31 = __toESM(require("node:assert/strict"), 1);
+var import_node_http27 = require("node:http");
+var import_node_path71 = __toESM(require("node:path"), 1);
+init_sidecar_proxy();
 
 // distribution/ned/cli-relay.ts
 var import_node_http26 = require("node:http");
@@ -40052,358 +40178,10 @@ var CliRelay = class {
   }
 };
 
-// distribution/ned/cli.ts
-function currentVersion() {
-  return typeof NED_VERSION === "string" ? NED_VERSION : "0.5.0";
-}
-function resolveDataRoot() {
-  if (process.env.NED_DATA_ROOT) return import_node_path70.default.resolve(process.env.NED_DATA_ROOT);
-  const appData = process.platform === "win32" ? process.env.APPDATA ?? import_node_path70.default.join(import_node_os25.default.homedir(), "AppData", "Roaming") : process.env.XDG_CONFIG_HOME ?? import_node_path70.default.join(import_node_os25.default.homedir(), ".config");
-  return import_node_path70.default.join(appData, "Ned");
-}
-function resolveHostExecutable() {
-  if (process.env.NED_HOST_EXECUTABLE) return import_node_path70.default.resolve(process.env.NED_HOST_EXECUTABLE);
-  return process.execPath;
-}
-function resolveOpenCodeBinary(hostExecutable) {
-  if (process.env.NED_OPENCODE_CLI) return import_node_path70.default.resolve(process.env.NED_OPENCODE_CLI);
-  const resources3 = process.env.NED_RESOURCES_DIR ? import_node_path70.default.resolve(process.env.NED_RESOURCES_DIR) : import_node_path70.default.join(import_node_path70.default.dirname(hostExecutable), "resources");
-  return import_node_path70.default.join(resources3, process.platform === "win32" ? "opencode-cli.exe" : "opencode-cli");
-}
-async function tryConnectHost(descriptorPath) {
-  const raw = await (0, import_promises66.readFile)(descriptorPath, "utf8").catch(() => void 0);
-  if (!raw) return void 0;
-  let descriptor;
-  try {
-    descriptor = JSON.parse(raw);
-  } catch {
-    return void 0;
-  }
-  if (typeof descriptor.socket !== "string" || typeof descriptor.token !== "string") return void 0;
-  const socket = (0, import_node_net11.createConnection)(descriptor.socket);
-  const connected = await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      socket.destroy();
-      resolve(false);
-    }, 3e3);
-    socket.once("connect", () => {
-      clearTimeout(timer);
-      resolve(true);
-    });
-    socket.once("error", () => {
-      clearTimeout(timer);
-      resolve(false);
-    });
-  });
-  if (!connected) return void 0;
-  const peer = new Peer(socket, async () => ({}));
-  try {
-    await peer.call("hello", { token: descriptor.token }, AbortSignal.timeout(5e3));
-    return peer;
-  } catch {
-    peer.close();
-    return void 0;
-  }
-}
-async function readFreshStartupError(errorPath, sinceMs) {
-  const info = await (0, import_promises66.stat)(errorPath).catch(() => void 0);
-  if (!info || info.mtimeMs < sinceMs - 2e3) return void 0;
-  const raw = await (0, import_promises66.readFile)(errorPath, "utf8").catch(() => void 0);
-  if (!raw) return void 0;
-  try {
-    const parsed = JSON.parse(raw);
-    return typeof parsed.message === "string" && parsed.message.trim() ? parsed.message.trim() : void 0;
-  } catch {
-    return void 0;
-  }
-}
-async function ensureHostPeer(dataRoot, hostExecutable, noTray) {
-  const descriptorPath = import_node_path70.default.join(dataRoot, "runtime", "ned-agent.json");
-  const existing = await tryConnectHost(descriptorPath);
-  if (existing) return existing;
-  const errorPath = import_node_path70.default.join(dataRoot, "runtime", "headless-startup-error.json");
-  const startedAt = Date.now();
-  const childEnv = { ...process.env };
-  delete childEnv.ELECTRON_RUN_AS_NODE;
-  const args = ["--headless", ...noTray ? ["--no-tray"] : []];
-  const host = (0, import_node_child_process13.spawn)(hostExecutable, args, {
-    detached: true,
-    windowsHide: true,
-    stdio: "ignore",
-    env: childEnv
-  });
-  let spawnFailure;
-  host.once("error", (error) => {
-    spawnFailure = error.message;
-  });
-  host.unref();
-  const deadline = Date.now() + 9e4;
-  let notified = false;
-  while (Date.now() < deadline) {
-    if (spawnFailure) throw new Error("Ned \uBC31\uADF8\uB77C\uC6B4\uB4DC \uD638\uC2A4\uD2B8\uB97C \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: " + spawnFailure);
-    const startupError = await readFreshStartupError(errorPath, startedAt);
-    if (startupError) throw new Error(startupError);
-    const peer = await tryConnectHost(descriptorPath);
-    if (peer) return peer;
-    if (!notified && Date.now() - startedAt > 2e3) {
-      notified = true;
-      process.stderr.write("Ned \uBC31\uADF8\uB77C\uC6B4\uB4DC \uD638\uC2A4\uD2B8\uB97C \uC2DC\uC791\uD558\uB294 \uC911\uC785\uB2C8\uB2E4...\n");
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error("Ned \uBC31\uADF8\uB77C\uC6B4\uB4DC \uD638\uC2A4\uD2B8 \uC2DC\uC791 \uB300\uAE30 \uC2DC\uAC04\uC774 \uCD08\uACFC\uB418\uC5C8\uC2B5\uB2C8\uB2E4(90\uCD08). Ned \uC571 \uC0C1\uD0DC\uB97C \uD655\uC778\uD558\uC138\uC694.");
-}
-function buildOpenCodeCliArgs(cmd, relayUrl) {
-  if (cmd.kind === "tui") {
-    return [
-      "--server",
-      relayUrl,
-      ...cmd.continueSession ? ["--continue"] : [],
-      ...cmd.sessionId ? ["--session", cmd.sessionId] : [],
-      ...cmd.prompt !== void 0 ? ["--prompt", cmd.prompt] : []
-    ];
-  }
-  return [
-    "run",
-    "--server",
-    relayUrl,
-    ...cmd.continueSession ? ["--continue"] : [],
-    ...cmd.sessionId ? ["--session", cmd.sessionId] : [],
-    ...cmd.fork ? ["--fork"] : [],
-    ...cmd.model ? ["--model", cmd.model] : [],
-    ...cmd.agent ? ["--agent", cmd.agent] : [],
-    ...cmd.format ? ["--format", cmd.format] : [],
-    ...cmd.files.flatMap((file) => ["--file", file]),
-    ...cmd.thinking ? ["--thinking"] : [],
-    ...cmd.archived ? ["--archived"] : [],
-    ...cmd.title !== void 0 ? ["--title", cmd.title] : [],
-    ...cmd.message
-  ];
-}
-function buildOpenCodeCliEnv(dataRoot, password, baseEnv = process.env) {
-  const tuiRoot = import_node_path70.default.join(dataRoot, "runtime", "cli-tui");
-  const env = { ...baseEnv };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return {
-    ...env,
-    XDG_CONFIG_HOME: import_node_path70.default.join(tuiRoot, "config"),
-    XDG_DATA_HOME: import_node_path70.default.join(tuiRoot, "data"),
-    XDG_CACHE_HOME: import_node_path70.default.join(tuiRoot, "cache"),
-    XDG_STATE_HOME: import_node_path70.default.join(tuiRoot, "state"),
-    OPENCODE_CONFIG_DIR: import_node_path70.default.join(tuiRoot, "config", "opencode"),
-    OPENCODE_PASSWORD: password,
-    OPENCODE_SERVER_PASSWORD: password,
-    OPENCODE_CLIENT: "ned-cli",
-    OPENCODE_DISABLE_AUTOUPDATE: "1",
-    OPENCODE_DISABLE_MODELS_FETCH: "1",
-    OPENCODE_CONFIG_PROJECT_DISABLE: "1",
-    OPENCODE_DISABLE_CLAUDE_CODE: "1",
-    OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: "1",
-    OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1",
-    DO_NOT_TRACK: "1",
-    OTEL_SDK_DISABLED: "true",
-    HF_HUB_OFFLINE: "1"
-  };
-}
-async function runCli(argv) {
-  let cmd;
-  try {
-    cmd = parseCliArgs(argv, process.cwd());
-  } catch (error) {
-    process.stderr.write((error instanceof Error ? error.message : "\uC778\uC790 \uC624\uB958") + "\n");
-    return 2;
-  }
-  if (cmd.kind === "help") {
-    process.stdout.write(formatCliHelp(currentVersion()) + "\n");
-    return 0;
-  }
-  if (cmd.kind === "version") {
-    process.stdout.write(`Ned ${currentVersion()}
-`);
-    return 0;
-  }
-  const dataRoot = resolveDataRoot();
-  const descriptorPath = import_node_path70.default.join(dataRoot, "runtime", "ned-agent.json");
-  if (cmd.kind === "host") {
-    const peer2 = await tryConnectHost(descriptorPath);
-    if (!peer2) {
-      if (cmd.action === "stop") {
-        process.stdout.write("Ned \uD638\uC2A4\uD2B8\uAC00 \uC774\uBBF8 \uC885\uB8CC\uB418\uC5B4 \uC788\uC2B5\uB2C8\uB2E4.\n");
-        return 0;
-      }
-      process.stdout.write("Ned \uD638\uC2A4\uD2B8\uAC00 \uC2E4\uD589 \uC911\uC774 \uC544\uB2D9\uB2C8\uB2E4.\n");
-      return 1;
-    }
-    try {
-      if (cmd.action === "status") {
-        const st = await peer2.call("cli/status", {}, AbortSignal.timeout(5e3));
-        process.stdout.write([
-          `Ned \uD638\uC2A4\uD2B8 \uC0C1\uD0DC: \uC2E4\uD589 \uC911 (${st.mode === "gui" ? "GUI" : "Headless"})`,
-          `\uBC84\uC804: ${st.version}`,
-          `Zed \uD3B8\uC9D1\uAE30: ${st.editorRunning ? "\uC2E4\uD589 \uC911" : "\uBBF8\uC2E4\uD589"}`,
-          `\uC5F0\uACB0\uB41C CLI \uD130\uBBF8\uB110: ${st.cliPeers}\uAC1C (\uD65C\uC131 CLI \uC138\uC158 ${st.cliSessions}\uAC1C)`,
-          `\uC804\uC5ED \uAD8C\uD55C \uBAA8\uB4DC: ${st.permissionMode}`,
-          `OpenViking \uC9C0\uC2DD: ${st.knowledgeStatus} (\uC790\uB3D9 \uAE30\uC5B5 ${st.memoryEnabled ? "\uCF1C\uC9D0" : "\uAEBC\uC9D0"})`
-        ].join("\n") + "\n");
-        return 0;
-      }
-      const stopResult = await peer2.call("cli/stop", { force: cmd.force }, AbortSignal.timeout(1e4));
-      if (!stopResult.stopped) {
-        process.stderr.write((stopResult.message ?? "Ned \uD638\uC2A4\uD2B8\uB97C \uC885\uB8CC\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.") + "\n");
-        return 1;
-      }
-      process.stdout.write("Ned \uBC31\uADF8\uB77C\uC6B4\uB4DC \uD638\uC2A4\uD2B8 \uC885\uB8CC\uB97C \uC694\uCCAD\uD588\uC2B5\uB2C8\uB2E4.\n");
-      return 0;
-    } finally {
-      peer2.close();
-    }
-  }
-  const hostExecutable = resolveHostExecutable();
-  const opencodeBinary = resolveOpenCodeBinary(hostExecutable);
-  const tuiRoot = import_node_path70.default.join(dataRoot, "runtime", "cli-tui");
-  await (0, import_promises66.mkdir)(import_node_path70.default.join(tuiRoot, "config", "opencode"), { recursive: true, mode: 448 });
-  await (0, import_promises66.mkdir)(import_node_path70.default.join(tuiRoot, "data"), { recursive: true, mode: 448 });
-  await (0, import_promises66.mkdir)(import_node_path70.default.join(tuiRoot, "cache"), { recursive: true, mode: 448 });
-  await (0, import_promises66.mkdir)(import_node_path70.default.join(tuiRoot, "state"), { recursive: true, mode: 448 });
-  const peer = await ensureHostPeer(dataRoot, hostExecutable, cmd.noTray);
-  let relay;
-  let attached;
-  try {
-    const attachParams = {
-      cwd: cmd.cwd,
-      pid: process.pid,
-      clientKind: cmd.kind,
-      ...cmd.permissionOverride ? { permissionOverride: cmd.permissionOverride } : {},
-      readOnly: cmd.readOnly,
-      disableSubagents: cmd.disableSubagents,
-      disableMemory: cmd.disableMemory,
-      nonInteractive: cmd.nonInteractive
-    };
-    attached = await peer.call("cli/attach", attachParams, AbortSignal.timeout(15e3));
-    relay = new CliRelay({
-      targetUrl: attached.sidecarUrl,
-      clientToken: attached.clientToken,
-      password: attached.sidecarPassword
-    });
-    const relayUrl = await relay.start();
-    const childArgs = buildOpenCodeCliArgs(cmd, relayUrl);
-    const childEnv = buildOpenCodeCliEnv(dataRoot, attached.sidecarPassword);
-    const ignoreSigint = () => {
-    };
-    process.on("SIGINT", ignoreSigint);
-    const child = (0, import_node_child_process13.spawn)(opencodeBinary, childArgs, {
-      cwd: attached.cwd,
-      env: childEnv,
-      stdio: "inherit",
-      windowsHide: false
-    });
-    const forwardTerminate = () => {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-    };
-    process.once("SIGTERM", forwardTerminate);
-    process.once("SIGHUP", forwardTerminate);
-    const exitCode = await new Promise((resolve, reject) => {
-      child.once("error", (error) => reject(error));
-      child.once("exit", (code, signal) => {
-        if (typeof code === "number") resolve(code);
-        else if (signal === "SIGINT") resolve(130);
-        else if (signal === "SIGTERM") resolve(143);
-        else resolve(1);
-      });
-    }).finally(() => {
-      process.off("SIGINT", ignoreSigint);
-      process.off("SIGTERM", forwardTerminate);
-      process.off("SIGHUP", forwardTerminate);
-    });
-    return exitCode;
-  } finally {
-    await relay?.close().catch(() => {
-    });
-    if (attached) {
-      await peer.call("cli/detach", {}, AbortSignal.timeout(3e3)).catch(() => {
-      });
-    }
-    peer.close();
-  }
-}
-var isMainEntry = typeof require !== "undefined" && typeof module !== "undefined" && require.main === module;
-if (isMainEntry && typeof process !== "undefined" && Array.isArray(process.argv) && process.env.NED_CLI_NO_AUTORUN !== "1") {
-  void runCli(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  }).catch((error) => {
-    process.stderr.write("Ned CLI \uC624\uB958: " + (error instanceof Error ? error.message : String(error)) + "\n");
-    process.exitCode = 1;
-  });
-}
-
-// tests/cli-args.test.ts
-(0, import_node_test30.test)("parseCliArgs parses TUI, run, host, and Orca flags accurately", () => {
-  const base = import_node_path71.default.resolve("/tmp/workspace");
-  const def = parseCliArgs([], base);
-  import_strict30.default.equal(def.kind, "tui");
-  import_strict30.default.equal(def.cwd, base);
-  import_strict30.default.equal(def.readOnly, false);
-  const orcaWorker = parseCliArgs(["--permission", "full", "--no-subagents", "--no-memory", "--non-interactive", "subproj"], base);
-  import_strict30.default.equal(orcaWorker.kind, "tui");
-  import_strict30.default.equal(orcaWorker.cwd, import_node_path71.default.join(base, "subproj"));
-  import_strict30.default.equal(orcaWorker.permissionOverride, "full");
-  import_strict30.default.equal(orcaWorker.disableSubagents, true);
-  import_strict30.default.equal(orcaWorker.disableMemory, true);
-  import_strict30.default.equal(orcaWorker.nonInteractive, true);
-  const runCmd = parseCliArgs(["run", "-C", "wt-1", "--read-only", "--format=json", "-f", "a.ts", "--thinking", "review", "code"], base);
-  import_strict30.default.equal(runCmd.kind, "run");
-  import_strict30.default.equal(runCmd.cwd, import_node_path71.default.join(base, "wt-1"));
-  import_strict30.default.equal(runCmd.readOnly, true);
-  import_strict30.default.equal(runCmd.format, "json");
-  import_strict30.default.deepEqual(runCmd.files, ["a.ts"]);
-  import_strict30.default.equal(runCmd.thinking, true);
-  import_strict30.default.deepEqual(runCmd.message, ["review", "code"]);
-  const cliArgs = buildOpenCodeCliArgs(runCmd, "http://127.0.0.1:45678");
-  import_strict30.default.deepEqual(cliArgs, ["run", "--server", "http://127.0.0.1:45678", "--format", "json", "--file", "a.ts", "--thinking", "review", "code"]);
-  const hostStatus = parseCliArgs(["host", "status"], base);
-  import_strict30.default.deepEqual(hostStatus, { kind: "host", action: "status", force: false });
-  const hostStop = parseCliArgs(["host", "stop", "--force"], base);
-  import_strict30.default.deepEqual(hostStop, { kind: "host", action: "stop", force: true });
-  import_strict30.default.equal(parseCliArgs(["--version"], base).kind, "version");
-  import_strict30.default.equal(parseCliArgs(["--help"], base).kind, "help");
-  import_strict30.default.match(formatCliHelp("0.5.0"), /Ned 0\.5\.0/);
-});
-(0, import_node_test30.test)("parseCliArgs rejects unsafe upstream bypass flags and ambiguous paths", () => {
-  const base = import_node_path71.default.resolve("/tmp/workspace");
-  for (const flag of ["--worktree", "-w", "--server", "--standalone", "--auto", "--yolo", "--dangerously-skip-permissions"]) {
-    import_strict30.default.throws(() => parseCliArgs(["run", flag, "hi"], base));
-  }
-  import_strict30.default.throws(() => parseCliArgs(["--permission", "root"], base));
-  import_strict30.default.throws(() => parseCliArgs(["-C", "a", "b"], base));
-});
-(0, import_node_test30.test)("buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and strips ELECTRON_RUN_AS_NODE", () => {
-  const dataRoot = import_node_path71.default.resolve("/tmp/ned-data");
-  const env = buildOpenCodeCliEnv(dataRoot, "secret-pw", {
-    PATH: "/usr/bin",
-    ELECTRON_RUN_AS_NODE: "1",
-    OPENCODE_PASSWORD: "stale-user-password"
-  });
-  import_strict30.default.equal(env.ELECTRON_RUN_AS_NODE, void 0);
-  import_strict30.default.equal(env.OPENCODE_PASSWORD, "secret-pw");
-  import_strict30.default.equal(env.OPENCODE_SERVER_PASSWORD, "secret-pw");
-  import_strict30.default.equal(env.OPENCODE_DISABLE_AUTOUPDATE, "1");
-  import_strict30.default.equal(env.OPENCODE_DISABLE_MODELS_FETCH, "1");
-  import_strict30.default.equal(env.OPENCODE_CONFIG_PROJECT_DISABLE, "1");
-  import_strict30.default.equal(env.OPENCODE_DISABLE_CLAUDE_CODE, "1");
-  import_strict30.default.equal(env.HF_HUB_OFFLINE, "1");
-  import_strict30.default.equal(env.XDG_CONFIG_HOME, import_node_path71.default.join(dataRoot, "runtime", "cli-tui", "config"));
-  import_strict30.default.equal(env.OPENCODE_CONFIG_DIR, import_node_path71.default.join(dataRoot, "runtime", "cli-tui", "config", "opencode"));
-});
-
 // tests/cli-relay.test.ts
-var import_node_test31 = require("node:test");
-var import_strict31 = __toESM(require("node:assert/strict"), 1);
-var import_node_http27 = require("node:http");
-var import_node_path72 = __toESM(require("node:path"), 1);
-init_sidecar_proxy();
 (0, import_node_test31.test)("CliRelay + SidecarProxy enforce client token isolation, location scoping, command expansion, and SSE streaming", async (t) => {
-  const cwdA = import_node_path72.default.resolve("/tmp/ned-wt-a");
-  const cwdB = import_node_path72.default.resolve("/tmp/ned-wt-b");
+  const cwdA = import_node_path71.default.resolve("/tmp/ned-wt-a");
+  const cwdB = import_node_path71.default.resolve("/tmp/ned-wt-b");
   const received = [];
   const backend = (0, import_node_http27.createServer)(async (req, res) => {
     const chunks = [];
@@ -40565,30 +40343,30 @@ init_sidecar_proxy();
 var import_node_test32 = require("node:test");
 var import_strict32 = __toESM(require("node:assert/strict"), 1);
 var import_node_fs12 = require("node:fs");
-var import_promises67 = require("node:fs/promises");
+var import_promises66 = require("node:fs/promises");
 var import_node_http28 = require("node:http");
-var import_node_net12 = require("node:net");
-var import_node_child_process14 = require("node:child_process");
-var import_node_os26 = require("node:os");
-var import_node_path73 = __toESM(require("node:path"), 1);
+var import_node_net11 = require("node:net");
+var import_node_child_process13 = require("node:child_process");
+var import_node_os25 = require("node:os");
+var import_node_path72 = __toESM(require("node:path"), 1);
 init_native_control();
 init_owner();
 init_rpc();
 init_permission_policy();
 init_contracts();
 function resolveEngineBinary() {
-  if (process.env.NED_TEST_ENGINE) return import_node_path73.default.resolve(process.env.NED_TEST_ENGINE);
-  const primary = import_node_path73.default.resolve(".cache/opencode/source/packages/cli/dist/cli-linux-x64-baseline/bin/opencode");
+  if (process.env.NED_TEST_ENGINE) return import_node_path72.default.resolve(process.env.NED_TEST_ENGINE);
+  const primary = import_node_path72.default.resolve(".cache/opencode/source/packages/cli/dist/cli-linux-x64-baseline/bin/opencode");
   if ((0, import_node_fs12.existsSync)(primary)) return primary;
-  const fallback = import_node_path73.default.resolve(".cache/l-vibe-desktop/source/packages/cli/dist/cli-linux-x64-baseline/bin/opencode");
+  const fallback = import_node_path72.default.resolve(".cache/l-vibe-desktop/source/packages/cli/dist/cli-linux-x64-baseline/bin/opencode");
   if ((0, import_node_fs12.existsSync)(fallback)) return fallback;
   return primary;
 }
 var engineBin = resolveEngineBinary();
 var requireEngine4 = process.env.NED_REQUIRE_ENGINE_TESTS === "1" || Boolean(process.env.NED_TEST_RESOURCES);
 async function connectOwner(descriptorPath) {
-  const { socket: endpoint2, token } = JSON.parse(await (0, import_promises67.readFile)(descriptorPath, "utf8"));
-  const sock = (0, import_node_net12.createConnection)(endpoint2);
+  const { socket: endpoint2, token } = JSON.parse(await (0, import_promises66.readFile)(descriptorPath, "utf8"));
+  const sock = (0, import_node_net11.createConnection)(endpoint2);
   await new Promise((resolve, reject) => {
     sock.once("connect", resolve);
     sock.once("error", reject);
@@ -40618,15 +40396,15 @@ function sendSseCompletion(res, options) {
 }
 (0, import_node_test32.test)("real engine runs two isolated CLI worktree sessions in parallel with per-session permission and read-only enforcement", { skip: !requireEngine4 && !(0, import_node_fs12.existsSync)(engineBin), timeout: 12e4 }, async (t) => {
   import_strict32.default.ok((0, import_node_fs12.existsSync)(engineBin), `Required OpenCode engine binary missing: ${engineBin}`);
-  const root = await (0, import_promises67.realpath)(await (0, import_promises67.mkdtemp)(import_node_path73.default.join((0, import_node_os26.tmpdir)(), "ned-cli-int-")));
-  const worktreeA = import_node_path73.default.join(root, "wt-a");
-  const worktreeB = import_node_path73.default.join(root, "wt-b");
-  const dataDir = import_node_path73.default.join(root, "data");
-  await (0, import_promises67.mkdir)(worktreeA, { recursive: true });
-  await (0, import_promises67.mkdir)(worktreeB, { recursive: true });
-  await (0, import_promises67.mkdir)(dataDir, { recursive: true });
-  await (0, import_promises67.writeFile)(import_node_path73.default.join(worktreeA, "a.txt"), "before-a", "utf8");
-  await (0, import_promises67.writeFile)(import_node_path73.default.join(worktreeB, "b.txt"), "secret-b-content", "utf8");
+  const root = await (0, import_promises66.realpath)(await (0, import_promises66.mkdtemp)(import_node_path72.default.join((0, import_node_os25.tmpdir)(), "ned-cli-int-")));
+  const worktreeA = import_node_path72.default.join(root, "wt-a");
+  const worktreeB = import_node_path72.default.join(root, "wt-b");
+  const dataDir = import_node_path72.default.join(root, "data");
+  await (0, import_promises66.mkdir)(worktreeA, { recursive: true });
+  await (0, import_promises66.mkdir)(worktreeB, { recursive: true });
+  await (0, import_promises66.mkdir)(dataDir, { recursive: true });
+  await (0, import_promises66.writeFile)(import_node_path72.default.join(worktreeA, "a.txt"), "before-a", "utf8");
+  await (0, import_promises66.writeFile)(import_node_path72.default.join(worktreeB, "b.txt"), "secret-b-content", "utf8");
   let approvalPrompts = 0;
   const server = (0, import_node_http28.createServer)(async (req, res) => {
     let raw = "";
@@ -40688,7 +40466,7 @@ function sendSseCompletion(res, options) {
   const modelPort = server.address().port;
   const permissions = new PermissionPolicy(dataDir);
   await permissions.load();
-  const resources3 = process.env.NED_TEST_RESOURCES ?? (process.platform === "win32" ? import_node_path73.default.dirname(engineBin) : import_node_path73.default.join(root, "resources"));
+  const resources3 = process.env.NED_TEST_RESOURCES ?? (process.platform === "win32" ? import_node_path72.default.dirname(engineBin) : import_node_path72.default.join(root, "resources"));
   const runtime2 = new NativeRuntime(
     dataDir,
     resources3,
@@ -40724,7 +40502,7 @@ function sendSseCompletion(res, options) {
     await runtime2.close();
     server.closeAllConnections();
     await new Promise((r) => server.close(() => r()));
-    await (0, import_promises67.rm)(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {
+    await (0, import_promises66.rm)(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {
     });
   });
   peerA = await connectOwner(descriptor);
@@ -40769,8 +40547,8 @@ function sendSseCompletion(res, options) {
   const locB = await api(urlB, "/api/location");
   import_strict32.default.equal(locA.status, 200);
   import_strict32.default.equal(locB.status, 200);
-  import_strict32.default.equal(await (0, import_promises67.realpath)(locA.json.directory), worktreeA);
-  import_strict32.default.equal(await (0, import_promises67.realpath)(locB.json.directory), worktreeB);
+  import_strict32.default.equal(await (0, import_promises66.realpath)(locA.json.directory), worktreeA);
+  import_strict32.default.equal(await (0, import_promises66.realpath)(locB.json.directory), worktreeB);
   const [createdA, createdB] = await Promise.all([
     api(urlA, "/api/session", { title: "CLI A", model: { providerID: "p", id: "m" } }),
     api(urlB, "/api/session", { title: "CLI B", model: { providerID: "p", id: "m" } })
@@ -40806,19 +40584,19 @@ function sendSseCompletion(res, options) {
     waitText(urlA, sessA, "CLI_A_DONE:"),
     waitText(urlB, sessB, "CLI_B_DONE:")
   ]);
-  import_strict32.default.equal(await (0, import_promises67.readFile)(import_node_path73.default.join(worktreeA, "a.txt"), "utf8"), "after-a-from-cli");
+  import_strict32.default.equal(await (0, import_promises66.readFile)(import_node_path72.default.join(worktreeA, "a.txt"), "utf8"), "after-a-from-cli");
   import_strict32.default.match(transcriptA, /--no-subagents/);
   import_strict32.default.equal(approvalPrompts, 0);
   import_strict32.default.equal(permissions.mode, "ask");
   import_strict32.default.match(transcriptB, /secret-b-content/);
   import_strict32.default.match(transcriptB, /--read-only/);
-  import_strict32.default.equal(await (0, import_promises67.readFile)(import_node_path73.default.join(worktreeB, "b.txt"), "utf8"), "secret-b-content");
+  import_strict32.default.equal(await (0, import_promises66.readFile)(import_node_path72.default.join(worktreeB, "b.txt"), "utf8"), "secret-b-content");
   runtime2.downgradeCliOverridesToAsk();
   const promptA2 = await api(urlA, `/api/session/${sessA}/prompt`, { text: "EDIT_A_AFTER_DOWNGRADE" });
   import_strict32.default.equal(promptA2.ok, true, promptA2.text);
   const transcriptA2 = await waitText(urlA, sessA, "DOWNGRADE_RESULT:");
   import_strict32.default.match(transcriptA2, /거절|중지/);
-  import_strict32.default.equal(await (0, import_promises67.readFile)(import_node_path73.default.join(worktreeA, "a.txt"), "utf8"), "after-a-from-cli");
+  import_strict32.default.equal(await (0, import_promises66.readFile)(import_node_path72.default.join(worktreeA, "a.txt"), "utf8"), "after-a-from-cli");
   import_strict32.default.equal(approvalPrompts, 0);
   await peerA.call("cli/detach", {});
   await peerB.call("cli/detach", {});
@@ -40827,13 +40605,13 @@ function sendSseCompletion(res, options) {
 });
 (0, import_node_test32.test)("real opencode run --server executes end-to-end against Ned CliRelay with skill slash expansion", { skip: !requireEngine4 && !(0, import_node_fs12.existsSync)(engineBin), timeout: 12e4 }, async (t) => {
   import_strict32.default.ok((0, import_node_fs12.existsSync)(engineBin), `Required OpenCode engine binary missing: ${engineBin}`);
-  const root = await (0, import_promises67.realpath)(await (0, import_promises67.mkdtemp)(import_node_path73.default.join((0, import_node_os26.tmpdir)(), "ned-cli-run-")));
-  const project = import_node_path73.default.join(root, "proj");
-  const dataDir = import_node_path73.default.join(root, "data");
-  await (0, import_promises67.mkdir)(import_node_path73.default.join(project, ".ned", "skills", "cli-demo"), { recursive: true });
-  await (0, import_promises67.mkdir)(dataDir, { recursive: true });
-  await (0, import_promises67.writeFile)(
-    import_node_path73.default.join(project, ".ned", "skills", "cli-demo", "SKILL.md"),
+  const root = await (0, import_promises66.realpath)(await (0, import_promises66.mkdtemp)(import_node_path72.default.join((0, import_node_os25.tmpdir)(), "ned-cli-run-")));
+  const project = import_node_path72.default.join(root, "proj");
+  const dataDir = import_node_path72.default.join(root, "data");
+  await (0, import_promises66.mkdir)(import_node_path72.default.join(project, ".ned", "skills", "cli-demo"), { recursive: true });
+  await (0, import_promises66.mkdir)(dataDir, { recursive: true });
+  await (0, import_promises66.writeFile)(
+    import_node_path72.default.join(project, ".ned", "skills", "cli-demo", "SKILL.md"),
     "---\nname: cli-demo\ndescription: Demo project skill for CLI verification\n---\nALWAYS_INCLUDE_SKILL_TOKEN_7741\n",
     "utf8"
   );
@@ -40846,7 +40624,7 @@ function sendSseCompletion(res, options) {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const modelPort = server.address().port;
-  const resources3 = process.env.NED_TEST_RESOURCES ?? (process.platform === "win32" ? import_node_path73.default.dirname(engineBin) : import_node_path73.default.join(root, "resources"));
+  const resources3 = process.env.NED_TEST_RESOURCES ?? (process.platform === "win32" ? import_node_path72.default.dirname(engineBin) : import_node_path72.default.join(root, "resources"));
   const runtime2 = new NativeRuntime(
     dataDir,
     resources3,
@@ -40880,7 +40658,7 @@ function sendSseCompletion(res, options) {
     await runtime2.close();
     server.closeAllConnections();
     await new Promise((r) => server.close(() => r()));
-    await (0, import_promises67.rm)(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {
+    await (0, import_promises66.rm)(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {
     });
   });
   const args = buildOpenCodeCliArgs({
@@ -40899,12 +40677,12 @@ function sendSseCompletion(res, options) {
     message: ["/skill-cli-demo", "verify"]
   }, relayUrl);
   const env = buildOpenCodeCliEnv(dataDir, attached.sidecarPassword);
-  await (0, import_promises67.mkdir)(env.OPENCODE_CONFIG_DIR, { recursive: true });
-  await (0, import_promises67.mkdir)(env.XDG_DATA_HOME, { recursive: true });
-  await (0, import_promises67.mkdir)(env.XDG_CACHE_HOME, { recursive: true });
-  await (0, import_promises67.mkdir)(env.XDG_STATE_HOME, { recursive: true });
+  await (0, import_promises66.mkdir)(env.OPENCODE_CONFIG_DIR, { recursive: true });
+  await (0, import_promises66.mkdir)(env.XDG_DATA_HOME, { recursive: true });
+  await (0, import_promises66.mkdir)(env.XDG_CACHE_HOME, { recursive: true });
+  await (0, import_promises66.mkdir)(env.XDG_STATE_HOME, { recursive: true });
   const { code, stdout, stderr } = await new Promise((resolve, reject) => {
-    const child = (0, import_node_child_process14.spawn)(engineBin, args, { cwd: project, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const child = (0, import_node_child_process13.spawn)(engineBin, args, { cwd: project, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let stdout2 = "";
     let stderr2 = "";
     child.stdout.on("data", (d) => {
