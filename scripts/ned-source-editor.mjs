@@ -17,8 +17,10 @@ export async function sourceEditorInputs(root){
   const item=build.files.find(f=>f.name===name),bytes=await readFile(path.join(directory,name));if(!item||bytes.length!==item.bytes||sha(bytes)!==item.sha256)throw Error('Source-built editor hash mismatch: '+name);files[name]={...item,bytesData:bytes};
  }
  if(identity.cliBinary){
-  const launcherSha=sha(await readFile(path.join(root,'distribution/ned/cli-launcher/main.rs')));
-  if(build.cliLauncherSourceSha256!==launcherSha)throw Error('Source-built CLI launcher source hash mismatch');
+  const launcherText=(await readFile(path.join(root,'distribution/ned/cli-launcher/main.rs'),'utf8')).replace(/\r\n/g,'\n');
+  const launcherShaLf=sha(Buffer.from(launcherText,'utf8'));
+  const launcherShaCrlf=sha(Buffer.from(launcherText.replace(/\n/g,'\r\n'),'utf8'));
+  if(build.cliLauncherSourceSha256!==launcherShaLf&&build.cliLauncherSourceSha256!==launcherShaCrlf)throw Error('Source-built CLI launcher source hash mismatch');
  }
  const archive=path.join(directory,identity.archive);
  const change=JSON.parse(execFileSync('tar',['-xOf',archive,'./NED_EDITOR_CHANGES.json'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));

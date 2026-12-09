@@ -530,7 +530,7 @@ jobs:
           const cliBinary = hasCliLauncher ? `Ned-cli-${artifact}.exe` : undefined;
           const fileNames = [binary, archive, ...(cliBinary ? [cliBinary] : [])];
           const files=fileNames.map(name=>{const bytes=fs.readFileSync(p.join(folder,name));return {name,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')}});
-          const cliLauncherSourceSha256 = hasCliLauncher ? crypto.createHash('sha256').update(fs.readFileSync('distribution/ned/cli-launcher/main.rs')).digest('hex') : undefined;
+          const cliLauncherSourceSha256 = hasCliLauncher ? crypto.createHash('sha256').update(fs.readFileSync('distribution/ned/cli-launcher/main.rs','utf8').replace(/\r\n/g,'\n'),'utf8').digest('hex') : undefined;
           const result={schemaVersion:1,product:'Ned editor',version,buildRevision:revision||undefined,sourceCommit:process.env.NED_EDITOR_BUILD_SHA,upstreamVersion:'1.31.0',upstreamCommit:'d62d34e7670e83f6972ce583a54530bab66e8d9e',os:'Windows Server 2022',rust:'1.100.0',profile:'release; upstream bundle config; debug symbols disabled; 2 build jobs',...(cliLauncherSourceSha256?{cliLauncherSourceSha256}:{}),files,windowsGuiAcceptance:false};
           fs.writeFileSync(p.join(folder,`build-${artifact}.json`),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));
           '@ | node
