@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "version": "0.5.0-rebuild2",
+  "releaseUrl": "https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.5.0-rebuild2",
+  "recordedAt": "2026-12-11T03:42:55.724Z",
+  "authenticated": false,
+  "verifiedFullDownloads": true,
+  "assets": [
+    {
+      "name": "Ned-0.5.0-rebuild2-bundle-manifest.json",
+      "bytes": 682,
+      "sha256": "5fa02e737861d25db4c058646631d1b7ac8de659123302960dba2fbf7cb60d84",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-bundle-manifest.json"
+    },
+    {
+      "name": "Ned-0.5.0-rebuild2-installer-audit.json",
+      "bytes": 18526,
+      "sha256": "4c32a380339466850198ac14712eaf39c1a3bb741d176f7cd472b1dd21c75932",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-installer-audit.json"
+    },
+    {
+      "name": "Ned-0.5.0-rebuild2-payload-manifest.json",
+      "bytes": 10195444,
+      "sha256": "e6952755d70876a6281a686dc282a922080c532e51ed4d43b212f5e1f13d2ea0",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-payload-manifest.json"
+    },
+    {
+      "name": "Ned-0.5.0-rebuild2-win-x64.exe",
+      "bytes": 1490634807,
+      "sha256": "13778221daf116e90c2faac691c0be173c993e6e52e55c5b657d4432b9d449c8",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-win-x64.exe"
+    },
+    {
+      "name": "Ned-0.5.0-rebuild2-win-x64.exe.sha256",
+      "bytes": 97,
+      "sha256": "c6628994b43aeaa2286839262e7991d2dd73b8b32b00b0ce385663af55a1dcae",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-win-x64.exe.sha256"
+    },
+    {
+      "name": "Ned-0.5.0-rebuild2-windows-x64.tgz",
+      "bytes": 1873689998,
+      "sha256": "701dcf7304b6dc8497bf5254532b455972f81712b9d34248026b3ec1337fce98",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-windows-x64.tgz"
+    },
+    {
+      "name": "Ned-0.5.0-rebuild2-windows-x64.tgz.sha256",
+      "bytes": 101,
+      "sha256": "1302a07fb7171fc10990d19cebcb9f2f198d78a8e1f5272dc97f40941d8c247b",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/v0.5.0-rebuild2/Ned-0.5.0-rebuild2-windows-x64.tgz.sha256"
+    }
+  ]
+}
