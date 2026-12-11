@@ -572,6 +572,8 @@ jobs:
           $artifact = if ($rev) { "$version-$rev" } else { $version }
           $out = Join-Path $env:RUNNER_TEMP 'ned-cli-assets-output'
           New-Item -ItemType Directory -Path $out -Force | Out-Null
+          $env:NED_CLI_ARTIFACT = $artifact
+          $env:NED_CLI_OUTPUT = $out
           "NED_CLI_ARTIFACT=$artifact" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NED_CLI_OUTPUT=$out" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 

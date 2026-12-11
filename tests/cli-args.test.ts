@@ -70,3 +70,54 @@ test('buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and s
   assert.equal(env.XDG_CONFIG_HOME, path.join(dataRoot, 'runtime', 'cli-tui', 'config'));
   assert.equal(env.OPENCODE_CONFIG_DIR, path.join(dataRoot, 'runtime', 'cli-tui', 'config', 'opencode'));
 });
+
+test('parseCliArgs and buildOpenCodeCliArgs support Orca models, acp, mini, and --model flows', () => {
+  const base = path.resolve('/tmp/workspace');
+
+  assert.deepEqual(parseCliArgs(['models'], base), {
+    kind: 'models',
+    provider: undefined,
+    verbose: false,
+    noTray: false,
+  });
+
+  assert.deepEqual(parseCliArgs(['models', 'intranet', '--refresh', '--verbose', '--log-level=error', '--print-logs'], base), {
+    kind: 'models',
+    provider: 'intranet',
+    verbose: true,
+    noTray: false,
+  });
+
+  // Orca user setting agent command to "ned --permission full --no-subagents" and Orca appending "models" or "acp"
+  assert.deepEqual(parseCliArgs(['--permission', 'full', '--no-tray', 'models', '--verbose'], base), {
+    kind: 'models',
+    provider: undefined,
+    verbose: true,
+    noTray: true,
+  });
+
+  const acpCmd = parseCliArgs(['--permission', 'full', '--no-subagents', 'acp', '-C', 'wt-2', '--read-only', '--print-logs'], base);
+  assert.deepEqual(acpCmd, {
+    kind: 'acp',
+    cwd: path.join(base, 'wt-2'),
+    permissionOverride: 'full',
+    readOnly: true,
+    disableSubagents: true,
+    disableMemory: false,
+    nonInteractive: false,
+    noTray: false,
+  });
+
+  const miniCmd = parseCliArgs(['mini', '-m', 'intranet/qwen', '--agent', 'plan', '--prompt', 'hello'], base);
+  assert.equal(miniCmd.kind, 'mini');
+  assert.deepEqual(buildOpenCodeCliArgs(miniCmd, 'http://127.0.0.1:45678'), [
+    'mini', '--server', 'http://127.0.0.1:45678', '--model', 'intranet/qwen', '--agent', 'plan', '--prompt', 'hello',
+  ]);
+
+  // OpenCode 2.4.4 root TUI rejects --model; Ned routes tui + --model through mini --server
+  const tuiWithModel = parseCliArgs(['--model', 'intranet/qwen'], base);
+  assert.equal(tuiWithModel.kind, 'tui');
+  assert.deepEqual(buildOpenCodeCliArgs(tuiWithModel, 'http://127.0.0.1:45678'), [
+    'mini', '--server', 'http://127.0.0.1:45678', '--model', 'intranet/qwen',
+  ]);
+});

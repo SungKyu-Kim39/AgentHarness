@@ -392,3 +392,180 @@ test('real opencode run --server executes end-to-end against Ned CliRelay with s
   assert.match(stdout, /NED_CLI_RUN_E2E_SUCCESS/);
   assert.equal(sawExpandedSkill, true, 'Project /skill-cli-demo body was not expanded into the model request');
 });
+
+test('Orca model discovery works via both ned models and ned acp without GUI project prompts', { skip: !requireEngine && !existsSync(engineBin), timeout: 120000 }, async t => {
+  assert.ok(existsSync(engineBin), `Required OpenCode engine binary missing: ${engineBin}`);
+
+  const cliScript = process.env.NED_TEST_RESOURCES
+    ? path.join(process.env.NED_TEST_RESOURCES, 'ned', 'cli.cjs')
+    : path.resolve('.cache/ned/app/cli.cjs');
+  const agentScript = process.env.NED_TEST_RESOURCES
+    ? path.join(process.env.NED_TEST_RESOURCES, 'ned', 'agent.cjs')
+    : path.resolve('.cache/ned/app/agent.cjs');
+  assert.ok(existsSync(cliScript), `Built CLI entrypoint missing (run scripts/ned-build.mjs first): ${cliScript}`);
+  assert.ok(existsSync(agentScript), `Built ACP agent entrypoint missing (run scripts/ned-build.mjs first): ${agentScript}`);
+
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'ned-cli-orca-')));
+  const project = path.join(root, 'orca-proj');
+  const dataDir = path.join(root, 'data');
+  await mkdir(project, { recursive: true });
+  await mkdir(dataDir, { recursive: true });
+
+  const server = createServer(async (_req, res) => {
+    sendSseCompletion(res, { content: 'ORCA_OK' });
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  const modelPort = (server.address() as any).port;
+
+  let projectPrompts = 0;
+  const resources = process.env.NED_TEST_RESOURCES ?? (process.platform === 'win32' ? path.dirname(engineBin) : path.join(root, 'resources'));
+  const runtime = new NativeRuntime(
+    dataDir,
+    resources,
+    { isEncryptionAvailable: () => true, encryptString: Buffer.from, decryptString: b => b.toString() },
+  );
+  await runtime.initialize(configSchema.parse({
+    model: { providerID: 'intranet', model: 'qwen-main' },
+    providers: {
+      intranet: {
+        settings: { baseURL: `http://127.0.0.1:${modelPort}/v1`, apiKey: 'synthetic' },
+        models: {
+          'qwen-main': { modelID: 'Qwen-Main', limit: { context: 32768, output: 4096 } },
+          'qwen-coder': { modelID: 'Qwen-Coder', limit: { context: 65536, output: 8192 } },
+        },
+      },
+    },
+  }));
+  const connection = await runtime.connection([engineBin]);
+  const owner = new AgentOwner(dataDir, runtime, connection, async () => {
+    projectPrompts++;
+    throw new Error('GUI selectProject must not be invoked for ned acp');
+  });
+  await owner.start();
+
+  let helper: ReturnType<typeof spawn> | undefined;
+  let agent: ReturnType<typeof spawn> | undefined;
+  t.after(async () => {
+    agent?.kill();
+    helper?.kill();
+    await owner.close();
+    await runtime.close();
+    server.closeAllConnections();
+    await new Promise<void>(r => server.close(() => r()));
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+  });
+
+  const baseEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ELECTRON_RUN_AS_NODE: '1',
+    NED_DATA_ROOT: dataDir,
+    NED_HOST_EXECUTABLE: process.execPath,
+    NED_AGENT_SCRIPT: agentScript,
+  };
+
+  // 1) Terminal-mode Orca discovery: `ned models` via --internal-prepare
+  const modelsRes = await new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
+    const child = spawn(process.execPath, [cliScript, '--internal-prepare', 'models', '--refresh'], {
+      cwd: project,
+      env: baseEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', d => { stdout += d.toString(); });
+    child.stderr.on('data', d => { stderr += d.toString(); });
+    child.once('error', reject);
+    child.once('exit', code => resolve({ code: code ?? 1, stdout, stderr }));
+  });
+  assert.equal(modelsRes.code, 0, `ned models failed: ${modelsRes.stderr}`);
+  const specLine = modelsRes.stdout.split(/\r?\n/).find(l => l.startsWith('NED_CLI_SPEC:'));
+  assert.ok(specLine, `Missing NED_CLI_SPEC in models output: ${modelsRes.stdout}`);
+  const modelsSpec = JSON.parse(specLine.slice('NED_CLI_SPEC:'.length));
+  assert.equal(modelsSpec.action, 'exit');
+  assert.equal(modelsSpec.code, 0);
+  const modelLines = String(modelsSpec.stdout ?? '').trim().split(/\r?\n/);
+  assert.deepEqual(modelLines, ['intranet/qwen-coder', 'intranet/qwen-main']);
+
+  // 2) Chat-mode Orca discovery: `ned acp` via --internal-prepare + ACP initialize & session/new
+  helper = spawn(process.execPath, [cliScript, '--internal-prepare', 'acp'], {
+    cwd: project,
+    env: baseEnv,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+
+  const acpSpec = await new Promise<any>((resolve, reject) => {
+    let buf = '';
+    let errBuf = '';
+    helper!.stderr!.on('data', d => { errBuf += d.toString(); });
+    helper!.stdout!.on('data', d => {
+      buf += d.toString();
+      const idx = buf.indexOf('\n');
+      if (idx >= 0) {
+        const line = buf.slice(0, idx).trim();
+        if (line.startsWith('NED_CLI_SPEC:')) {
+          resolve(JSON.parse(line.slice('NED_CLI_SPEC:'.length)));
+        }
+      }
+    });
+    helper!.once('exit', code => reject(new Error(`helper exited early (${code}): ${errBuf}`)));
+  });
+  assert.equal(acpSpec.action, 'exec');
+  assert.ok(acpSpec.envSet?.NED_ACP_CLI_TOKEN, 'Expected NED_ACP_CLI_TOKEN in acp exec spec');
+
+  const acpAgent = spawn(acpSpec.program, acpSpec.args, {
+    cwd: acpSpec.cwd,
+    env: { ...process.env, ...acpSpec.envSet },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  agent = acpAgent;
+
+  const responses = new Map<number, (msg: any) => void>();
+  let lineBuf = '';
+  let agentStderr = '';
+  acpAgent.stderr.on('data', d => { agentStderr += d.toString(); });
+  acpAgent.stdout.on('data', d => {
+    lineBuf += d.toString();
+    let nl: number;
+    while ((nl = lineBuf.indexOf('\n')) >= 0) {
+      const line = lineBuf.slice(0, nl).trim();
+      lineBuf = lineBuf.slice(nl + 1);
+      if (!line) continue;
+      const msg = JSON.parse(line);
+      if (typeof msg.id === 'number' && responses.has(msg.id)) {
+        const fn = responses.get(msg.id)!;
+        responses.delete(msg.id);
+        fn(msg);
+      }
+    }
+  });
+
+  const rpc = (id: number, method: string, params: unknown) => new Promise<any>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`ACP ${method} timed out; stderr=${agentStderr}`)), 30_000);
+    responses.set(id, msg => { clearTimeout(timer); resolve(msg); });
+    acpAgent.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+
+  const initRes = await rpc(1, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
+  assert.equal(initRes.error, undefined, JSON.stringify(initRes));
+  assert.equal(initRes.result?.agentInfo?.name, 'Ned');
+
+  const newRes = await rpc(2, 'session/new', { cwd: project, mcpServers: [] });
+  assert.equal(newRes.error, undefined, JSON.stringify(newRes));
+  assert.ok(newRes.result?.sessionId, 'Expected sessionId from ACP session/new');
+  const configOptions = JSON.stringify(newRes.result?.configOptions ?? []);
+  assert.match(configOptions, /intranet\/qwen-main/);
+  assert.match(configOptions, /intranet\/qwen-coder/);
+  assert.equal(projectPrompts, 0, 'GUI selectProject must not be called during ned acp');
+  assert.equal(runtime.isProjectAuthorized(project), false, 'ned acp must not pollute approved-projects.json');
+
+  // Shut down ACP agent and release helper lease -> ephemeral project authorization is cleaned up
+  acpAgent.stdin.end();
+  await new Promise<void>(resolve => acpAgent.once('exit', () => resolve()));
+  helper!.stdin!.end();
+  await new Promise<void>(resolve => helper!.once('exit', () => resolve()));
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(runtime.isProjectAllowed(project), false);
+});

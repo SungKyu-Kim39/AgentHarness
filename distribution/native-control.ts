@@ -409,6 +409,19 @@ export class NativeRuntime {
     for (const policy of this.sessionPolicies.values()) if (policy.origin === 'cli') count++;
     return count;
   }
+  listCliModels() {
+    return this.models.map(m => {
+      const def = this.config?.providers?.[m.provider]?.models?.[m.id];
+      return {
+        providerID: m.provider,
+        id: m.id,
+        name: m.name,
+        modelID: def?.modelID ?? m.id,
+        limit: def?.limit ?? { context: 32768, output: 4096 },
+        capabilities: def?.capabilities ?? { tools: true },
+      };
+    }).sort((a, b) => `${a.providerID}/${a.id}`.localeCompare(`${b.providerID}/${b.id}`));
+  }
   status() { return { models: this.models.map(m => ({ name: m.name, id: m.id })), knowledge: this.knowledge?.state(), memory: this.memory?.policy(), incompleteBatches: this.incompleteBatchCount }; }
   hudSnapshot(): HudSnapshot {
     const subagentsByParent = this.subagents?.summaryByParent() ?? {};

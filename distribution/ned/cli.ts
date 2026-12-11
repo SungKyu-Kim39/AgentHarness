@@ -210,6 +210,107 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
   }
 
   const hostExecutable = resolveHostExecutable();
+
+  if (cmd.kind === 'models') {
+    const peer = await ensureHostPeer(dataRoot, hostExecutable, cmd.noTray);
+    try {
+      const models = await peer.call('cli/models', {}, AbortSignal.timeout(10000)) as Array<{
+        providerID: string;
+        id: string;
+        name: string;
+        modelID: string;
+        limit?: { context?: number; output?: number };
+        capabilities?: Record<string, unknown>;
+      }>;
+      const filtered = cmd.provider
+        ? models.filter(m => m.providerID === cmd.provider)
+        : models;
+      const lines: string[] = [];
+      for (const m of filtered) {
+        const key = `${m.providerID}/${m.id}`;
+        lines.push(key);
+        if (cmd.verbose) lines.push(JSON.stringify(m, null, 2));
+      }
+      return finishExit(0, lines.length ? lines.join(os.EOL) + os.EOL : '');
+    } finally {
+      peer.close();
+    }
+  }
+
+  const resolveAgentScript = () => {
+    if (process.env.NED_AGENT_SCRIPT) return path.resolve(process.env.NED_AGENT_SCRIPT);
+    const resources = process.env.NED_RESOURCES_DIR
+      ? path.resolve(process.env.NED_RESOURCES_DIR)
+      : path.join(path.dirname(hostExecutable), 'resources');
+    return path.join(resources, 'ned', 'agent.cjs');
+  };
+
+  if (cmd.kind === 'acp') {
+    const agentScript = resolveAgentScript();
+    const peer = await ensureHostPeer(dataRoot, hostExecutable, cmd.noTray);
+    let attached: CliAttachResult | undefined;
+    try {
+      const attachWith = (cwd: string) => peer.call('cli/attach', {
+        cwd,
+        pid: process.pid,
+        clientKind: 'tui',
+        ...(cmd.permissionOverride ? { permissionOverride: cmd.permissionOverride } : {}),
+        readOnly: cmd.readOnly,
+        disableSubagents: cmd.disableSubagents,
+        disableMemory: cmd.disableMemory,
+        nonInteractive: cmd.nonInteractive,
+      } satisfies CliAttachParams, AbortSignal.timeout(15000)) as Promise<CliAttachResult>;
+
+      try {
+        attached = await attachWith(cmd.cwd);
+      } catch {
+        const probeDir = path.join(os.tmpdir(), 'ned-acp-probe');
+        await mkdir(probeDir, { recursive: true });
+        attached = await attachWith(probeDir);
+      }
+
+      const acpArgs = [agentScript, descriptorPath];
+      const acpEnvSet = {
+        ELECTRON_RUN_AS_NODE: '1',
+        NED_ACP_CLI_TOKEN: attached.clientToken,
+      };
+      if (prepareMode) {
+        emitPrepareSpec({
+          action: 'exec',
+          program: hostExecutable,
+          cwd: attached.cwd,
+          args: acpArgs,
+          envSet: acpEnvSet,
+          envRemove: [],
+        });
+        await waitForLeaseRelease();
+        return 0;
+      }
+
+      const child = spawn(hostExecutable, acpArgs, {
+        cwd: attached.cwd,
+        env: { ...process.env, ...acpEnvSet },
+        stdio: 'inherit',
+        windowsHide: true,
+      });
+      const exitCode = await new Promise<number>((resolve, reject) => {
+        child.once('error', reject);
+        child.once('exit', (code, signal) => {
+          if (typeof code === 'number') resolve(code);
+          else if (signal === 'SIGINT') resolve(130);
+          else if (signal === 'SIGTERM') resolve(143);
+          else resolve(1);
+        });
+      });
+      return exitCode;
+    } finally {
+      if (attached) {
+        await peer.call('cli/detach', {}, AbortSignal.timeout(3000)).catch(() => {});
+      }
+      peer.close();
+    }
+  }
+
   const opencodeBinary = resolveOpenCodeBinary(hostExecutable);
   const tuiRoot = path.join(dataRoot, 'runtime', 'cli-tui');
   await mkdir(path.join(tuiRoot, 'config', 'opencode'), { recursive: true, mode: 0o700 });
@@ -224,7 +325,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
     const attachParams: CliAttachParams = {
       cwd: cmd.cwd,
       pid: process.pid,
-      clientKind: cmd.kind,
+      clientKind: cmd.kind === 'run' ? 'run' : 'tui',
       ...(cmd.permissionOverride ? { permissionOverride: cmd.permissionOverride } : {}),
       readOnly: cmd.readOnly,
       disableSubagents: cmd.disableSubagents,

@@ -5,8 +5,19 @@ export type CliCommand =
   | { kind: 'help' }
   | { kind: 'version' }
   | { kind: 'host'; action: 'status' | 'stop'; force: boolean }
+  | { kind: 'models'; provider?: string; verbose: boolean; noTray: boolean }
   | {
-      kind: 'tui' | 'run';
+      kind: 'acp';
+      cwd: string;
+      permissionOverride?: PermissionMode;
+      readOnly: boolean;
+      disableSubagents: boolean;
+      disableMemory: boolean;
+      nonInteractive: boolean;
+      noTray: boolean;
+    }
+  | {
+      kind: 'tui' | 'mini' | 'run';
       cwd: string;
       permissionOverride?: PermissionMode;
       readOnly: boolean;
@@ -34,7 +45,10 @@ export function formatCliHelp(version: string): string {
     '',
     '사용법:',
     '  ned [옵션] [디렉터리]              지정 폴더(기본값: 현재 폴더)에서 대화형 TUI 시작',
+    '  ned mini [옵션]                    경량 대화형 인터페이스 시작 (--model/--agent 지원)',
     '  ned run [옵션] "<프롬프트>"        비대화형 단발 실행 후 결과 출력',
+    '  ned models [provider] [--verbose]  설정된 사내 LLM 모델 목록 출력 (Orca/OpenCode 호환)',
+    '  ned acp [옵션]                     ACP(Agent Client Protocol) 서버 시작 (Orca 채팅 호환)',
     '  ned host status                    실행 중인 Ned 호스트 상태 확인',
     '  ned host stop [--force]            백그라운드 Ned 호스트 정상 종료',
     '',
@@ -50,10 +64,10 @@ export function formatCliHelp(version: string): string {
     'OpenCode 호환 옵션:',
     '  -c, --continue                     현재 프로젝트의 직전 세션 이어쓰기',
     '  -s, --session <id>                 지정 세션 ID 이어쓰기(또는 지정 ID로 생성)',
-    '  --fork                             이어쓰기 시 세션 분기 (ned run)',
+    '  --fork                             이어쓰기 시 세션 분기 (ned run / ned mini)',
     '  --prompt "<text>"                  TUI 시작 시 초기 프롬프트 입력',
-    '  -m, --model <provider/model>       세션 시작 모델 지정 (ned run)',
-    '  --agent <build|plan|rea>           에이전트 모드 지정 (ned run)',
+    '  -m, --model <provider/model>       세션 시작 모델 지정 (ned / ned mini / ned run)',
+    '  --agent <build|plan|rea>           에이전트 모드 지정 (ned / ned mini / ned run)',
     '  --format <default|json>            출력 형식 (ned run)',
     '  -f, --file <path>                  첨부 파일 지정 (ned run, 반복 가능)',
     '  --thinking                         사고 과정 표시 (ned run)',
@@ -95,9 +109,6 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     };
   }
 
-  let kind: 'tui' | 'run' = 'tui';
-  let startIndex = 0;
-
   if (argv[0] === 'host') {
     const sub = argv[1];
     if (sub === 'status') return { kind: 'host', action: 'status', force: false };
@@ -115,8 +126,43 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     throw new Error(`지원하지 않는 host 명령입니다: ${sub} (status 또는 stop을 사용하세요)`);
   }
 
+  if (argv[0] === 'models') {
+    let provider: string | undefined;
+    let verbose = false;
+    let noTray = false;
+    for (let i = 1; i < argv.length; i++) {
+      const raw = argv[i];
+      if (raw === '-h' || raw === '--help') return { kind: 'help' };
+      if (raw === '-v' || raw === '--version') return { kind: 'version' };
+      if (raw === '--verbose') { verbose = true; continue; }
+      if (raw === '--refresh' || raw === '--print-logs') { continue; }
+      if (raw === '--no-tray') { noTray = true; continue; }
+      if (raw === '-C' || raw === '--cwd' || raw === '--log-level') {
+        const res = nextValue(argv, i, raw);
+        i = res.nextIndex;
+        continue;
+      }
+      if (raw.startsWith('--cwd=') || raw.startsWith('--log-level=')) { continue; }
+      if (raw.startsWith('-')) {
+        throw new Error(`알 수 없는 models 옵션입니다: ${raw}`);
+      }
+      if (!provider) provider = raw;
+      else throw new Error('models 명령은 provider 인자를 최대 1개만 받을 수 있습니다.');
+    }
+    return { kind: 'models', provider, verbose, noTray };
+  }
+
+  let kind: 'tui' | 'mini' | 'run' | 'acp' | 'models' = 'tui';
+  let startIndex = 0;
+
   if (argv[0] === 'run') {
     kind = 'run';
+    startIndex = 1;
+  } else if (argv[0] === 'mini') {
+    kind = 'mini';
+    startIndex = 1;
+  } else if (argv[0] === 'acp') {
+    kind = 'acp';
     startIndex = 1;
   }
 
@@ -127,6 +173,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
   let disableMemory = false;
   let nonInteractive = false;
   let noTray = false;
+  let verbose = false;
   let continueSession = false;
   let sessionId: string | undefined;
   let fork = false;
@@ -181,6 +228,10 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     if (flag === '--no-memory') { disableMemory = true; continue; }
     if (flag === '--non-interactive') { nonInteractive = true; continue; }
     if (flag === '--no-tray') { noTray = true; continue; }
+    if (flag === '--print-logs') { continue; }
+    if (flag === '--log-level') { readVal(); continue; }
+    if (kind === 'models' && flag === '--verbose') { verbose = true; continue; }
+    if (kind === 'models' && flag === '--refresh') { continue; }
     if (flag === '-c' || flag === '--continue') { continueSession = true; continue; }
     if (flag === '-s' || flag === '--session') { sessionId = readVal(); continue; }
     if (flag === '--fork') { fork = true; continue; }
@@ -208,12 +259,36 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     if (raw.startsWith('-')) {
       throw new Error(`알 수 없는 옵션입니다: ${raw} ("ned --help"로 사용법을 확인하세요)`);
     }
+    if (kind === 'tui' && positional.length === 0 && (raw === 'models' || raw === 'acp')) {
+      kind = raw;
+      continue;
+    }
     positional.push(raw);
+  }
+
+  if (kind === 'models') {
+    if (positional.length > 1) throw new Error('models 명령은 provider 인자를 최대 1개만 받을 수 있습니다.');
+    return { kind: 'models', provider: positional[0], verbose, noTray };
   }
 
   let cwd = path.resolve(baseCwd);
   let message: string[] = [];
-  if (kind === 'tui') {
+  if (kind === 'acp') {
+    if (explicitCwd) cwd = path.resolve(baseCwd, explicitCwd);
+    else if (positional.length === 1) cwd = path.resolve(baseCwd, positional[0]);
+    else if (positional.length > 1) throw new Error('acp 명령은 디렉터리 인자를 최대 1개만 받을 수 있습니다.');
+    return {
+      kind: 'acp',
+      cwd,
+      permissionOverride,
+      readOnly,
+      disableSubagents,
+      disableMemory,
+      nonInteractive,
+      noTray,
+    };
+  }
+  if (kind === 'tui' || kind === 'mini') {
     if (positional.length > 1) {
       throw new Error('대화형 모드는 디렉터리 인자를 1개까지만 받을 수 있습니다. 일회성 프롬프트는 "ned run <프롬프트>"를 사용하세요.');
     }
@@ -254,7 +329,19 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
   };
 }
 
-export function buildOpenCodeCliArgs(cmd: Extract<CliCommand, { kind: 'tui' | 'run' }>, relayUrl: string): string[] {
+export function buildOpenCodeCliArgs(cmd: Extract<CliCommand, { kind: 'tui' | 'mini' | 'run' }>, relayUrl: string): string[] {
+  if (cmd.kind === 'mini' || (cmd.kind === 'tui' && (cmd.model || cmd.agent))) {
+    return [
+      'mini',
+      '--server', relayUrl,
+      ...(cmd.continueSession ? ['--continue'] : []),
+      ...(cmd.sessionId ? ['--session', cmd.sessionId] : []),
+      ...(cmd.fork ? ['--fork'] : []),
+      ...(cmd.model ? ['--model', cmd.model] : []),
+      ...(cmd.agent ? ['--agent', cmd.agent] : []),
+      ...(cmd.prompt !== undefined ? ['--prompt', cmd.prompt] : []),
+    ];
+  }
   if (cmd.kind === 'tui') {
     return [
       '--server', relayUrl,

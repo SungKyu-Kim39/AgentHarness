@@ -70,7 +70,9 @@ export class AgentOwner {
       : path.join(this.root, 'runtime', 'agent-' + this.token.slice(0, 12) + '.sock');
     this.server = createServer(socket => {
       let authenticated = false;
+      let acpCliClientId: string | undefined;
       const authorized = new Set<string>();
+      const ephemeralDirs = new Set<string>();
       const attached = new Set<string>();
       const peer = new Peer(socket, async (method, params) => {
         if (!authenticated) {
@@ -79,10 +81,18 @@ export class AgentOwner {
           if (method !== 'hello' || offered.length !== expected.length || !timingSafeEqual(offered, expected)) {
             socket.destroy(); throw new Error('Unauthorized');
           }
+          if (typeof params?.cliToken === 'string' && params.cliToken) {
+            const matched = this.runtime.getCliClientByToken(params.cliToken);
+            if (!matched) {
+              socket.destroy(); throw new Error('Invalid CLI ACP token');
+            }
+            acpCliClientId = matched.clientId;
+          }
           authenticated = true; return this.connection;
         }
         if (this.stopping) throw new Error('Ned is stopping');
         if (method === 'permissions/get') return this.runtime.permissionStatus();
+        if (method === 'cli/models') return this.runtime.listCliModels();
         if (method === 'cli/status') {
           if (this.options?.getHostStatus) return this.options.getHostStatus();
           const st = this.runtime.status();
@@ -162,8 +172,16 @@ export class AgentOwner {
           if (typeof params?.cwd !== 'string' || !path.isAbsolute(params.cwd)) throw new Error('Absolute project directory required');
           const directory = await this.runtime.canonicalProject(params.cwd);
           if (!authorized.has(directory)) {
-            if (!await this.selectProject(directory)) throw new Error('프로젝트 접근이 거절되었습니다.');
-            await this.runtime.authorizeProject(directory); authorized.add(directory);
+            if (acpCliClientId && this.cliPeers.has(acpCliClientId)) {
+              if (!ephemeralDirs.has(directory)) {
+                this.runtime.acquireEphemeralProject(directory);
+                ephemeralDirs.add(directory);
+              }
+              authorized.add(directory);
+            } else {
+              if (!await this.selectProject(directory)) throw new Error('프로젝트 접근이 거절되었습니다.');
+              await this.runtime.authorizeProject(directory); authorized.add(directory);
+            }
           }
           return { cwd: directory };
         }
@@ -181,6 +199,10 @@ export class AgentOwner {
           try {
             const binding = await this.runtime.sessionBindingFor(params.session);
             if (!authorized.has(binding.project)) throw new Error('프로젝트 범위가 확인되지 않았습니다.');
+            const acpCliEntry = acpCliClientId ? this.cliPeers.get(acpCliClientId) : undefined;
+            if (acpCliEntry) {
+              this.runtime.bindCliSession(params.session, acpCliEntry.context, typeof params.mode === 'string' ? params.mode : binding.mode);
+            }
             await this.runtime.activateEditScope(params.session);
             if (!this.peers.has(peer)) throw new Error('편집기 연결이 종료되었습니다.');
             attached.add(params.session);
@@ -244,6 +266,8 @@ export class AgentOwner {
       const authenticationTimer = setTimeout(() => { if (!authenticated) peer.close(); }, 10000);
       peer.onClose(() => {
         clearTimeout(authenticationTimer); this.peers.delete(peer); this.peerAuthorized.delete(peer);
+        for (const dir of ephemeralDirs) this.runtime.releaseEphemeralProject(dir);
+        ephemeralDirs.clear();
         const cliClientId = this.peerCliClient.get(peer);
         if (cliClientId) this.detachCliClient(cliClientId, true);
         for (const [session, owner] of [...this.sessions.entries()]) if (owner === peer) {

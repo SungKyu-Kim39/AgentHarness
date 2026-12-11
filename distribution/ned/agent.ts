@@ -72,7 +72,8 @@ async function main() {
     );
   });
   peer.onClose(() => { process.exitCode = 1; process.stdin.destroy(); });
-  const endpoint = await peer.call('hello', { token: descriptor.token });
+  const cliToken = process.env.NED_ACP_CLI_TOKEN;
+  const endpoint = await peer.call('hello', { token: descriptor.token, ...(cliToken ? { cliToken } : {}) });
   state(await peer.call('permissions/get'));
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint.url) || typeof endpoint.password !== 'string') throw new Error('Invalid managed engine endpoint');
   const stream = ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin));
