@@ -11,4 +11,6 @@
 
 [변경 사항](https://github.com/SungKyu-Kim39/AgentHarness/blob/v0.5.0-rebuild3/docs/changes-0.5.0-rebuild3.md) · [CLI·Orca 안내](https://github.com/SungKyu-Kim39/AgentHarness/blob/v0.5.0-rebuild3/docs/cli-guide.md) · [폐쇄망 설치 안내](https://github.com/SungKyu-Kim39/AgentHarness/blob/v0.5.0-rebuild3/docs/offline-setup.md)
 
-<!-- windows-verification -->
+설치 파일 61,141개를 준비본과 대조했습니다. Windows Server에서 새 설치, 0.5.0-rebuild2 업데이트와 사용자 글로벌 스킬 보존을 확인했고 설치본 대상 검사 110건이 통과했습니다. 사용자 PC의 Windows 10·11 GUI와 실제 사내 LLM 모델 검증은 남아 있어 사전 릴리스로 제공합니다.
+
+[Windows 검사](https://github.com/SungKyu-Kim39/AgentHarness/actions/runs/48726026241) · [검증 기록](https://github.com/SungKyu-Kim39/AgentHarness/blob/main/docs/validation-0.5.0-rebuild3.md)
