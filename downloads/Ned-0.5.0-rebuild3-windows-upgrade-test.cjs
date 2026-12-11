@@ -40197,6 +40197,11 @@ function buildOpenCodeCliEnv(dataRoot, password, baseEnv = process.env, nedVersi
     ...buildOpenCodeCliEnvOverrides(dataRoot, password, nedVersion)
   };
 }
+var NED_BACKGROUND_FLAG = "--ned-background";
+var NED_NO_TRAY_FLAG = "--ned-no-tray";
+function buildBackgroundHostArgs(noTray = false) {
+  return [NED_BACKGROUND_FLAG, ...noTray ? [NED_NO_TRAY_FLAG] : []];
+}
 
 // tests/cli-args.test.ts
 (0, import_node_test30.test)("parseCliArgs parses TUI, run, host, and Orca flags accurately", () => {
@@ -40328,6 +40333,12 @@ function buildOpenCodeCliEnv(dataRoot, password, baseEnv = process.env, nedVersi
     "--prompt",
     "hi"
   ]);
+});
+(0, import_node_test30.test)("buildBackgroundHostArgs uses Ned-scoped flags and never passes Chromium --headless", () => {
+  import_strict30.default.deepEqual(buildBackgroundHostArgs(false), ["--ned-background"]);
+  import_strict30.default.deepEqual(buildBackgroundHostArgs(true), ["--ned-background", "--ned-no-tray"]);
+  import_strict30.default.equal(buildBackgroundHostArgs(false).includes("--headless"), false);
+  import_strict30.default.equal(buildBackgroundHostArgs(true).includes("--headless"), false);
 });
 
 // tests/cli-relay.test.ts
