@@ -14,6 +14,9 @@ export const PINNED_OPENCODE_TUI_FILES = {
   'packages/tui/src/component/dialog-debug.tsx': '09390084d27cccefa4c149797fd1778e2d71d5833a2ecf25d8fb43d7032abe20',
   'packages/tui/src/util/presentation.ts': 'fe5d0d96cae8e33ed947942b1df018aa9495297e9713fbb3bc7ede5bf042194e',
   'packages/tui/src/routes/session/permission.tsx': '8231042655d5e767063a8500a4c1ee7a8241c3602e77f0d5bf2deb07fedc4910',
+  'packages/tui/src/mini/footer.permission.tsx': '84934a1f6ff6e10e65ae6811ec567b35c6b0ff8c643d1150b2e2449c8734ebd7',
+  'packages/tui/src/mini/footer.prompt.tsx': '4034275bfff856b8a3addb53a55361a5e28b6007eee1fb38b6f8499ca72c7c28',
+  'packages/tui/src/attention.ts': 'e6afc7b80e2c6f74577c5eb887827ab83012ebbca157ccb3b98296434324fb70',
 };
 
 function sha256(text) {
@@ -234,6 +237,31 @@ const PATCHERS = {
       '<text fg={theme.text.muted}>Tell OpenCode what to do differently</text>',
       '<text fg={theme.text.muted}>Tell Ned what to do differently</text>',
       'permission.tsx prompt text',
+    ),
+
+  'packages/tui/src/mini/footer.permission.tsx': (src) =>
+    replaceAllExact(
+      src,
+      'Tell OpenCode what to do differently',
+      'Tell Ned what to do differently',
+      2,
+      'mini/footer.permission.tsx prompt text',
+    ),
+
+  'packages/tui/src/mini/footer.prompt.tsx': (src) =>
+    replaceExact(
+      src,
+      'description: "close OpenCode"',
+      'description: "close Ned"',
+      'mini/footer.prompt.tsx exit description',
+    ),
+
+  'packages/tui/src/attention.ts': (src) =>
+    replaceExact(
+      src,
+      'const DEFAULT_TITLE = "OpenCode"',
+      'const DEFAULT_TITLE = "Ned"',
+      'attention.ts default title',
     ),
 };
 
