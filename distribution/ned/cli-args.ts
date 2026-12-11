@@ -90,7 +90,23 @@ function nextValue(argv: readonly string[], index: number, flag: string): { valu
   return { value, nextIndex: index + 1 };
 }
 
-export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): CliCommand {
+const SAFE_MODEL_SELECTOR = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._:@+-]+$/;
+
+export function extractOrcaConfigModel(rawJson?: string): string | undefined {
+  if (!rawJson || rawJson.length > 1_048_576) return undefined;
+  try {
+    const parsed = JSON.parse(rawJson) as { model?: unknown };
+    if (typeof parsed?.model === 'string' && SAFE_MODEL_SELECTOR.test(parsed.model.trim())) {
+      return parsed.model.trim();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd(), env: NodeJS.ProcessEnv = process.env): CliCommand {
+  const envModel = extractOrcaConfigModel(env.OPENCODE_CONFIG_CONTENT);
   if (argv.length === 0) {
     return {
       kind: 'tui',
@@ -102,6 +118,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       noTray: false,
       continueSession: false,
       fork: false,
+      ...(envModel ? { model: envModel } : {}),
       files: [],
       thinking: false,
       archived: false,
@@ -230,6 +247,9 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     if (flag === '--no-tray') { noTray = true; continue; }
     if (flag === '--print-logs') { continue; }
     if (flag === '--log-level') { readVal(); continue; }
+    // Orca OpenCode 2.x workspace launches pass --standalone alongside OPENCODE_CONFIG_CONTENT;
+    // Ned keeps routing strictly through its authenticated CliRelay and never forwards --standalone.
+    if (flag === '--standalone') { continue; }
     if (kind === 'models' && flag === '--verbose') { verbose = true; continue; }
     if (kind === 'models' && flag === '--refresh') { continue; }
     if (flag === '-c' || flag === '--continue') { continueSession = true; continue; }
@@ -253,7 +273,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     if (flag === '-w' || flag === '--worktree') {
       throw new Error('Ned CLI에서는 --worktree 옵션을 지원하지 않습니다. Orca의 worktree 터미널이나 Ned 내부 worktree_sandbox 도구를 사용하세요.');
     }
-    if (flag === '--server' || flag === '--standalone' || flag === '--auto' || flag === '--yolo' || flag === '--dangerously-skip-permissions') {
+    if (flag === '--server' || flag === '--auto' || flag === '--yolo' || flag === '--dangerously-skip-permissions') {
       throw new Error(`옵션 ${flag}는 Ned 보안 정책상 직접 사용할 수 없습니다. 권한 제어는 --permission <ask|edits|full>을 사용하세요.`);
     }
     if (raw.startsWith('-')) {
@@ -318,7 +338,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     sessionId,
     fork,
     prompt,
-    model,
+    model: model ?? envModel,
     agent,
     format,
     files,
@@ -403,6 +423,7 @@ export function buildOpenCodeCliEnv(
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   delete env.ELECTRON_RUN_AS_NODE;
+  delete env.OPENCODE_CONFIG_CONTENT;
   return {
     ...env,
     ...buildOpenCodeCliEnvOverrides(dataRoot, password, nedVersion),

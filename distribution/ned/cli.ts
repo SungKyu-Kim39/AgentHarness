@@ -11,12 +11,25 @@ import type { CliAttachParams, CliAttachResult, CliHostStatus } from './cli-poli
 export { buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides };
 
 declare const NED_VERSION: string;
+declare const NED_ENGINE_VERSION: string;
 declare const NED_CLI_ENTRY: boolean | undefined;
 
 const SPEC_PREFIX = 'NED_CLI_SPEC:';
 
 function currentVersion(): string {
   return typeof NED_VERSION === 'string' ? NED_VERSION : '0.5.0';
+}
+
+function currentEngineVersion(): string {
+  return typeof NED_ENGINE_VERSION === 'string' ? NED_ENGINE_VERSION : '2.4.4';
+}
+
+function isOpenCodeVersionCompatProbe(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.NED_OPENCODE_VERSION_COMPAT === '1') return true;
+  if (env.OPENCODE_CLIENT === 'acp' || env.OPENCODE_ENABLE_QUESTION_TOOL !== undefined) return true;
+  const stdoutIsTty = env.NED_STDOUT_IS_TTY === '1' || (env.NED_STDOUT_IS_TTY === undefined && process.stdout.isTTY === true);
+  if (!stdoutIsTty && Object.keys(env).some(key => key.startsWith('ORCA_'))) return true;
+  return false;
 }
 
 function emitPrepareSpec(payload: Record<string, unknown>) {
@@ -173,7 +186,8 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
     return finishExit(0, formatCliHelp(currentVersion()) + '\n');
   }
   if (cmd.kind === 'version') {
-    return finishExit(0, `Ned ${currentVersion()}\n`);
+    const out = isOpenCodeVersionCompatProbe() ? `${currentEngineVersion()}\n` : `Ned ${currentVersion()}\n`;
+    return finishExit(0, out);
   }
 
   const dataRoot = resolveDataRoot();
@@ -349,7 +363,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
         cwd: attached.cwd,
         args: childArgs,
         envSet: buildOpenCodeCliEnvOverrides(dataRoot, attached.sidecarPassword, versionLabel),
-        envRemove: ['ELECTRON_RUN_AS_NODE'],
+        envRemove: ['ELECTRON_RUN_AS_NODE', 'OPENCODE_CONFIG_CONTENT'],
       });
       await waitForLeaseRelease();
       return 0;

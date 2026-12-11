@@ -463,21 +463,40 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
     NED_AGENT_SCRIPT: agentScript,
   };
 
-  // 1) Terminal-mode Orca discovery: `ned models` via --internal-prepare
-  const modelsRes = await new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(process.execPath, [cliScript, '--internal-prepare', 'models', '--refresh'], {
-      cwd: project,
-      env: baseEnv,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
+  // 0) Version probe: normal shell gets "Ned 0.5.x", Orca ACP/compat probes get pinned OpenCode engine version ("2.4.4")
+  const runPrepare = (args: string[], extraEnv: Record<string, string> = {}) =>
+    new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [cliScript, '--internal-prepare', ...args], {
+        cwd: project,
+        env: { ...baseEnv, ...extraEnv },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', d => { stdout += d.toString(); });
+      child.stderr.on('data', d => { stderr += d.toString(); });
+      child.once('error', reject);
+      child.once('exit', code => resolve({ code: code ?? 1, stdout, stderr }));
     });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', d => { stdout += d.toString(); });
-    child.stderr.on('data', d => { stderr += d.toString(); });
-    child.once('error', reject);
-    child.once('exit', code => resolve({ code: code ?? 1, stdout, stderr }));
-  });
+
+  const normalVer = await runPrepare(['--version']);
+  assert.equal(normalVer.code, 0, normalVer.stderr);
+  const normalVerSpec = JSON.parse(normalVer.stdout.split(/\r?\n/).find(l => l.startsWith('NED_CLI_SPEC:'))!.slice('NED_CLI_SPEC:'.length));
+  assert.match(String(normalVerSpec.stdout ?? '').trim(), /^Ned 0\.5\./);
+
+  const orcaAcpVer = await runPrepare(['--version'], { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' });
+  assert.equal(orcaAcpVer.code, 0, orcaAcpVer.stderr);
+  const orcaAcpVerSpec = JSON.parse(orcaAcpVer.stdout.split(/\r?\n/).find(l => l.startsWith('NED_CLI_SPEC:'))!.slice('NED_CLI_SPEC:'.length));
+  assert.match(String(orcaAcpVerSpec.stdout ?? '').trim(), /^2\.\d+\.\d+$/);
+
+  const orcaCompatVer = await runPrepare(['--version'], { NED_OPENCODE_VERSION_COMPAT: '1' });
+  assert.equal(orcaCompatVer.code, 0, orcaCompatVer.stderr);
+  const orcaCompatVerSpec = JSON.parse(orcaCompatVer.stdout.split(/\r?\n/).find(l => l.startsWith('NED_CLI_SPEC:'))!.slice('NED_CLI_SPEC:'.length));
+  assert.match(String(orcaCompatVerSpec.stdout ?? '').trim(), /^2\.\d+\.\d+$/);
+
+  // 1) Terminal-mode Orca discovery: `ned models` via --internal-prepare
+  const modelsRes = await runPrepare(['models', '--refresh']);
   assert.equal(modelsRes.code, 0, `ned models failed: ${modelsRes.stderr}`);
   const specLine = modelsRes.stdout.split(/\r?\n/).find(l => l.startsWith('NED_CLI_SPEC:'));
   assert.ok(specLine, `Missing NED_CLI_SPEC in models output: ${modelsRes.stdout}`);
@@ -487,10 +506,10 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   const modelLines = String(modelsSpec.stdout ?? '').trim().split(/\r?\n/);
   assert.deepEqual(modelLines, ['intranet/qwen-coder', 'intranet/qwen-main']);
 
-  // 2) Chat-mode Orca discovery: `ned acp` via --internal-prepare + ACP initialize & session/new
+  // 2) Chat-mode Orca discovery: `ned acp` via --internal-prepare + ACP initialize, session/new, set_config_option, session/delete
   helper = spawn(process.execPath, [cliScript, '--internal-prepare', 'acp'], {
     cwd: project,
-    env: baseEnv,
+    env: { ...baseEnv, OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -548,9 +567,10 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
     acpAgent.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   });
 
-  const initRes = await rpc(1, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
+  const initRes = await rpc(1, 'initialize', { protocolVersion: 1, clientCapabilities: { elicitation: { form: {} }, _meta: { 'opencode/childSessions': true } } });
   assert.equal(initRes.error, undefined, JSON.stringify(initRes));
   assert.equal(initRes.result?.agentInfo?.name, 'Ned');
+  assert.ok(initRes.result?.agentCapabilities?.sessionCapabilities?.delete, 'Orca requires sessionCapabilities.delete for disposable model listing');
 
   const newRes = await rpc(2, 'session/new', { cwd: project, mcpServers: [] });
   assert.equal(newRes.error, undefined, JSON.stringify(newRes));
@@ -560,6 +580,13 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   assert.match(configOptions, /intranet\/qwen-coder/);
   assert.equal(projectPrompts, 0, 'GUI selectProject must not be called during ned acp');
   assert.equal(runtime.isProjectAuthorized(project), false, 'ned acp must not pollute approved-projects.json');
+
+  const setModelRes = await rpc(3, 'session/set_config_option', { sessionId: newRes.result.sessionId, configId: 'model', value: 'intranet/qwen-coder' });
+  assert.equal(setModelRes.error, undefined, JSON.stringify(setModelRes));
+  assert.match(JSON.stringify(setModelRes.result?.configOptions ?? []), /intranet\/qwen-coder/);
+
+  const delRes = await rpc(4, 'session/delete', { sessionId: newRes.result.sessionId });
+  assert.equal(delRes.error, undefined, JSON.stringify(delRes));
 
   // Shut down ACP agent and release helper lease -> ephemeral project authorization is cleaned up
   acpAgent.stdin.end();

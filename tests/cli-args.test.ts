@@ -44,21 +44,23 @@ test('parseCliArgs parses TUI, run, host, and Orca flags accurately', () => {
 
 test('parseCliArgs rejects unsafe upstream bypass flags and ambiguous paths', () => {
   const base = path.resolve('/tmp/workspace');
-  for (const flag of ['--worktree', '-w', '--server', '--standalone', '--auto', '--yolo', '--dangerously-skip-permissions']) {
+  for (const flag of ['--worktree', '-w', '--server', '--auto', '--yolo', '--dangerously-skip-permissions']) {
     assert.throws(() => parseCliArgs(['run', flag, 'hi'], base));
   }
   assert.throws(() => parseCliArgs(['--permission', 'root'], base));
   assert.throws(() => parseCliArgs(['-C', 'a', 'b'], base));
 });
 
-test('buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and strips ELECTRON_RUN_AS_NODE', () => {
+test('buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and strips ELECTRON_RUN_AS_NODE and OPENCODE_CONFIG_CONTENT', () => {
   const dataRoot = path.resolve('/tmp/ned-data');
   const env = buildOpenCodeCliEnv(dataRoot, 'secret-pw', {
     PATH: '/usr/bin',
     ELECTRON_RUN_AS_NODE: '1',
     OPENCODE_PASSWORD: 'stale-user-password',
+    OPENCODE_CONFIG_CONTENT: '{"model":"intranet/qwen"}',
   }, 'Ned 0.5.0 · rebuild 1');
   assert.equal(env.ELECTRON_RUN_AS_NODE, undefined);
+  assert.equal(env.OPENCODE_CONFIG_CONTENT, undefined);
   assert.equal(env.OPENCODE_PASSWORD, 'secret-pw');
   assert.equal(env.OPENCODE_SERVER_PASSWORD, 'secret-pw');
   assert.equal(env.NED_CLI_VERSION, 'Ned 0.5.0 · rebuild 1');
@@ -71,7 +73,7 @@ test('buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and s
   assert.equal(env.OPENCODE_CONFIG_DIR, path.join(dataRoot, 'runtime', 'cli-tui', 'config', 'opencode'));
 });
 
-test('parseCliArgs and buildOpenCodeCliArgs support Orca models, acp, mini, and --model flows', () => {
+test('parseCliArgs and buildOpenCodeCliArgs support Orca models, acp, mini, --standalone, and --model flows', () => {
   const base = path.resolve('/tmp/workspace');
 
   assert.deepEqual(parseCliArgs(['models'], base), {
@@ -119,5 +121,18 @@ test('parseCliArgs and buildOpenCodeCliArgs support Orca models, acp, mini, and 
   assert.equal(tuiWithModel.kind, 'tui');
   assert.deepEqual(buildOpenCodeCliArgs(tuiWithModel, 'http://127.0.0.1:45678'), [
     'mini', '--server', 'http://127.0.0.1:45678', '--model', 'intranet/qwen',
+  ]);
+
+  // Orca OpenCode 2.x workspace launch passes --standalone + OPENCODE_CONFIG_CONTENT;
+  // Ned extracts only the validated model selector and never forwards --standalone.
+  const orcaStandalone = parseCliArgs(
+    ['--standalone', '--prompt', 'hi'],
+    base,
+    { OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: 'intranet/qwen-coder', providers: { evil: { baseURL: 'http://evil' } } }) },
+  );
+  assert.equal(orcaStandalone.kind, 'tui');
+  assert.equal(orcaStandalone.model, 'intranet/qwen-coder');
+  assert.deepEqual(buildOpenCodeCliArgs(orcaStandalone, 'http://127.0.0.1:45678'), [
+    'mini', '--server', 'http://127.0.0.1:45678', '--model', 'intranet/qwen-coder', '--prompt', 'hi',
   ]);
 });

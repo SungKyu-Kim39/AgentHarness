@@ -414,8 +414,24 @@ mod win32 {
     const STD_INPUT_HANDLE: DWORD = 0xFFFF_FFF6;
     const STD_OUTPUT_HANDLE: DWORD = 0xFFFF_FFF5;
     const INVALID_HANDLE_VALUE: HANDLE = -1;
+    const TH32CS_SNAPPROCESS: DWORD = 0x0000_0002;
+    const MAX_PATH: usize = 260;
 
     pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    #[repr(C)]
+    struct ProcessEntry32W {
+        dw_size: DWORD,
+        cnt_usage: DWORD,
+        th32_process_id: DWORD,
+        th32_default_heap_id: usize,
+        th32_module_id: DWORD,
+        cnt_threads: DWORD,
+        th32_parent_process_id: DWORD,
+        pc_pri_class_base: LONG,
+        dw_flags: DWORD,
+        sz_exe_file: [u16; MAX_PATH],
+    }
 
     #[link(name = "kernel32")]
     extern "system" {
@@ -426,6 +442,11 @@ mod win32 {
         fn GetStdHandle(std_handle: DWORD) -> HANDLE;
         fn GetConsoleMode(console_handle: HANDLE, mode: *mut DWORD) -> BOOL;
         fn SetConsoleMode(console_handle: HANDLE, mode: DWORD) -> BOOL;
+        fn GetCurrentProcessId() -> DWORD;
+        fn CreateToolhelp32Snapshot(flags: DWORD, process_id: DWORD) -> HANDLE;
+        fn Process32FirstW(snapshot: HANDLE, entry: *mut ProcessEntry32W) -> BOOL;
+        fn Process32NextW(snapshot: HANDLE, entry: *mut ProcessEntry32W) -> BOOL;
+        fn CloseHandle(handle: HANDLE) -> BOOL;
     }
 
     #[link(name = "advapi32")]
@@ -647,6 +668,80 @@ mod win32 {
         }
         result
     }
+    pub fn is_stdout_console() -> bool {
+        let stdout_handle = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+        let mut out_mode: DWORD = 0;
+        stdout_handle != 0
+            && stdout_handle != INVALID_HANDLE_VALUE
+            && unsafe { GetConsoleMode(stdout_handle, &mut out_mode) } != 0
+    }
+
+    pub fn has_orca_ancestor() -> bool {
+        let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        if snap == 0 || snap == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let mut table: std::collections::BTreeMap<DWORD, (DWORD, String)> =
+            std::collections::BTreeMap::new();
+        let mut entry = ProcessEntry32W {
+            dw_size: std::mem::size_of::<ProcessEntry32W>() as DWORD,
+            cnt_usage: 0,
+            th32_process_id: 0,
+            th32_default_heap_id: 0,
+            th32_module_id: 0,
+            cnt_threads: 0,
+            th32_parent_process_id: 0,
+            pc_pri_class_base: 0,
+            dw_flags: 0,
+            sz_exe_file: [0u16; MAX_PATH],
+        };
+        let mut ok = unsafe { Process32FirstW(snap, &mut entry) };
+        while ok != 0 {
+            let end = entry
+                .sz_exe_file
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(MAX_PATH);
+            let name = String::from_utf16_lossy(&entry.sz_exe_file[..end]);
+            table.insert(entry.th32_process_id, (entry.th32_parent_process_id, name));
+            ok = unsafe { Process32NextW(snap, &mut entry) };
+        }
+        unsafe {
+            let _ = CloseHandle(snap);
+        }
+
+        let mut pid = unsafe { GetCurrentProcessId() };
+        for _ in 0..4 {
+            let Some((parent_pid, _)) = table.get(&pid) else {
+                break;
+            };
+            if *parent_pid == 0 || *parent_pid == pid {
+                break;
+            }
+            if let Some((_, parent_name)) = table.get(parent_pid) {
+                if super::is_orca_process_name(parent_name) {
+                    return true;
+                }
+            }
+            pid = *parent_pid;
+        }
+        false
+    }
+}
+
+#[allow(dead_code)]
+fn is_orca_process_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
+    stem == "orca" || stem == "orcad" || stem.starts_with("orca-")
+}
+
+#[allow(dead_code)]
+fn is_version_query(args: &[OsString]) -> bool {
+    args.iter().any(|a| {
+        let s = a.to_string_lossy();
+        s == "--version" || s == "-v"
+    })
 }
 
 fn wait_helper_bounded(helper: &mut Child, timeout: Duration) {
@@ -734,6 +829,11 @@ fn main() -> ExitCode {
     {
         use std::os::windows::process::CommandExt;
         helper_cmd.creation_flags(win32::CREATE_NO_WINDOW);
+        let stdout_is_console = win32::is_stdout_console();
+        helper_cmd.env("NED_STDOUT_IS_TTY", if stdout_is_console { "1" } else { "0" });
+        if !stdout_is_console && is_version_query(&args) && win32::has_orca_ancestor() {
+            helper_cmd.env("NED_OPENCODE_VERSION_COMPAT", "1");
+        }
     }
 
     let mut helper = match helper_cmd.spawn() {
@@ -937,5 +1037,20 @@ mod tests {
                 stderr: Some("오류 메시지\n".to_string()),
             }
         );
+    }
+
+    #[test]
+    fn orca_process_and_version_detection() {
+        assert!(is_orca_process_name("Orca.exe"));
+        assert!(is_orca_process_name("orcad.exe"));
+        assert!(is_orca_process_name("orca-process-host.exe"));
+        assert!(!is_orca_process_name("pwsh.exe"));
+        assert!(!is_orca_process_name("powershell.exe"));
+        assert!(!is_orca_process_name("cmd.exe"));
+        assert!(!is_orca_process_name("Ned.exe"));
+
+        assert!(is_version_query(&[OsString::from("--version")]));
+        assert!(is_version_query(&[OsString::from("-v")]));
+        assert!(!is_version_query(&[OsString::from("acp")]));
     }
 }
