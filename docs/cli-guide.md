@@ -96,24 +96,42 @@ ned host stop
 
 ## 4. Orca 멀티 에이전트 오케스트레이터 병렬 연동
 
-Orca ADE의 Custom Agent Command에 역할별 `ned` 명령을 등록하면, 각 독립 Git worktree 터미널에서 여러 `ned` 인스턴스와 Claude Code·Codex를 동시에 실행할 수 있습니다.
+Orca ADE에서 새 에이전트를 추가할 때 에이전트 유형을 **`opencode`** 로 선택하고 실행 명령을 **`ned`** (또는 옵션 포함 명령)로 지정할 수 있습니다.
 
-- **구현 워커 (격리 worktree 전용, 이중 위임·기억 오염 방지)**
-  ```text
-  ned --permission full --no-subagents --no-memory
-  ```
-- **무인 자동화 구현 워커 (승인·질문 대기 없이 실패-안전 종료)**
-  ```text
-  ned --permission full --no-subagents --no-memory --non-interactive
-  ```
-- **읽기 전용 코드·보안 리뷰어**
-  ```text
-  ned --read-only --no-subagents --no-memory
-  ```
-- **일반 대화형 개발 터미널 (개인 기억·Subagent 모두 활용)**
-  ```text
-  ned
-  ```
+- **모델 목록 자동 조회**:
+  - Orca 터미널 모드는 `ned models`를 호출해 설정된 사내 LLM 모델(`providerID/id`) 목록을 읽어옵니다.
+  - Orca 채팅(ACP) 모드는 `ned acp`로 ACP 서버를 열어 GUI 승인 팝업 없이 세션 모델 목록(`configOptions`)을 조회합니다.
+  - 모델이나 에이전트 모드를 지정해 실행할 때는 `ned --model <provider/model>` 또는 `ned mini --model <provider/model>`을 지원합니다.
+- **역할별 권장 명령**:
+  - **구현 워커 (격리 worktree 전용, 이중 위임·기억 오염 방지)**
+    ```text
+    ned --permission full --no-subagents --no-memory
+    ```
+  - **무인 자동화 구현 워커 (승인·질문 대기 없이 실패-안전 종료)**
+    ```text
+    ned --permission full --no-subagents --no-memory --non-interactive
+    ```
+  - **읽기 전용 코드·보안 리뷰어**
+    ```text
+    ned --read-only --no-subagents --no-memory
+    ```
+  - **일반 대화형 개발 터미널 (개인 기억·Subagent 모두 활용)**
+    ```text
+    ned
+    ```
+
+### 추가 하위 명령 (`ned models`, `ned acp`, `ned mini`)
+```powershell
+# 설정된 사내 LLM 모델 목록 출력 (Orca/OpenCode 호환)
+ned models
+ned models --verbose
+
+# 경량 대화형 인터페이스 (--model / --agent 지정)
+ned mini --model <provider/model> --agent plan
+
+# ACP(Agent Client Protocol) 서버 시작 (Orca 채팅 호환)
+ned acp
+```
 
 ### 병렬 실행 시 격리 구조
 - **세션·경로 격리**: 각 `ned` 프로세스는 고유 암호 토큰(`X-Ned-Client-Token`)을 가진 로컬 `CliRelay`를 통해 호스트에 연결됩니다. `GET /api/location`, `GET /api/session`, `POST /api/session`, `POST /api/session/:id/fork`가 모두 해당 터미널의 `cwd` 범위로 강제되어 다른 worktree의 세션에 접근할 수 없습니다.
