@@ -1,0 +1,477 @@
+{
+  "auditSourceCommit": "e31d3754bd7460d7e6d5a02955b55c5329c0151d",
+  "buildRevision": "rebuild1",
+  "runtimeOptimization": {
+    "schemaVersion": 1,
+    "method": "lossless pure-Python ZIP import and offline source handover",
+    "windowsExecutionVerified": false,
+    "sourceArchives": [
+      {
+        "component": "openviking",
+        "originalPath": "runtime/windows-x64/openviking/licenses/openviking-0.5.7-source.tar.gz",
+        "handoverFile": "openviking-openviking-0.5.7-source.tar.gz",
+        "sha256": "90d9a2ef214ef6cfcc5b0beb5b3ed3246a7cdb3430551f267fab5ab6cf8a971b",
+        "bytes": 78984192
+      },
+      {
+        "component": "mcp",
+        "originalPath": "runtime/windows-x64/mcp/licenses/git-for-windows-2.56.0.windows.4-source.tar.gz",
+        "handoverFile": "mcp-git-for-windows-2.56.0.windows.4-source.tar.gz",
+        "sha256": "34f83d6af52f09b997e295db337ede5bbd1613db4405c4b32a05fc9c5363758c",
+        "bytes": 12871354
+      },
+      {
+        "component": "mcp",
+        "originalPath": "runtime/windows-x64/mcp/licenses/proxy-tools-0.1.0-source.tar.gz",
+        "handoverFile": "mcp-proxy-tools-0.1.0-source.tar.gz",
+        "sha256": "ccb3751f529c047e2d8a58440d86b205303cf0fe8146f784d1cbcd94f0a28010",
+        "bytes": 2978
+      },
+      {
+        "component": "mcp",
+        "originalPath": "runtime/windows-x64/mcp/licenses/serena-agent-2.1.0-source.tar.gz",
+        "handoverFile": "mcp-serena-agent-2.1.0-source.tar.gz",
+        "sha256": "312c8c7cb3fa70e3fa7fe4685e09594e31e9a9d7d090d59136a0faf2fa939a91",
+        "bytes": 2484904
+      },
+      {
+        "component": "agent-desktop",
+        "originalPath": "runtime/windows-x64/agent-desktop/source.tar.gz",
+        "handoverFile": "agent-desktop-source.tar.gz",
+        "sha256": "584ebe3d0308e238e039dd2f53e361357b24863db96ec077a2f88604a735f517",
+        "bytes": 43012216
+      }
+    ],
+    "components": {
+      "openviking": {
+        "originalManifestSha256": "6332c3540494c6ed759252a334210ba9c05adf414bb6234bd7176877a7bd8ef8",
+        "manifestSha256": "c8c6a2c365a91671fbc208dda1084bc96ddb4dc566510da22920c48ac175649d",
+        "files": 25738
+      },
+      "mcp": {
+        "originalManifestSha256": "7a6d874cf3b0496b9cab29df216a8c3f55a71e0d4313a1907a79731349bcb27f",
+        "manifestSha256": "52dc98072b2d5b9be188de558e664b46126723a386ed4599ae827c039f1d2614",
+        "files": 21028
+      },
+      "rea": {
+        "originalManifestSha256": "abee46b2136c20c176d5c495cff0ef1c2675fa618c3ed4daaecba957756b6f28",
+        "manifestSha256": "96b22a192568d40c14a7a0563b3af9b9f2c03b29e9bab255a42e0af7b6a89523",
+        "files": 9012
+      },
+      "agent-desktop": {
+        "originalManifestSha256": "079232aa9f4efcf5a93e124ac3ff2c5ce468be00b73812b23011b1a370a3cfe0",
+        "manifestSha256": "b142db7f330d3c42fb7a264b66d9b8d4578a60761c4f9c1ac6db53a1c673a839",
+        "files": 4
+      },
+      "ghidra": {
+        "originalManifestSha256": "fbbd3418553647d7b4ef61f3836af01eecb7a35e456f140fec44faf395a2ec93",
+        "manifestSha256": "fbbd3418553647d7b4ef61f3836af01eecb7a35e456f140fec44faf395a2ec93",
+        "files": 3740
+      },
+      "workspace-tools": {
+        "originalManifestSha256": "e88ddde21885860a7187e2edcd4b307331c2b6fb77f84b19b722daf2e936e5d4",
+        "manifestSha256": "e88ddde21885860a7187e2edcd4b307331c2b6fb77f84b19b722daf2e936e5d4",
+        "files": 704
+      }
+    },
+    "sourceCacheRemoval": {
+      "files": 731,
+      "bytes": 13215037,
+      "canonicalSourcePreserved": true
+    },
+    "sdkPacking": {
+      "packages": [
+        "lark_oapi",
+        "volcenginesdkacep",
+        "volcenginesdkadvdefence",
+        "volcenginesdkadvdefence20230308",
+        "volcenginesdkaidap",
+        "volcenginesdkaiotvideo",
+        "volcenginesdkaiotvideo20231001",
+        "volcenginesdkalb",
+        "volcenginesdkapig",
+        "volcenginesdkapig20221112",
+        "volcenginesdkapmplusserver",
+        "volcenginesdkark",
+        "volcenginesdkarkclaw",
+        "volcenginesdkarkruntime",
+        "volcenginesdkautoscaling",
+        "volcenginesdkbilling",
+        "volcenginesdkbio",
+        "volcenginesdkbmq",
+        "volcenginesdkbmq20240901",
+        "volcenginesdkbytehousece20240831",
+        "volcenginesdkcbr",
+        "volcenginesdkcdn",
+        "volcenginesdkcen",
+        "volcenginesdkcertificateservice",
+        "volcenginesdkcfs",
+        "volcenginesdkclawsentry",
+        "volcenginesdkclb",
+        "volcenginesdkcloudcontrol",
+        "volcenginesdkclouddetect",
+        "volcenginesdkclouddetect20251031",
+        "volcenginesdkcloudidentity",
+        "volcenginesdkcloudmonitor",
+        "volcenginesdkcloudmonitor20251201",
+        "volcenginesdkcloudtrail",
+        "volcenginesdkcloudtrail20180101",
+        "volcenginesdkconfig",
+        "volcenginesdkcore",
+        "volcenginesdkcoze20250601",
+        "volcenginesdkcp",
+        "volcenginesdkcpaas",
+        "volcenginesdkcr",
+        "volcenginesdkcv20240606",
+        "volcenginesdkdataleap",
+        "volcenginesdkdataleap20260301",
+        "volcenginesdkdbw",
+        "volcenginesdkdirectconnect",
+        "volcenginesdkdms",
+        "volcenginesdkdms20250101",
+        "volcenginesdkdns",
+        "volcenginesdkdramart",
+        "volcenginesdkdts",
+        "volcenginesdkdts20180101",
+        "volcenginesdkecs",
+        "volcenginesdkedx",
+        "volcenginesdkefs",
+        "volcenginesdkemr",
+        "volcenginesdkescloud",
+        "volcenginesdkfasttrack",
+        "volcenginesdkfilenas",
+        "volcenginesdkflink20250101",
+        "volcenginesdkfwcenter",
+        "volcenginesdkga",
+        "volcenginesdkgraph",
+        "volcenginesdkgraph20250815",
+        "volcenginesdkgtm",
+        "volcenginesdkhbase",
+        "volcenginesdkhttpdns",
+        "volcenginesdki18nopenapi",
+        "volcenginesdkiam",
+        "volcenginesdkiam20210801",
+        "volcenginesdkid",
+        "volcenginesdkinframanager",
+        "volcenginesdkinsight",
+        "volcenginesdkkafka",
+        "volcenginesdkkms",
+        "volcenginesdklivesaas",
+        "volcenginesdklivesaas20230801",
+        "volcenginesdkllmscan",
+        "volcenginesdkmcdn",
+        "volcenginesdkmcs",
+        "volcenginesdkmem0",
+        "volcenginesdkmetakms",
+        "volcenginesdkmilvus",
+        "volcenginesdkmlplatform20240701",
+        "volcenginesdkmongodb",
+        "volcenginesdkna",
+        "volcenginesdknatgateway",
+        "volcenginesdknta",
+        "volcenginesdkorganization",
+        "volcenginesdkorigindefence",
+        "volcenginesdkpartner",
+        "volcenginesdkpca",
+        "volcenginesdkpca20251001",
+        "volcenginesdkprivatelink",
+        "volcenginesdkprivatezone",
+        "volcenginesdkquota",
+        "volcenginesdkrabbitmq",
+        "volcenginesdkrcs5g",
+        "volcenginesdkrdsmssql",
+        "volcenginesdkrdsmysql",
+        "volcenginesdkrdsmysqlv2",
+        "volcenginesdkrdspostgresql",
+        "volcenginesdkredis",
+        "volcenginesdkresourcecenter",
+        "volcenginesdkresourceshare",
+        "volcenginesdkrocketmq",
+        "volcenginesdksecagent",
+        "volcenginesdkseccenter",
+        "volcenginesdkseccenter20240508",
+        "volcenginesdksmc",
+        "volcenginesdkspark",
+        "volcenginesdkspeechsaasprod",
+        "volcenginesdkspeechsaasprod20250521",
+        "volcenginesdksqs",
+        "volcenginesdkstorageebs",
+        "volcenginesdksts",
+        "volcenginesdktag",
+        "volcenginesdktidb",
+        "volcenginesdktis",
+        "volcenginesdktransitrouter",
+        "volcenginesdktranslate20250301",
+        "volcenginesdkvedbm",
+        "volcenginesdkveenedge",
+        "volcenginesdkvefaas",
+        "volcenginesdkvefaasdev",
+        "volcenginesdkveiapi",
+        "volcenginesdkvepfs",
+        "volcenginesdkvikingdb",
+        "volcenginesdkvke",
+        "volcenginesdkvmp",
+        "volcenginesdkvms",
+        "volcenginesdkvod20250101",
+        "volcenginesdkvod20260101",
+        "volcenginesdkvolcobserve",
+        "volcenginesdkvolcsms",
+        "volcenginesdkvpc",
+        "volcenginesdkvpn",
+        "volcenginesdkwaf",
+        "volcenginesdkwafruntime"
+      ],
+      "files": 37876,
+      "originalBytes": 222954311,
+      "archiveBytes": 50552588,
+      "archiveSha256": "537c7bb41ece75a8b4cdad00eee78c2e704ca6f1014ea830cb8372344d561978",
+      "everySourceByteVerified": true,
+      "nativeAndAssetPackagesUnchanged": true
+    },
+    "namingChanges": [
+      {
+        "component": "mcp",
+        "path": "mcp-python-worker.py",
+        "originalSha256": "5ff15b4acc9fa61984f388248e398322cbcc2eeb70a1f242a81c7ed37a3fc118",
+        "sha256": "92a2664fa8d18431539ea73bbdb1f9f9ae06dc81e13bfcbec1f3f2cd34ac6aab"
+      }
+    ],
+    "sourceArchivesRetainedInOfflineHandover": true,
+    "payloadFilesAvoided": 38605,
+    "installedBytesAvoided": 322972404,
+    "supervisorUpdate": {
+      "path": "runtime/windows-x64/openviking/sidecar-supervisor.py",
+      "source": "scripts/sidecar-supervisor.py",
+      "previousSha256": "78d7dd7eadbb79dceb7a7aadc3571a8c54ec85cabcf1c473deac7fdb864771c3",
+      "sha256": "e9b13ee63a9bfd44f8b8bb5753ce5ae7d3ba1242dcb5c34710cff88fd12a88b7",
+      "reason": "Preserve child exit status without finalizing a blocked stdin daemon"
+    },
+    "launcherUpdate": {
+      "path": "runtime/windows-x64/openviking/launch.py",
+      "source": "scripts/openviking-launch.py",
+      "previousSha256": "82a0222c2209f4c1e11676c7149eb705495b55e016cd5e8afcdd6740d54793c7",
+      "sha256": "0994851131e4e02d8f6e3485ac16577666f1a0a338ba8f71e5c7fd15d21872d4",
+      "reason": "Ignore Windows Registry MIME overrides for OpenViking Studio static assets"
+    },
+    "mcpNodeWorkerUpdate": {
+      "path": "runtime/windows-x64/mcp/mcp-node-worker.cjs",
+      "source": "scripts/mcp-node-worker.cjs",
+      "previousSha256": "b56cb9eb4ed60cab86727012fed1057ba6fd46987382669b3d7c7febe96d489c",
+      "sha256": "44194a16a83fd6fb911c5c0cca2d68c5419ad0d623fe96db24e4d8fbf158b0fc",
+      "reason": "Allow IPv6 ::1 local dev origins and log safe DevTools import error codes"
+    }
+  },
+  "payloadComparison": {
+    "files": 61133,
+    "allStagedBytesVerified": true,
+    "manifestSha256": "ffafa0a73a227f5205bc9d7adb5446859b69cafe1c8a3571e8daf6600bf78435",
+    "generatedInstallerFiles": {
+      "$PLUGINSDIR/System.dll": "3eb38ae99653a7dbc724132ee240f6e5c4af4bfe7c01d31d23faf373f9f2eaca",
+      "$PLUGINSDIR/nsDialogs.dll": "1e40211af65923c2f4fd02ce021458a7745d28e2f383835e3015e96575632172",
+      "$PLUGINSDIR/modern-wizard.bmp": "3ad2dc318056d0a2024af1804ea741146cfc18cc404649a44610cbf8b2056cf2",
+      "Uninstall Ned.exe": "8468b24dc2338044e1a9eca84927b9d2032930cf564fe1549d935c92ed3947a8"
+    }
+  },
+  "sourceCommit": "e31d3754bd7460d7e6d5a02955b55c5329c0151d",
+  "schemaVersion": 1,
+  "product": "Ned",
+  "version": "0.5.0",
+  "verifiedFrom": "installer-archive",
+  "os": "linux",
+  "createdAt": "2026-12-11T01:12:15.610Z",
+  "installer": {
+    "name": "Ned-0.5.0-rebuild1-win-x64.exe",
+    "bytes": 1490622588,
+    "sha256": "5443679d9cb09a77541fbf1270408798ce64c15df9817b3e3512e25dae1d1641"
+  },
+  "paths": {
+    "encoding": "ascii",
+    "files": 61137,
+    "directories": 8694
+  },
+  "components": {
+    "openviking": {
+      "manifestSha256": "c8c6a2c365a91671fbc208dda1084bc96ddb4dc566510da22920c48ac175649d",
+      "files": 25738
+    },
+    "mcp": {
+      "manifestSha256": "52dc98072b2d5b9be188de558e664b46126723a386ed4599ae827c039f1d2614",
+      "files": 21028
+    },
+    "rea": {
+      "manifestSha256": "96b22a192568d40c14a7a0563b3af9b9f2c03b29e9bab255a42e0af7b6a89523",
+      "files": 9012
+    },
+    "agent-desktop": {
+      "manifestSha256": "b142db7f330d3c42fb7a264b66d9b8d4578a60761c4f9c1ac6db53a1c673a839",
+      "files": 4
+    },
+    "ghidra": {
+      "manifestSha256": "fbbd3418553647d7b4ef61f3836af01eecb7a35e456f140fec44faf395a2ec93",
+      "files": 3740
+    },
+    "workspace-tools": {
+      "manifestSha256": "e88ddde21885860a7187e2edcd4b307331c2b6fb77f84b19b722daf2e936e5d4",
+      "files": 704
+    },
+    "skills": {
+      "manifestSha256": "9f0f055fe7195034c932817da1fd09479d7f5c09937e7f41d2a48d3375539670",
+      "files": 650,
+      "count": 50
+    }
+  },
+  "editorBranding": {
+    "schemaVersion": 1,
+    "component": "Ned editor based on Zed 1.31.0",
+    "change": "Ned icon resources applied to the source-built Ned menu/About editor; unchanged code sections refer to that compiled input, not to the original vendor executable",
+    "originalSha256": "a22eb540e55e0d8cd3010a95e073701859649b5e78f1ea40b9d68a10eee79c26",
+    "modifiedSha256": "0128cae57361849b97be06c5f6702156ee7cac73d9384cc99f947791a168a852",
+    "iconSha256": "98b6ebe6829e4b969400960a7cbcb9e23c7b7ac299255ea527d5e4e0ce4ef1fb",
+    "nonResourceSectionsUnchanged": true,
+    "vendorVersionMetadataPreserved": true,
+    "authenticode": "modified resource image is unsigned; original vendor archive is preserved by the upstream lock",
+    "sourceBuild": {
+      "schemaVersion": 1,
+      "product": "Ned editor",
+      "version": "0.5.0",
+      "sourceCommit": "c8f5a07c4a551131b725aeaa2f0d8d80f7f4d9db",
+      "upstreamVersion": "1.31.0",
+      "upstreamCommit": "d62d34e7670e83f6972ce583a54530bab66e8d9e",
+      "os": "Windows Server 2022",
+      "rust": "1.100.0",
+      "profile": "release; upstream bundle config; debug symbols disabled; 2 build jobs",
+      "cliLauncherSourceSha256": "bbd8b130a6b3e1998c02f6972140c43ef8e1515e804e4c48c332b64f8fc56e17",
+      "files": [
+        {
+          "name": "Ned-editor-0.5.0.exe",
+          "bytes": 269856256,
+          "sha256": "a22eb540e55e0d8cd3010a95e073701859649b5e78f1ea40b9d68a10eee79c26"
+        },
+        {
+          "name": "zed-ned-editor-source-v1.31.0-0.5.0.tar.gz",
+          "bytes": 26459856,
+          "sha256": "48d369e11fa36eb0f1d35567cf1fc307f5a8df0e68ee5eae6c64f6d20eaf59f1"
+        },
+        {
+          "name": "Ned-cli-0.5.0.exe",
+          "bytes": 363008,
+          "sha256": "6ea8a23e028391a3f2dc1d57ae6a8b35b16c102fccca7475191bd29ca1c862da"
+        }
+      ],
+      "windowsGuiAcceptance": false
+    },
+    "sourceChanges": {
+      "schemaVersion": 1,
+      "product": "Ned editor",
+      "version": "0.5.0",
+      "upstream": {
+        "schemaVersion": 1,
+        "version": "1.31.0",
+        "commit": "d62d34e7670e83f6972ce583a54530bab66e8d9e",
+        "repository": "https://github.com/zed-industries/zed",
+        "license": "GPL-3.0-or-later AND Apache-2.0 (marked components); see corresponding source",
+        "minimumWindows": {
+          "win10": "1903",
+          "win11": "22H2",
+          "arch": "x64"
+        },
+        "artifacts": [
+          {
+            "file": "Zed-x86_64.exe",
+            "bytes": 67076272,
+            "sha256": "03292dedf0ab8be2e83d5bac0b19a2f17efef2c6df025ec2b741d0cb166aa473",
+            "url": "https://github.com/zed-industries/zed/releases/download/v1.31.0/Zed-x86_64.exe"
+          },
+          {
+            "file": "zed-linux-x86_64.tar.gz",
+            "bytes": 93625712,
+            "sha256": "24c3e7d00b06271e9f20d71f4b9bff9809e6a02d84f4dc28c32f9aa89c322bb7",
+            "url": "https://github.com/zed-industries/zed/releases/download/v1.31.0/zed-linux-x86_64.tar.gz"
+          },
+          {
+            "file": "zed-source-v1.31.0.tar.gz",
+            "bytes": 26132477,
+            "sha256": "bfd69ae45979f0f0855a83e70e2ab2c6a6c58c7ea465e231b4d2fcd75e291432",
+            "url": "https://codeload.github.com/zed-industries/zed/tar.gz/refs/tags/v1.31.0"
+          }
+        ]
+      },
+      "changes": [
+        {
+          "file": "crates/zed/src/zed/app_menus.rs",
+          "originalSha256": "31eafb2f0f71955bddcae6dd7ffa96053deec746b964969ca479e3e60ecfdd44",
+          "sha256": "007be1326a84bdb61af3430103f3e277b6de5ed7d412dc506fe7553eb4f66700"
+        },
+        {
+          "file": "crates/zed/src/zed.rs",
+          "originalSha256": "a2cbdab2c7cc5095e1d10a3622a55535a306dad7a5063bc109d5a49d7a6fbe80",
+          "sha256": "aba8bbdf9da86dc3a9c594552f324166d5a1e446d7f1a96db94fd0c62ae8e849"
+        },
+        {
+          "file": "crates/terminal_view/src/terminal_panel.rs",
+          "originalSha256": "ac64d5a1da4a1483d8a3a44a4b80c5237b8f131f9315fcde115252e29c9ae4bd",
+          "sha256": "84494e75cefe34a3b9071a3021d8f0a42db37e4a11e6b0751023fe593a8b80f8"
+        },
+        {
+          "file": "crates/project/src/terminals.rs",
+          "originalSha256": "4bf37de59e6074c72c0e911f82281df7d52d029877d7b20f344510c0c2353939",
+          "sha256": "7ca62af792eb8ef9e0c70025c4deb69ff03ee9cb64dd1ec7837f0a5b97225e6c"
+        },
+        {
+          "file": "crates/acp_thread/src/acp_thread.rs",
+          "originalSha256": "15a29926d0384e09cfabb443f31056d1d32278a07d68757c64cd74f1b6c0d6fb",
+          "sha256": "98ff9006fda6e23e3bfded5915bdbaeeafacedca3833682314d75639ab17862b"
+        },
+        {
+          "file": "crates/agent_ui/src/completion_provider.rs",
+          "originalSha256": "a67d81fa33964dd40242f14a32575b2e8dae3d8a77eb81e047f164b72a60a622",
+          "sha256": "439ac8a80ecd3c2cf8a18454149bf7b59b8a2d0b59e3ded88a6a006175ec5383"
+        }
+      ],
+      "iconSha256": "1612bba3541342b1b734bed027d83f1a9fb7b855cf57383657e6a495f311ca40"
+    }
+  },
+  "sourceEditor": {
+    "sourceCommit": "c8f5a07c4a551131b725aeaa2f0d8d80f7f4d9db",
+    "upstreamCommit": "d62d34e7670e83f6972ce583a54530bab66e8d9e",
+    "menuAndAboutFromSource": true,
+    "cliLauncherFromSource": true,
+    "cliEngineBrandedFromSource": true,
+    "cliAssetsCommit": "bf2881e80b6a3cf0913e96cb00b7cf30f7470cb0",
+    "correspondingSourceLocation": "offline TGZ source/zed-ned-editor-source-v1.31.0-0.5.0.tar.gz",
+    "windowsGuiAcceptance": false
+  },
+  "astryx": {
+    "version": "0.7.16",
+    "archive": {
+      "name": "Ned-Astryx-0.7.16-windows-x64.zip",
+      "url": "https://github.com/SungKyu-Kim39/AgentHarness/releases/download/build-inputs-v1/Ned-Astryx-0.7.16-windows-x64.zip",
+      "bytes": 24922585,
+      "sha256": "70aa74491bc66c7eee3612c24a4903a7832fc018f6de33f739afd1c32df77162"
+    },
+    "referenceCount": 281,
+    "upstreamCliExecuted": false
+  },
+  "hostModuleSmoke": {
+    "passed": true,
+    "stoppedBeforeApplicationStartup": true,
+    "nonBuiltinImports": [
+      "electron"
+    ]
+  },
+  "userMcpPreloadSmoke": {
+    "passed": true,
+    "exposed": "nedMcp.request",
+    "channel": "ned-user-mcp"
+  },
+  "hudPreloadSmoke": {
+    "passed": true,
+    "exposed": "nedHud",
+    "channel": "ned-hud"
+  },
+  "cliModuleSmoke": {
+    "passed": true,
+    "nonBuiltinImports": []
+  },
+  "windowsAcceptance": false
+}
