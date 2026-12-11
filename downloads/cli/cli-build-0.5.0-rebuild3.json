@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "product": "Ned CLI assets",
+  "version": "0.5.0",
+  "buildRevision": "rebuild3",
+  "sourceCommit": "1028e595676330853585cee62c59709719b26fce",
+  "upstreamVersion": "2.4.4",
+  "upstreamCommit": "5b84793faccfc258d866080ae3d9bdc3586c6ae9",
+  "bunVersion": "1.4.4",
+  "os": "Windows Server 2022",
+  "cliLauncherSourceSha256": "3ba671e736ed7faf9591e626307455f80c81b82529b5ff0d95873899323ea7e6",
+  "patchScriptSha256": "0f71b137496ec0a13ff9b761884774c3b438d3c431d19d5161a04c8d08fb1454",
+  "files": [
+    {
+      "name": "Ned-cli-0.5.0-rebuild3.exe",
+      "bytes": 434688,
+      "sha256": "925d796d6401403038e8950c5421c6be446f576e018a1a31d686c10c8446b083"
+    },
+    {
+      "name": "opencode-cli-0.5.0-rebuild3.exe",
+      "bytes": 243712512,
+      "sha256": "a55bcd8156a995d689d311a186f5b152b61c3ec15812bd6cc4c4b2f4e7c90f4d"
+    }
+  ]
+}
