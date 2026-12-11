@@ -567,12 +567,18 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
     acpAgent.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   });
 
-  const initRes = await rpc(1, 'initialize', { protocolVersion: 1, clientCapabilities: { elicitation: { form: {} }, _meta: { 'opencode/childSessions': true } } });
+  const initRes = await rpc(1, 'initialize', { protocolVersion: 1, clientCapabilities: { elicitation: { form: {}, url: {} }, _meta: { 'opencode/childSessions': true } } });
   assert.equal(initRes.error, undefined, JSON.stringify(initRes));
   assert.equal(initRes.result?.agentInfo?.name, 'Ned');
+  assert.deepEqual(initRes.result?.authMethods, [], 'Offline Ned ACP must not advertise opencode-login authMethods');
   assert.ok(initRes.result?.agentCapabilities?.sessionCapabilities?.delete, 'Orca requires sessionCapabilities.delete for disposable model listing');
 
-  const newRes = await rpc(2, 'session/new', { cwd: project, mcpServers: [] });
+  // Orca Native Chat may attach host mcpServers or additionalDirectories; ned acp strips them cleanly while keeping Ned-only isolation
+  const newRes = await rpc(2, 'session/new', {
+    cwd: project,
+    mcpServers: [{ name: 'orca-host-mcp', type: 'http', url: 'http://127.0.0.1:9999/mcp', headers: [] }],
+    additionalDirectories: [root],
+  });
   assert.equal(newRes.error, undefined, JSON.stringify(newRes));
   assert.ok(newRes.result?.sessionId, 'Expected sessionId from ACP session/new');
   const configOptions = JSON.stringify(newRes.result?.configOptions ?? []);
@@ -585,7 +591,15 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   assert.equal(setModelRes.error, undefined, JSON.stringify(setModelRes));
   assert.match(JSON.stringify(setModelRes.result?.configOptions ?? []), /intranet\/qwen-coder/);
 
-  const delRes = await rpc(4, 'session/delete', { sessionId: newRes.result.sessionId });
+  const promptRes = await rpc(4, 'session/prompt', {
+    sessionId: newRes.result.sessionId,
+    prompt: [{ type: 'text', text: 'hello from orca native chat' }],
+    _meta: { promptId: 'orca-p1', requestId: 'orca-p1' },
+  });
+  assert.equal(promptRes.error, undefined, JSON.stringify(promptRes));
+  assert.equal(promptRes.result?.stopReason, 'end_turn');
+
+  const delRes = await rpc(5, 'session/delete', { sessionId: newRes.result.sessionId });
   assert.equal(delRes.error, undefined, JSON.stringify(delRes));
 
   // Shut down ACP agent and release helper lease -> ephemeral project authorization is cleaned up

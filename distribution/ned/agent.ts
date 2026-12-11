@@ -112,12 +112,12 @@ async function main() {
           const sessionMode = extractModeFromConfigOptions(message.result.configOptions)
             ?? (typeof message.result.modes?.currentModeId === 'string' ? message.result.modes.currentModeId : undefined);
           try { await peer.call('bind', { session, ...(sessionMode ? { mode: sessionMode } : {}) }); trackSession(session); attachedSession = session; }
-          catch { message = { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Ned session scope could not be verified' } }; }
+          catch { message = { jsonrpc: '2.0', id: message.id, error: { code: cliToken ? -32603 : -32000, message: 'Ned session scope could not be verified' } }; }
         }
         if (!message.error && request.session && ['session/close', 'session/delete'].includes(request.method)) {
           const session = request.session;
           try { await peer.call('session/release', { session, deleted: request.method === 'session/delete' }); }
-          catch { message = { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: '대화는 종료됐으나 Ned 작업 정리를 확인하지 못했습니다.' } }; }
+          catch { message = { jsonrpc: '2.0', id: message.id, error: { code: cliToken ? -32603 : -32000, message: '대화는 종료됐으나 Ned 작업 정리를 확인하지 못했습니다.' } }; }
           sessions.delete(session);
           sessionOptions.delete(session);
           replaying.delete(session);
@@ -126,12 +126,15 @@ async function main() {
         if (request.method === 'session/prompt' && !message.error && request.session && sessions.has(request.session)) {
           completedPromptSession = request.session;
         }
-        if (request.method === 'initialize' && message.result) message.result.agentInfo = { name: 'Ned', version: NED_VERSION, title: 'Ned' };
+        if (request.method === 'initialize' && message.result) {
+          message.result.agentInfo = { name: 'Ned', version: NED_VERSION, title: 'Ned' };
+          message.result.authMethods = [];
+        }
         const session = message.result?.sessionId ?? request.session;
         if (!message.error && session && sessions.has(session)) {
           if ((request.method === 'session/set_mode' || request.method === 'session/set_config_option') && request.mode) {
             try { await peer.call('session/mode', { session, mode: request.mode }); }
-            catch { message = { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Ned 대화 모드를 확인하지 못했습니다. 모드를 다시 선택하세요.' } }; }
+            catch { message = { jsonrpc: '2.0', id: message.id, error: { code: cliToken ? -32603 : -32000, message: 'Ned 대화 모드를 확인하지 못했습니다. 모드를 다시 선택하세요.' } }; }
           }
         }
         if (message.result?.configOptions && session && sessions.has(session)) {
@@ -173,10 +176,20 @@ async function main() {
       try {
         if (message.method === 'initialize') canRead = message.params?.clientCapabilities?.fs?.readTextFile === true;
         if (message.method?.startsWith('session/')) {
-          if (message.params?.mcpServers?.length || message.params?.additionalDirectories?.length) throw new Error('Only Ned-managed tools and one selected project are allowed');
+          if (message.params?.mcpServers?.length || message.params?.additionalDirectories?.length) {
+            if (cliToken) {
+              // External ACP hosts (e.g. Orca Native Chat) may attach host MCP servers or extra dirs;
+              // strip them so Ned still enforces Ned-managed tools and single-project isolation without aborting session/new.
+              message.params.mcpServers = [];
+              delete message.params.additionalDirectories;
+            } else {
+              throw new Error('Only Ned-managed tools and one selected project are allowed');
+            }
+          }
           if (['session/new', 'session/load', 'session/resume', 'session/fork'].includes(message.method)) {
             const checked = await peer.call('authorize', { cwd: message.params.cwd });
             message.params.cwd = checked.cwd; message.params.mcpServers = [];
+            delete message.params.additionalDirectories;
           } else if (message.params?.sessionId && !sessions.has(message.params.sessionId)) throw new Error('Session not attached');
           if (message.method === 'session/set_config_option' && typeof message.params.configId === 'string' && (message.params.configId === permissionConfigId || message.params.configId.startsWith(permissionConfigId + '.'))) {
             if (!sessions.has(message.params.sessionId) || message.id === undefined) throw new Error('Session not attached');
@@ -231,7 +244,7 @@ async function main() {
         controller.enqueue(message);
       } catch (error: any) {
         if (mcpTicket) await peer.call('mcp/finish', { session: message.params.sessionId, ticket: mcpTicket }).catch(() => {});
-        if (message.id !== undefined) await writer.write({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: error.message } });
+        if (message.id !== undefined) await writer.write({ jsonrpc: '2.0', id: message.id, error: { code: cliToken ? -32603 : -32000, message: error.message } });
       }
     },
   }));
