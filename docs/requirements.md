@@ -10,7 +10,7 @@ Ned는 개발 도구를 직접 설치·연결하기 어려운 사용자도 사�
 
 ## 모델과 도구
 
-OpenCode provider 형식의 중앙 JSON으로 여러 LLM을 등록·선택하며, 요약 압축(`compaction.model`), 서브에이전트 역할(`subagents.roles`), OpenViking VLM(`openViking.vlm`)에 별도 모델을 지정할 수 있습니다. 임베딩은 한 개를 지정하며 서버 모델 ID와 모델별 한도·thinking 변형을 정확히 전달합니다. 키는 `safeStorage`로 암호화합니다. 사내 서버 대기열을 고려해 모델 응답에 기본 경과 시간 제한을 두지 않고, 알림 영역의 플로팅 상태 관제 바(HUD)로 컨텍스트 점유율·모델 대기 경과·Subagent·수정 파일·Hook·지식 상태를 상시 확인할 수 있습니다. 0.5.0부터는 Zed 없이도 Windows 터미널과 Orca 같은 멀티 에이전트 오케스트레이터에서 `ned` 대화형 CLI와 `ned run`을 병렬 실행할 수 있으며, 세션별 권한 오버라이드(`--permission`)·`--read-only`·`--no-subagents`·`--no-memory`·`--non-interactive`와 헤드리스 호스트(`Ned.exe --headless`)를 지원합니다.
+OpenCode provider 형식의 중앙 JSON으로 여러 LLM을 등록·선택하며, 요약 압축(`compaction.model`), 서브에이전트 역할(`subagents.roles`), OpenViking VLM(`openViking.vlm`)에 별도 모델을 지정할 수 있습니다. 임베딩은 한 개를 지정하며 서버 모델 ID와 모델별 한도·thinking 변형을 정확히 전달합니다. 키는 `safeStorage`로 암호화합니다. 사내 서버 대기열을 고려해 모델 응답에 기본 경과 시간 제한을 두지 않고, 알림 영역의 플로팅 상태 관제 바(HUD)로 컨텍스트 점유율·모델 대기 경과·Subagent·수정 파일·Hook·지식 상태를 상시 확인할 수 있습니다. 0.5.0부터는 Zed 없이도 Windows 터미널과 Orca 같은 멀티 에이전트 오케스트레이터에서 `ned` 대화형 CLI와 `ned run`을 병렬 실행할 수 있으며, 세션별 권한 오버라이드(`--permission`)·`--read-only`·`--no-subagents`·`--no-memory`·`--non-interactive`와 백그라운드 호스트(`Ned.exe --ned-background`)를 지원합니다.
 
 Aegis·Conductor(기본 Aegis, Conductor 초기화 프로젝트는 Conductor 우선, EGM은 명시적 호출 전용), 기본 스킬 50개, Serena·clangd, OpenViking, Graphify, REA, Workspace Tools(AST·Bandit·Mermaid)와 개발 MCP 4종(Serena, Git, Playwright, DuckDB Local)을 고정 오프라인 구성으로 제공합니다. 사내 Office·한글(HWP)·PDF 문서는 DRM 보호 환경이므로 내장 문서 읽기·쓰기 도구는 제외하고 사내 전용 사용자 MCP(`/mcp-<id>`)를 통해 연동합니다. 사내 PyPI 미러 라우팅이 있는 환경에서는 승인된 프로젝트 `.venv` 패키지 설치와 오프라인 패키지 API 역추적, 로컬 데이터 앱 프리뷰도 지원합니다. 필요한 지침만 읽고 도구를 고를 때마다 동의를 묻지 않습니다.
 

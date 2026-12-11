@@ -22,12 +22,14 @@ import { withTopmostDialogOwner } from './topmost-dialog';
 import { UserMcpWindow } from './user-mcp-window';
 import { HudWindow } from './hud-window';
 import { HostLifecycle } from './host-lifecycle';
+import { buildBackgroundHostArgs, NED_BACKGROUND_FLAG, NED_NO_TRAY_FLAG } from './cli-args';
 declare const NED_VERSION: string;
 app.setName('Ned');
 app.setAppUserModelId('com.lig.ned');
 const launchArgv = Array.isArray(process.argv) ? process.argv : [];
-const startHeadless = launchArgv.includes('--headless');
-const hideTray = launchArgv.includes('--no-tray');
+const isBackgroundArgv = (argv: readonly string[]) => argv.includes(NED_BACKGROUND_FLAG) || argv.includes('--headless');
+const startHeadless = isBackgroundArgv(launchArgv);
+const hideTray = launchArgv.includes(NED_NO_TRAY_FLAG) || launchArgv.includes('--no-tray');
 for (const flag of ['disable-background-networking', 'disable-component-update', 'disable-sync', 'disable-domain-reliability']) app.commandLine.appendSwitch(flag);
 const appData = app.getPath('appData');
 const root = path.join(appData, 'Ned');
@@ -76,7 +78,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('window-all-closed', () => {});
 let promoteToGui: (() => Promise<void>) | undefined;
 app.on('second-instance', (_event, argv) => {
-  if (Array.isArray(argv) && argv.includes('--headless')) return;
+  if (Array.isArray(argv) && isBackgroundArgv(argv)) return;
   if (hostReady && !editor && !promotingEditor && !quitting && !closed && promoteToGui) {
     void promoteToGui().catch(error => {
       void messageBox({ type: 'error', title: 'Ned 편집기 시작 실패', message: errorMessage(error) });
@@ -126,7 +128,7 @@ async function checkExternalZedConflict() {
 }
 
 async function finishPendingRestart(cleanExit: boolean) {
-  const relaunchArgs = relaunchHeadlessAfterConfig ? ['--headless', ...(hideTray ? ['--no-tray'] : [])] : [];
+  const relaunchArgs = relaunchHeadlessAfterConfig ? buildBackgroundHostArgs(hideTray) : [];
   const relaunched = await configurationRestart.finish(cleanExit, shutdown, () => {
     if (relaunchArgs.length) app.relaunch({ args: relaunchArgs });
     else app.relaunch();
@@ -144,7 +146,7 @@ async function start() {
   await migrateLegacy(legacy, root);
   if (bootstrap) {
     closed = true; startup.close();
-    if (startHeadless) app.relaunch({ args: ['--headless', ...(hideTray ? ['--no-tray'] : [])] });
+    if (startHeadless) app.relaunch({ args: buildBackgroundHostArgs(hideTray) });
     else app.relaunch();
     app.quit(); return;
   }
@@ -274,7 +276,7 @@ async function start() {
     const item = trayMenu?.getMenuItemById('permissions');
     if (item) item.label = '권한 · ' + permissionModes.find(mode => mode.value === permissions.mode)!.name;
     refreshTrayStatus();
-    if (trayMenu) tray?.setContextMenu(trayMenu);
+    if (tray && !tray.isDestroyed() && trayMenu) tray.setContextMenu(trayMenu);
   };
   refreshTrayStatus = () => {
     if (!tray || tray.isDestroyed()) return;

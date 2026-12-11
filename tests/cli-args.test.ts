@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { parseCliArgs, formatCliHelp, buildOpenCodeCliArgs, buildOpenCodeCliEnv } from '../distribution/ned/cli-args';
+import { parseCliArgs, formatCliHelp, buildBackgroundHostArgs, buildOpenCodeCliArgs, buildOpenCodeCliEnv } from '../distribution/ned/cli-args';
 
 test('parseCliArgs parses TUI, run, host, and Orca flags accurately', () => {
   const base = path.resolve('/tmp/workspace');
@@ -135,4 +135,11 @@ test('parseCliArgs and buildOpenCodeCliArgs support Orca models, acp, mini, --st
   assert.deepEqual(buildOpenCodeCliArgs(orcaStandalone, 'http://127.0.0.1:45678'), [
     'mini', '--server', 'http://127.0.0.1:45678', '--model', 'intranet/qwen-coder', '--prompt', 'hi',
   ]);
+});
+
+test('buildBackgroundHostArgs uses Ned-scoped flags and never passes Chromium --headless', () => {
+  assert.deepEqual(buildBackgroundHostArgs(false), ['--ned-background']);
+  assert.deepEqual(buildBackgroundHostArgs(true), ['--ned-background', '--ned-no-tray']);
+  assert.equal(buildBackgroundHostArgs(false).includes('--headless'), false);
+  assert.equal(buildBackgroundHostArgs(true).includes('--headless'), false);
 });

@@ -429,3 +429,16 @@ export function buildOpenCodeCliEnv(
     ...buildOpenCodeCliEnvOverrides(dataRoot, password, nedVersion),
   };
 }
+
+/**
+ * Ned-scoped Electron host flags for starting without opening Zed.
+ * Never pass Chromium's built-in `--headless` flag to Electron: Chromium
+ * interprets `--headless` before JS executes and renders Windows Tray context
+ * menus (and Views widgets) invisibly (electron/electron#48982).
+ */
+export const NED_BACKGROUND_FLAG = '--ned-background';
+export const NED_NO_TRAY_FLAG = '--ned-no-tray';
+
+export function buildBackgroundHostArgs(noTray = false): string[] {
+  return [NED_BACKGROUND_FLAG, ...(noTray ? [NED_NO_TRAY_FLAG] : [])];
+}

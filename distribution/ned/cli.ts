@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { Peer } from './rpc';
 import { CliRelay } from './cli-relay';
-import { buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides, formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
+import { buildBackgroundHostArgs, buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides, formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
 import type { CliAttachParams, CliAttachResult, CliHostStatus } from './cli-policy';
 
-export { buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides };
+export { buildBackgroundHostArgs, buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides };
 
 declare const NED_VERSION: string;
 declare const NED_ENGINE_VERSION: string;
@@ -128,10 +128,10 @@ async function ensureHostPeer(dataRoot: string, hostExecutable: string, noTray: 
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   delete childEnv.ELECTRON_RUN_AS_NODE;
 
-  const args = ['--headless', ...(noTray ? ['--no-tray'] : [])];
+  const args = buildBackgroundHostArgs(noTray);
   const host = spawn(hostExecutable, args, {
     detached: true,
-    windowsHide: true,
+    windowsHide: false,
     stdio: 'ignore',
     env: childEnv,
   });

@@ -23,7 +23,7 @@ ned --help
 > 기존에 긴 사용자 `PATH`가 등록된 PC에서도 1024자 잘림 없이 안전하게 추가되며, Ned를 제거하면 `$INSTDIR\bin` 항목만 정밀하게 정리됩니다.
 
 ### 최초 사용 전 필수 조건
-CLI는 백그라운드에서 `Ned.exe --headless` 호스트를 자동 기동해 암호화된 모델 설정을 복호화합니다. 아직 사내 LLM 설정을 등록하지 않은 PC라면, **Ned 앱(GUI)을 한 번 실행해 `agent-config.json` 적용을 완료한 뒤** `ned` CLI를 사용하세요.
+CLI는 백그라운드에서 `Ned.exe --ned-background` 호스트를 자동 기동해 암호화된 모델 설정을 복호화합니다. 아직 사내 LLM 설정을 등록하지 않은 PC라면, **Ned 앱(GUI)을 한 번 실행해 `agent-config.json` 적용을 완료한 뒤** `ned` CLI를 사용하세요.
 
 ---
 
@@ -59,7 +59,7 @@ ned run -f docs/spec.md "이 명세 기준으로 누락된 예외 처리를 찾�
 ```
 
 ### 백그라운드 호스트 상태 확인 및 종료 (`ned host`)
-`ned`를 실행하면 Zed 창이 없어도 `Ned.exe --headless`가 단일 백그라운드 호스트로 자동 기동되며, 시스템 트레이에 Ned 아이콘이 표시됩니다(상태 관제 바, OpenViking Studio, 사용자 MCP 관리 접근 가능).
+`ned`를 실행하면 Zed 창이 없어도 `Ned.exe --ned-background`가 단일 백그라운드 호스트로 자동 기동되며, 시스템 트레이에 Ned 아이콘이 표시됩니다(상태 관제 바, OpenViking Studio, 사용자 MCP 관리 접근 가능).
 
 ```powershell
 # 호스트 모드(GUI/Headless), 연결된 CLI 터미널 수, OpenViking 상태 확인

@@ -1,7 +1,8 @@
 # Ned 0.5.0 rebuild3
 
-Orca 오케스트레이터에서 워크트리를 **네이티브 채팅(Chat / ACP)**으로 열어 메시지를 보낼 때 발생하던 **"메시지가 전송되지 않았습니다"**(`Only Ned-managed tools and one selected project are allowed` / `OpenCode requires sign-in`) 문제를 해결한 Windows x64 유지보수 리빌드입니다.
+백그라운드 호스트 기동 시 **시스템 트레이 아이콘 우클릭 메뉴가 표시되지 않던 문제**와, Orca 오케스트레이터에서 워크트리를 **네이티브 채팅(Chat / ACP)**으로 열어 메시지를 보낼 때 발생하던 **"메시지가 전송되지 않았습니다"**(`Only Ned-managed tools and one selected project are allowed` / `OpenCode requires sign-in`) 문제를 함께 해결한 Windows x64 유지보수 리빌드입니다.
 
+- **시스템 트레이 우클릭 메뉴 복구 (`--ned-background`)**: CLI·Orca가 백그라운드 호스트를 자동 기동할 때 Electron/Chromium 내장 스위치인 `--headless` 대신 Ned 전용 `--ned-background` / `--ned-no-tray` 인자와 `windowsHide: false`를 사용하도록 수정해, 백그라운드 기동 및 GUI 승격 이후에도 시스템 트레이 우클릭 메뉴·상태 관제 바(HUD)·관리 창이 정상 표시되도록 고쳤습니다.
 - **Orca 네이티브 채팅(ACP) `session/new` 호환**: `ned acp` 세션에서 Orca가 `session/new`에 호스트 `mcpServers`나 `additionalDirectories`를 담아 보내더라도 세션을 중단하지 않고 안전하게 비워서 무시합니다(Ned 관리 도구 전용·단일 프로젝트 격리 경계는 그대로 유지).
 - **오프라인 ACP 인증 오판 방지**: `initialize` 응답의 `authMethods`를 `[]`로 정리하고 `ned acp` 내부 오류 코드를 `-32603`으로 분리해, Orca가 오류를 `"OpenCode requires sign-in"`으로 오인해 채팅 프로세스를 종료하지 않도록 수정했습니다.
 - **이전 `0.5.0` 리빌드 수정 사항 포함**: Windows CLI 키보드 입력 직접 콘솔 상속(`bin\ned.exe`), Ned TUI 브랜딩(`ned` 로고·`NED_CLI_VERSION`), Orca 버전 프로브(`2.4.4`) 및 워크스페이스 실행(`--standalone` + `OPENCODE_CONFIG_CONTENT`) 호환이 모두 포함됩니다.
