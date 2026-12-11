@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,cp,stat,appendFile,access} from 'node:fs/promises';
 import path from 'node:path';
 import {fileHash} from './installer-audit.mjs';
-import {sourceEditorInputs} from './ned-source-editor.mjs';
+import {sourceCliInputs,sourceEditorInputs} from './ned-source-editor.mjs';
 import {isActionsTransportVersion,isCliVersion,isRebuiltEditorReusable,isSupportedReleaseVersion,isValidRevision,pinnedEditorRevision} from './release-policy.mjs';
 const root=path.resolve(import.meta.dirname,'..');
 const branch=process.env.GITHUB_REF_NAME;
@@ -29,6 +29,7 @@ const prefix=`Ned-${artifactVersion}`;
 const mode=process.argv[2];
 if(mode==='candidate'){
  const editorRun=checkedID('NED_EDITOR_RUN');
+ const cliRun=/^\d+$/.test(process.env.NED_CLI_RUN??'')?process.env.NED_CLI_RUN:undefined;
  if(isActionsTransportVersion(version))run(process.execPath,['scripts/verify-current-docs.mjs']);
  run('python3',['scripts/release-inputs.py']);
  run(process.execPath,['scripts/ned-package.mjs','release-prepare']);
@@ -38,7 +39,7 @@ if(mode==='candidate'){
  const reuseEditor=isRebuiltEditorReusable(version,revision);
  if(editor.conclusion!=='success'||editor.path!=='.github/workflows/windows-offline-smoke.yml'||(!reuseEditor&&editor.head_branch!==branch))throw Error('Unverified editor build');
  if(reuseEditor)run('git',['merge-base','--is-ancestor',editor.head_sha,'HEAD']);
- run('git',['diff','--exit-code',editor.head_sha,'HEAD','--','scripts/patch-ned-editor.mjs','scripts/ned-editor-version.mjs','scripts/release-policy.mjs','ned-editor-source-lock.json','assets/ned-icon.png','package.json',...(isCliVersion(version)?['distribution/ned/cli-launcher/main.rs']:[])]);
+ run('git',['diff','--exit-code',editor.head_sha,'HEAD','--','scripts/patch-ned-editor.mjs','scripts/ned-editor-version.mjs','scripts/release-policy.mjs','ned-editor-source-lock.json','assets/ned-icon.png','package.json',...(!cliRun&&isCliVersion(version)?['distribution/ned/cli-launcher/main.rs']:[])]);
  const editorArtifacts=gh(['api',`repos/${process.env.GH_REPO}/actions/runs/${editorRun}/artifacts`]).artifacts.filter(item=>!item.expired);
  const artifactName=value=>`ned-editor-${value}-${editor.head_sha}`;
  // This patched editor ran before the source-build job exported build_revision.
@@ -54,7 +55,7 @@ if(mode==='candidate'){
   editorBuild.releaseRevision=editorRevision;
   editorBuild.compiledArtifactVersion=compiledArtifactVersion;
  }
- const editorFilenames=[value=>`Ned-editor-${value}.exe`,value=>`zed-ned-editor-source-v1.31.0-${value}.tar.gz`,...(isCliVersion(version)?[value=>`Ned-cli-${value}.exe`]:[])];
+ const editorFilenames=[value=>`Ned-editor-${value}.exe`,value=>`zed-ned-editor-source-v1.31.0-${value}.tar.gz`,...(!cliRun&&isCliVersion(version)?[value=>`Ned-cli-${value}.exe`]:[])];
  for(const filename of editorFilenames){
   const compiled=filename(compiledArtifactVersion),pinned=filename(editorArtifactVersion);
   const item=editorBuild.files.find(record=>record.name===compiled);
@@ -63,12 +64,32 @@ if(mode==='candidate'){
   item.name=pinned;
  }
  await writeFile(path.join(root,'downloads/editor',`build-${editorArtifactVersion}.json`),JSON.stringify(editorBuild,null,2)+'\n');
+ let cliInputs;
+ if(cliRun&&isCliVersion(version)){
+  run('gh',['run','watch',cliRun,'--exit-status','--interval','20']);
+  const cliJob=gh(['api',`repos/${process.env.GH_REPO}/actions/runs/${cliRun}`]);
+  if(cliJob.conclusion!=='success'||cliJob.path!=='.github/workflows/windows-offline-smoke.yml'||cliJob.head_branch!==branch)throw Error('Unverified CLI assets build');
+  run('git',['diff','--exit-code',cliJob.head_sha,'HEAD','--','distribution/ned/cli-launcher/main.rs','scripts/patch-ned-cli-tui.mjs','upstream-lock.json','package.json']);
+  const cliArtifactName=`ned-cli-assets-${artifactVersion}-${cliJob.head_sha}`;
+  const cliArtifacts=gh(['api',`repos/${process.env.GH_REPO}/actions/runs/${cliRun}/artifacts`]).artifacts.filter(item=>!item.expired);
+  if(cliArtifacts.filter(item=>item.name===cliArtifactName).length!==1)throw Error('Missing or ambiguous CLI assets artifact: '+cliArtifactName);
+  const cliFolder='.cache/ned/cli-download';
+  run('gh',['run','download',cliRun,'--name',cliArtifactName,'--dir',cliFolder]);
+  const cliBuild=await json(`${cliFolder}/cli-build-${artifactVersion}.json`);
+  if(cliBuild.sourceCommit!==cliJob.head_sha)throw Error('CLI assets artifact source mismatch');
+  await mkdir(path.join(root,'downloads/cli'),{recursive:true});
+  for(const name of [`Ned-cli-${artifactVersion}.exe`,`opencode-cli-${artifactVersion}.exe`,`cli-build-${artifactVersion}.json`]){
+   await cp(path.join(root,cliFolder,name),path.join(root,'downloads/cli',name));
+  }
+  cliInputs=await sourceCliInputs(root);
+ }
  const editorInputs=await sourceEditorInputs(root);
  run(process.execPath,['scripts/windows-test-bundle.mjs']);
  const fixtureGroups=['upgrade'];
  const artifactTransport=isActionsTransportVersion(version);
  await commit(['release-runtime-lock.json','python-runtime-lock.json',...(artifactTransport?[]:Object.keys(editorInputs.files).map(name=>`downloads/editor/${name}`)),
   `downloads/editor/${editorInputs.identity.metadata}`,
+  ...(cliInputs?[`downloads/cli/${cliInputs.metadata}`]:[]),
   ...fixtureGroups.flatMap(name=>[`downloads/${prefix}-windows-${name}-test.cjs`,`downloads/${prefix}-windows-${name}-test.cjs.sha256`])],
   `build: pin Ned ${artifactVersion} runtime, source editor and Windows fixtures`);
  const source=sha();

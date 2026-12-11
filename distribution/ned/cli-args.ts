@@ -280,12 +280,13 @@ export function buildOpenCodeCliArgs(cmd: Extract<CliCommand, { kind: 'tui' | 'r
   ];
 }
 
-export function buildOpenCodeCliEnv(dataRoot: string, password: string, baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function buildOpenCodeCliEnvOverrides(
+  dataRoot: string,
+  password: string,
+  nedVersion = 'Ned 0.5.0',
+): Record<string, string> {
   const tuiRoot = path.join(dataRoot, 'runtime', 'cli-tui');
-  const env: NodeJS.ProcessEnv = { ...baseEnv };
-  delete env.ELECTRON_RUN_AS_NODE;
   return {
-    ...env,
     XDG_CONFIG_HOME: path.join(tuiRoot, 'config'),
     XDG_DATA_HOME: path.join(tuiRoot, 'data'),
     XDG_CACHE_HOME: path.join(tuiRoot, 'cache'),
@@ -294,6 +295,7 @@ export function buildOpenCodeCliEnv(dataRoot: string, password: string, baseEnv:
     OPENCODE_PASSWORD: password,
     OPENCODE_SERVER_PASSWORD: password,
     OPENCODE_CLIENT: 'ned-cli',
+    NED_CLI_VERSION: nedVersion,
     OPENCODE_DISABLE_AUTOUPDATE: '1',
     OPENCODE_DISABLE_MODELS_FETCH: '1',
     OPENCODE_CONFIG_PROJECT_DISABLE: '1',
@@ -303,5 +305,19 @@ export function buildOpenCodeCliEnv(dataRoot: string, password: string, baseEnv:
     DO_NOT_TRACK: '1',
     OTEL_SDK_DISABLED: 'true',
     HF_HUB_OFFLINE: '1',
+  };
+}
+
+export function buildOpenCodeCliEnv(
+  dataRoot: string,
+  password: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  nedVersion = 'Ned 0.5.0',
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return {
+    ...env,
+    ...buildOpenCodeCliEnvOverrides(dataRoot, password, nedVersion),
   };
 }

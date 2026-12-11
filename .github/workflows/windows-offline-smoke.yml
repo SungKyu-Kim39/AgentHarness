@@ -6,7 +6,7 @@ on:
         description: Exact immutable installer build
         default: '0.5.0'
         type: choice
-        options: ['0.5.0', '0.4.6-rebuild2', '0.4.6-rebuild1', '0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build']
+        options: ['0.5.0', '0.4.6-rebuild2', '0.4.6-rebuild1', '0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build', 'cli-assets-build']
       build_revision:
         description: Optional same-version repair revision (e.g. rebuild1)
         type: string
@@ -21,6 +21,10 @@ on:
         default: ''
       editor_run:
         description: Immutable successful editor build run ID
+        type: string
+        default: ''
+      cli_run:
+        description: Optional immutable successful cli-assets-build run ID (Ned-cli + Ned-branded opencode-cli)
         type: string
         default: ''
 permissions:
@@ -543,6 +547,131 @@ jobs:
           path: ${{ env.NED_EDITOR_OUTPUT }}
           if-no-files-found: error
 
+  cli-assets-build:
+    if: inputs.artifact_version == 'cli-assets-build'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NED_BUILD_REVISION: ${{ inputs.build_revision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.1'
+      - name: Build Ned-cli launcher and Ned-branded OpenCode CLI/TUI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $version = $pkg.version
+          $rev = $env:NED_BUILD_REVISION
+          $artifact = if ($rev) { "$version-$rev" } else { $version }
+          $out = Join-Path $env:RUNNER_TEMP 'ned-cli-assets-output'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          "NED_CLI_ARTIFACT=$artifact" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "NED_CLI_OUTPUT=$out" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+          # 1. Unit-test and build static Windows x64 Rust CLI launcher
+          $cliSrc = Join-Path $env:GITHUB_WORKSPACE 'distribution\ned\cli-launcher\main.rs'
+          $cliTestBin = Join-Path $env:RUNNER_TEMP 'ned-cli-launcher-test.exe'
+          & rustc --edition 2021 --test $cliSrc -o $cliTestBin
+          if ($LASTEXITCODE -ne 0) { throw 'CLI launcher test compile failed' }
+          & $cliTestBin
+          if ($LASTEXITCODE -ne 0) { throw 'CLI launcher unit tests failed' }
+          Remove-Item $cliTestBin -Force
+          $launcherOut = Join-Path $out "Ned-cli-${artifact}.exe"
+          & rustc --edition 2021 -O -C target-feature=+crt-static --target x86_64-pc-windows-msvc $cliSrc -o $launcherOut
+          if ($LASTEXITCODE -ne 0) { throw 'CLI launcher build failed' }
+
+          # 2. Download and SHA-256 verify pinned Bun 1.4.4 for Windows x64
+          $lock = Get-Content upstream-lock.json -Raw | ConvertFrom-Json
+          $bunVer = $lock.bunVersion
+          $bunDir = Join-Path $env:RUNNER_TEMP "bun-$bunVer"
+          New-Item -ItemType Directory -Path $bunDir -Force | Out-Null
+          $bunZip = Join-Path $bunDir 'bun-windows-x64.zip'
+          $bunSums = Join-Path $bunDir 'SHASUMS256.txt'
+          & curl.exe --fail --location --retry 3 --output $bunSums "https://github.com/oven-sh/bun/releases/download/bun-v$bunVer/SHASUMS256.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download Bun SHASUMS256.txt' }
+          & curl.exe --fail --location --retry 3 --output $bunZip "https://github.com/oven-sh/bun/releases/download/bun-v$bunVer/bun-windows-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download Bun Windows zip' }
+          $expectedBunHash = ((Get-Content $bunSums) | Where-Object { $_ -match '\s+bun-windows-x64\.zip$' } | Select-Object -First 1).Split(' ', [StringSplitOptions]::RemoveEmptyEntries)[0].ToLowerInvariant()
+          $actualBunHash = (Get-FileHash $bunZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if (!$expectedBunHash -or $actualBunHash -ne $expectedBunHash) { throw "Bun zip hash mismatch: $actualBunHash vs $expectedBunHash" }
+          Expand-Archive -Path $bunZip -DestinationPath $bunDir -Force
+          $bunExe = Join-Path $bunDir 'bun-windows-x64\bun.exe'
+          if (!(Test-Path $bunExe)) { throw 'Extracted bun.exe missing' }
+          $env:PATH = "$(Split-Path $bunExe);$env:PATH"
+          & $bunExe --version
+
+          # 3. Download, verify, and patch pinned OpenCode 2.4.4 source
+          $srcTar = Join-Path $env:RUNNER_TEMP 'opencode-source.tar.gz'
+          & curl.exe --fail --location --retry 3 --output $srcTar $lock.archive.url
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download OpenCode source tarball' }
+          $actualSrcHash = (Get-FileHash $srcTar -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSrcHash -ne $lock.archive.sha256.ToLowerInvariant()) { throw "OpenCode source hash mismatch: $actualSrcHash" }
+          $srcStage = Join-Path $env:RUNNER_TEMP 'opencode-src'
+          if (Test-Path $srcStage) { Remove-Item $srcStage -Recurse -Force }
+          New-Item -ItemType Directory -Path $srcStage -Force | Out-Null
+          & tar.exe -xzf $srcTar -C $srcStage --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to extract OpenCode source tarball' }
+
+          & node (Join-Path $env:GITHUB_WORKSPACE 'scripts\patch-ned-cli-tui.mjs') $srcStage
+          if ($LASTEXITCODE -ne 0) { throw 'OpenCode TUI Ned branding patch failed' }
+
+          # 4. Install locked dependencies and compile Windows x64 baseline binary
+          Push-Location $srcStage
+          try {
+            & $bunExe install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { throw 'bun install failed' }
+            $env:OPENCODE_TARGET = 'windows-x64-baseline'
+            $env:OPENCODE_CHANNEL = 'latest'
+            $env:OPENCODE_VERSION = $lock.version
+            & $bunExe run packages/cli/script/build.ts --skip-install --skip-web-ui
+            if ($LASTEXITCODE -ne 0) { throw 'OpenCode CLI compile failed' }
+          } finally {
+            Pop-Location
+          }
+          $builtEngine = Join-Path $srcStage 'packages\cli\dist\cli-windows-x64-baseline\bin\opencode.exe'
+          if (!(Test-Path $builtEngine)) { throw 'Compiled opencode.exe missing' }
+          $engineOut = Join-Path $out "opencode-cli-${artifact}.exe"
+          Copy-Item $builtEngine $engineOut
+
+          # 5. Verify Ned branding strings and version, then record provenance JSON
+          $engineVer = (& $engineOut --version 2>&1 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $engineVer -notmatch [regex]::Escape($lock.version)) { throw "Unexpected compiled CLI version output: $engineVer" }
+          @'
+          const fs=require('fs'),p=require('path'),crypto=require('crypto');
+          const out=process.env.NED_CLI_OUTPUT,artifact=process.env.NED_CLI_ARTIFACT;
+          const version=JSON.parse(fs.readFileSync('package.json','utf8')).version;
+          const revision=process.env.NED_BUILD_REVISION||'';
+          const lock=JSON.parse(fs.readFileSync('upstream-lock.json','utf8'));
+          const engineName=`opencode-cli-${artifact}.exe`,launcherName=`Ned-cli-${artifact}.exe`;
+          const engineBytes=fs.readFileSync(p.join(out,engineName));
+          for (const required of ['Ned CLI crashed', 'NED_CLI_VERSION', 'Ned | ', 'Tell Ned what to do differently', 'ned -s ']) {
+            if (!engineBytes.includes(Buffer.from(required))) throw Error('Compiled CLI missing Ned branding: ' + required);
+          }
+          for (const forbidden of ['OpenCode crashed', 'Tell OpenCode what to do differently']) {
+            if (engineBytes.includes(Buffer.from(forbidden))) throw Error('Compiled CLI retains old OpenCode string: ' + forbidden);
+          }
+          const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+          const normSha=file=>sha(Buffer.from(fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n'),'utf8'));
+          const files=[launcherName,engineName].map(name=>{const bytes=fs.readFileSync(p.join(out,name));return {name,bytes:bytes.length,sha256:sha(bytes)};});
+          const meta={schemaVersion:1,product:'Ned CLI assets',version,buildRevision:revision||undefined,sourceCommit:process.env.GITHUB_SHA,upstreamVersion:lock.version,upstreamCommit:lock.commit,bunVersion:lock.bunVersion,os:'Windows Server 2022',cliLauncherSourceSha256:normSha('distribution/ned/cli-launcher/main.rs'),patchScriptSha256:normSha('scripts/patch-ned-cli-tui.mjs'),files};
+          fs.writeFileSync(p.join(out,`cli-build-${artifact}.json`),JSON.stringify(meta,null,2)+'\n');
+          console.log(JSON.stringify(meta,null,2));
+          '@ | node
+          if ($LASTEXITCODE -ne 0) { throw 'CLI assets provenance verification failed' }
+      - name: Upload built CLI assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ned-cli-assets-${{ env.NED_CLI_ARTIFACT }}-${{ github.sha }}
+          path: ${{ env.NED_CLI_OUTPUT }}
+          if-no-files-found: error
+
   release-build:
     if: inputs.artifact_version == 'release-build'
     runs-on: ubuntu-24.04
@@ -554,6 +683,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NED_EDITOR_RUN: ${{ inputs.editor_run }}
+      NED_CLI_RUN: ${{ inputs.cli_run }}
       NED_BUILD_REVISION: ${{ inputs.build_revision }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

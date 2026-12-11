@@ -1,7 +1,13 @@
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const SPEC_PREFIX: &str = "NED_CLI_SPEC:";
 
 fn normalize_path_entry(entry: &str) -> String {
     let trimmed = entry.trim();
@@ -42,12 +48,351 @@ fn update_path_list(existing: &str, target: &str, add: bool) -> (String, bool) {
     (next, changed)
 }
 
+#[derive(Debug, PartialEq)]
+enum JsonValue {
+    Null,
+    Bool(bool),
+    Number(i64),
+    Str(String),
+    Array(Vec<JsonValue>),
+    Object(BTreeMap<String, JsonValue>),
+}
+
+impl JsonValue {
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            JsonValue::Str(s) => Some(s.as_str()),
+            _ => None,
+        }
+    }
+
+    fn as_i64(&self) -> Option<i64> {
+        match self {
+            JsonValue::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    fn as_array(&self) -> Option<&[JsonValue]> {
+        match self {
+            JsonValue::Array(a) => Some(a.as_slice()),
+            _ => None,
+        }
+    }
+
+    fn as_object(&self) -> Option<&BTreeMap<String, JsonValue>> {
+        match self {
+            JsonValue::Object(o) => Some(o),
+            _ => None,
+        }
+    }
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    fn new(input: &'a str) -> Self {
+        Self {
+            bytes: input.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b' ' | b'\t' | b'\r' | b'\n' => self.pos += 1,
+                _ => break,
+            }
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn parse_value(&mut self) -> Result<JsonValue, String> {
+        self.skip_ws();
+        match self.peek() {
+            Some(b'"') => self.parse_string().map(JsonValue::Str),
+            Some(b'{') => self.parse_object(),
+            Some(b'[') => self.parse_array(),
+            Some(b't') => {
+                self.expect_bytes(b"true")?;
+                Ok(JsonValue::Bool(true))
+            }
+            Some(b'f') => {
+                self.expect_bytes(b"false")?;
+                Ok(JsonValue::Bool(false))
+            }
+            Some(b'n') => {
+                self.expect_bytes(b"null")?;
+                Ok(JsonValue::Null)
+            }
+            Some(b'-' | b'0'..=b'9') => self.parse_number(),
+            Some(c) => Err(format!("unexpected JSON token '{}' at {}", c as char, self.pos)),
+            None => Err("unexpected end of JSON".to_string()),
+        }
+    }
+
+    fn expect_bytes(&mut self, expected: &[u8]) -> Result<(), String> {
+        if self.bytes.get(self.pos..self.pos + expected.len()) == Some(expected) {
+            self.pos += expected.len();
+            Ok(())
+        } else {
+            Err(format!("expected {:?} at {}", std::str::from_utf8(expected), self.pos))
+        }
+    }
+
+    fn parse_hex4(&mut self) -> Result<u16, String> {
+        let slice = self
+            .bytes
+            .get(self.pos..self.pos + 4)
+            .ok_or_else(|| "truncated \\u escape".to_string())?;
+        let s = std::str::from_utf8(slice).map_err(|_| "invalid \\u escape".to_string())?;
+        let val = u16::from_str_radix(s, 16).map_err(|_| format!("invalid hex escape {}", s))?;
+        self.pos += 4;
+        Ok(val)
+    }
+
+    fn parse_string(&mut self) -> Result<String, String> {
+        if self.peek() != Some(b'"') {
+            return Err("expected '\"'".to_string());
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b == b'"' {
+                self.pos += 1;
+                return Ok(out);
+            }
+            if b == b'\\' {
+                self.pos += 1;
+                let esc = *self
+                    .bytes
+                    .get(self.pos)
+                    .ok_or_else(|| "unterminated escape".to_string())?;
+                self.pos += 1;
+                match esc {
+                    b'"' => out.push('"'),
+                    b'\\' => out.push('\\'),
+                    b'/' => out.push('/'),
+                    b'b' => out.push('\u{0008}'),
+                    b'f' => out.push('\u{000C}'),
+                    b'n' => out.push('\n'),
+                    b'r' => out.push('\r'),
+                    b't' => out.push('\t'),
+                    b'u' => {
+                        let first = self.parse_hex4()?;
+                        if (0xD800..=0xDBFF).contains(&first) {
+                            self.expect_bytes(b"\\u")?;
+                            let second = self.parse_hex4()?;
+                            if !(0xDC00..=0xDFFF).contains(&second) {
+                                return Err("invalid UTF-16 surrogate pair".to_string());
+                            }
+                            let cp = 0x10000
+                                + (((first as u32 - 0xD800) << 10) | (second as u32 - 0xDC00));
+                            let ch = char::from_u32(cp)
+                                .ok_or_else(|| "invalid Unicode code point".to_string())?;
+                            out.push(ch);
+                        } else {
+                            let ch = char::from_u32(first as u32)
+                                .ok_or_else(|| "invalid Unicode scalar".to_string())?;
+                            out.push(ch);
+                        }
+                    }
+                    _ => return Err(format!("invalid escape \\{}", esc as char)),
+                }
+            } else {
+                let start = self.pos;
+                while self.pos < self.bytes.len()
+                    && self.bytes[self.pos] != b'"'
+                    && self.bytes[self.pos] != b'\\'
+                {
+                    self.pos += 1;
+                }
+                let chunk = std::str::from_utf8(&self.bytes[start..self.pos])
+                    .map_err(|_| "invalid UTF-8 in JSON string".to_string())?;
+                out.push_str(chunk);
+            }
+        }
+        Err("unterminated JSON string".to_string())
+    }
+
+    fn parse_number(&mut self) -> Result<JsonValue, String> {
+        let start = self.pos;
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        while let Some(b'0'..=b'9') = self.peek() {
+            self.pos += 1;
+        }
+        let s = std::str::from_utf8(&self.bytes[start..self.pos])
+            .map_err(|_| "invalid number".to_string())?;
+        let n = s.parse::<i64>().map_err(|_| format!("invalid integer {}", s))?;
+        Ok(JsonValue::Number(n))
+    }
+
+    fn parse_array(&mut self) -> Result<JsonValue, String> {
+        self.pos += 1; // '['
+        let mut items = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.peek() == Some(b']') {
+                self.pos += 1;
+                return Ok(JsonValue::Array(items));
+            }
+            items.push(self.parse_value()?);
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b']') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Array(items));
+                }
+                _ => return Err(format!("expected ',' or ']' at {}", self.pos)),
+            }
+        }
+    }
+
+    fn parse_object(&mut self) -> Result<JsonValue, String> {
+        self.pos += 1; // '{'
+        let mut map = BTreeMap::new();
+        loop {
+            self.skip_ws();
+            if self.peek() == Some(b'}') {
+                self.pos += 1;
+                return Ok(JsonValue::Object(map));
+            }
+            let key = self.parse_string()?;
+            self.skip_ws();
+            if self.peek() != Some(b':') {
+                return Err(format!("expected ':' at {}", self.pos));
+            }
+            self.pos += 1;
+            let val = self.parse_value()?;
+            map.insert(key, val);
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Object(map));
+                }
+                _ => return Err(format!("expected ',' or '}}' at {}", self.pos)),
+            }
+        }
+    }
+}
+
+fn parse_json(input: &str) -> Result<JsonValue, String> {
+    let mut parser = JsonParser::new(input);
+    let val = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(format!("trailing JSON bytes at {}", parser.pos));
+    }
+    Ok(val)
+}
+
+#[derive(Debug, PartialEq)]
+enum PrepareSpec {
+    Exit {
+        code: u8,
+        stdout: Option<String>,
+        stderr: Option<String>,
+    },
+    Exec {
+        program: String,
+        cwd: String,
+        args: Vec<String>,
+        env_set: BTreeMap<String, String>,
+        env_remove: Vec<String>,
+    },
+}
+
+fn parse_prepare_spec(json_str: &str) -> Result<PrepareSpec, String> {
+    let parsed = parse_json(json_str)?;
+    let obj = parsed
+        .as_object()
+        .ok_or_else(|| "launch spec must be a JSON object".to_string())?;
+    let action = obj
+        .get("action")
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| "launch spec missing action".to_string())?;
+
+    match action {
+        "exit" => {
+            let code = obj.get("code").and_then(JsonValue::as_i64).unwrap_or(0);
+            let stdout = obj.get("stdout").and_then(JsonValue::as_str).map(str::to_string);
+            let stderr = obj.get("stderr").and_then(JsonValue::as_str).map(str::to_string);
+            Ok(PrepareSpec::Exit {
+                code: (code & 0xff) as u8,
+                stdout,
+                stderr,
+            })
+        }
+        "exec" => {
+            let program = obj
+                .get("program")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| "exec spec missing program".to_string())?
+                .to_string();
+            let cwd = obj
+                .get("cwd")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| "exec spec missing cwd".to_string())?
+                .to_string();
+            let mut args = Vec::new();
+            if let Some(arr) = obj.get("args").and_then(JsonValue::as_array) {
+                for item in arr {
+                    let s = item
+                        .as_str()
+                        .ok_or_else(|| "exec spec args must be strings".to_string())?;
+                    args.push(s.to_string());
+                }
+            }
+            let mut env_set = BTreeMap::new();
+            if let Some(env_obj) = obj.get("envSet").and_then(JsonValue::as_object) {
+                for (k, v) in env_obj {
+                    let s = v
+                        .as_str()
+                        .ok_or_else(|| format!("envSet[{}] must be a string", k))?;
+                    env_set.insert(k.clone(), s.to_string());
+                }
+            }
+            let mut env_remove = Vec::new();
+            if let Some(arr) = obj.get("envRemove").and_then(JsonValue::as_array) {
+                for item in arr {
+                    let s = item
+                        .as_str()
+                        .ok_or_else(|| "envRemove entries must be strings".to_string())?;
+                    env_remove.push(s.to_string());
+                }
+            }
+            Ok(PrepareSpec::Exec {
+                program,
+                cwd,
+                args,
+                env_set,
+                env_remove,
+            })
+        }
+        other => Err(format!("unsupported launch spec action: {}", other)),
+    }
+}
+
 #[cfg(windows)]
 mod win32 {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
 
+    type HANDLE = isize;
     type HKEY = isize;
     type HWND = isize;
     type DWORD = u32;
@@ -66,6 +411,11 @@ mod win32 {
     const SMTO_ABORTIFHUNG: u32 = 0x0002;
     const CTRL_C_EVENT: DWORD = 0;
     const CTRL_BREAK_EVENT: DWORD = 1;
+    const STD_INPUT_HANDLE: DWORD = 0xFFFF_FFF6;
+    const STD_OUTPUT_HANDLE: DWORD = 0xFFFF_FFF5;
+    const INVALID_HANDLE_VALUE: HANDLE = -1;
+
+    pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     #[link(name = "kernel32")]
     extern "system" {
@@ -73,6 +423,9 @@ mod win32 {
             handler: Option<extern "system" fn(DWORD) -> BOOL>,
             add: BOOL,
         ) -> BOOL;
+        fn GetStdHandle(std_handle: DWORD) -> HANDLE;
+        fn GetConsoleMode(console_handle: HANDLE, mode: *mut DWORD) -> BOOL;
+        fn SetConsoleMode(console_handle: HANDLE, mode: DWORD) -> BOOL;
     }
 
     #[link(name = "advapi32")]
@@ -127,6 +480,61 @@ mod win32 {
     pub fn install_console_ctrl_handler() {
         unsafe {
             let _ = SetConsoleCtrlHandler(Some(ignore_ctrl_c), 1);
+        }
+    }
+
+    pub struct ConsoleModeGuard {
+        stdin_handle: HANDLE,
+        stdin_mode: Option<DWORD>,
+        stdout_handle: HANDLE,
+        stdout_mode: Option<DWORD>,
+    }
+
+    impl ConsoleModeGuard {
+        pub fn capture() -> Self {
+            let stdin_handle = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+            let mut in_mode: DWORD = 0;
+            let stdin_mode = if stdin_handle != 0
+                && stdin_handle != INVALID_HANDLE_VALUE
+                && unsafe { GetConsoleMode(stdin_handle, &mut in_mode) } != 0
+            {
+                Some(in_mode)
+            } else {
+                None
+            };
+
+            let stdout_handle = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+            let mut out_mode: DWORD = 0;
+            let stdout_mode = if stdout_handle != 0
+                && stdout_handle != INVALID_HANDLE_VALUE
+                && unsafe { GetConsoleMode(stdout_handle, &mut out_mode) } != 0
+            {
+                Some(out_mode)
+            } else {
+                None
+            };
+
+            Self {
+                stdin_handle,
+                stdin_mode,
+                stdout_handle,
+                stdout_mode,
+            }
+        }
+    }
+
+    impl Drop for ConsoleModeGuard {
+        fn drop(&mut self) {
+            if let Some(mode) = self.stdin_mode {
+                unsafe {
+                    let _ = SetConsoleMode(self.stdin_handle, mode);
+                }
+            }
+            if let Some(mode) = self.stdout_mode {
+                unsafe {
+                    let _ = SetConsoleMode(self.stdout_handle, mode);
+                }
+            }
         }
     }
 
@@ -241,6 +649,37 @@ mod win32 {
     }
 }
 
+fn wait_helper_bounded(helper: &mut Child, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        match helper.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => thread::sleep(Duration::from_millis(25)),
+            Err(_) => return,
+        }
+    }
+    let _ = helper.kill();
+    let _ = helper.wait();
+}
+
+fn resolve_runtime_paths() -> Result<(PathBuf, PathBuf), String> {
+    let env_node = env::var_os("NED_CLI_NODE_EXECUTABLE").map(PathBuf::from);
+    let env_script = env::var_os("NED_CLI_SCRIPT").map(PathBuf::from);
+    if let (Some(node), Some(script)) = (env_node, env_script) {
+        return Ok((node, script));
+    }
+
+    let exe_path = env::current_exe().map_err(|e| e.to_string())?;
+    let install_dir = exe_path
+        .parent()
+        .and_then(|p| p.parent())
+        .ok_or_else(|| "invalid installation layout".to_string())?;
+
+    let host_exe = install_dir.join(if cfg!(windows) { "Ned.exe" } else { "Ned" });
+    let cli_script = install_dir.join("resources").join("ned").join("cli.cjs");
+    Ok((host_exe, cli_script))
+}
+
 fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
 
@@ -265,27 +704,13 @@ fn main() -> ExitCode {
         }
     }
 
-    #[cfg(windows)]
-    win32::install_console_ctrl_handler();
-
-    let exe_path = match env::current_exe() {
-        Ok(p) => p,
+    let (host_exe, cli_script) = match resolve_runtime_paths() {
+        Ok(pair) => pair,
         Err(err) => {
             eprintln!("Ned CLI launcher error: {}", err);
             return ExitCode::from(1);
         }
     };
-
-    let install_dir: PathBuf = match exe_path.parent().and_then(|p| p.parent()) {
-        Some(p) => p.to_path_buf(),
-        None => {
-            eprintln!("Ned CLI launcher error: invalid installation layout");
-            return ExitCode::from(1);
-        }
-    };
-
-    let host_exe = install_dir.join(if cfg!(windows) { "Ned.exe" } else { "Ned" });
-    let cli_script = install_dir.join("resources").join("ned").join("cli.cjs");
 
     if !host_exe.exists() || !cli_script.exists() {
         eprintln!(
@@ -296,20 +721,147 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
 
-    let status = Command::new(&host_exe)
+    let mut helper_cmd = Command::new(&host_exe);
+    helper_cmd
         .arg(&cli_script)
+        .arg("--internal-prepare")
         .args(&args)
         .env("ELECTRON_RUN_AS_NODE", "1")
-        .status();
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        helper_cmd.creation_flags(win32::CREATE_NO_WINDOW);
+    }
 
-    match status {
-        Ok(exit) => match exit.code() {
-            Some(code) => ExitCode::from((code & 0xff) as u8),
-            None => ExitCode::from(1),
-        },
+    let mut helper = match helper_cmd.spawn() {
+        Ok(child) => child,
         Err(err) => {
-            eprintln!("Ned CLI launcher error: failed to start Ned host ({})", err);
-            ExitCode::from(1)
+            eprintln!("Ned CLI launcher error: failed to start Ned helper ({})", err);
+            return ExitCode::from(1);
+        }
+    };
+
+    let helper_stdin = helper.stdin.take();
+    let helper_stdout = match helper.stdout.take() {
+        Some(s) => s,
+        None => {
+            drop(helper_stdin);
+            wait_helper_bounded(&mut helper, Duration::from_secs(2));
+            eprintln!("Ned CLI launcher error: helper stdout unavailable");
+            return ExitCode::from(1);
+        }
+    };
+
+    let mut reader = BufReader::new(helper_stdout);
+    let mut line = String::new();
+    let mut spec_json: Option<String> = None;
+    loop {
+        line.clear();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+                if let Some(rest) = trimmed.strip_prefix(SPEC_PREFIX) {
+                    spec_json = Some(rest.to_string());
+                    break;
+                }
+                if !trimmed.is_empty() {
+                    let _ = writeln!(io::stdout(), "{}", trimmed);
+                }
+            }
+            Err(err) => {
+                eprintln!("Ned CLI launcher error: failed reading helper output ({})", err);
+                break;
+            }
+        }
+    }
+    drop(reader);
+
+    let spec = match spec_json {
+        Some(raw) => match parse_prepare_spec(&raw) {
+            Ok(s) => s,
+            Err(err) => {
+                drop(helper_stdin);
+                wait_helper_bounded(&mut helper, Duration::from_secs(2));
+                eprintln!("Ned CLI launcher error: invalid launch spec ({})", err);
+                return ExitCode::from(1);
+            }
+        },
+        None => {
+            drop(helper_stdin);
+            let exit = helper.wait().ok().and_then(|s| s.code()).unwrap_or(1);
+            return ExitCode::from(if exit == 0 { 1 } else { (exit & 0xff) as u8 });
+        }
+    };
+
+    match spec {
+        PrepareSpec::Exit {
+            code,
+            stdout,
+            stderr,
+        } => {
+            if let Some(out) = stdout {
+                let _ = io::stdout().write_all(out.as_bytes());
+                let _ = io::stdout().flush();
+            }
+            if let Some(err) = stderr {
+                let _ = io::stderr().write_all(err.as_bytes());
+                let _ = io::stderr().flush();
+            }
+            drop(helper_stdin);
+            wait_helper_bounded(&mut helper, Duration::from_secs(3));
+            ExitCode::from(code)
+        }
+        PrepareSpec::Exec {
+            program,
+            cwd,
+            args: child_args,
+            env_set,
+            env_remove,
+        } => {
+            #[cfg(windows)]
+            win32::install_console_ctrl_handler();
+            #[cfg(windows)]
+            let _console_guard = win32::ConsoleModeGuard::capture();
+
+            let mut child_cmd = Command::new(&program);
+            child_cmd
+                .args(&child_args)
+                .current_dir(&cwd)
+                .stdin(Stdio::inherit())
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit());
+            for key in &env_remove {
+                child_cmd.env_remove(key);
+            }
+            for (k, v) in &env_set {
+                child_cmd.env(k, v);
+            }
+
+            let exit_code = match child_cmd.status() {
+                Ok(status) => match status.code() {
+                    Some(c) => (c & 0xff) as u8,
+                    None => 1,
+                },
+                Err(err) => {
+                    eprintln!(
+                        "Ned CLI launcher error: failed to start CLI engine '{}' ({})",
+                        program, err
+                    );
+                    1
+                }
+            };
+
+            #[cfg(windows)]
+            drop(_console_guard);
+
+            // Closing helper stdin signals cli.cjs to detach the CLI session and close CliRelay.
+            drop(helper_stdin);
+            wait_helper_bounded(&mut helper, Duration::from_secs(5));
+            ExitCode::from(exit_code)
         }
     }
 }
@@ -338,8 +890,52 @@ mod tests {
         assert!(!changed_again);
         assert_eq!(added_again, added);
 
-        let (removed, removed_changed) = update_path_list(&added, &target.to_ascii_uppercase(), false);
+        let (removed, removed_changed) =
+            update_path_list(&added, &target.to_ascii_uppercase(), false);
         assert!(removed_changed);
         assert_eq!(removed, existing);
+    }
+
+    #[test]
+    fn parse_prepare_spec_handles_exec_unicode_escapes_and_exit() {
+        let raw = r#"{"action":"exec","program":"C:\\Program Files\\Ned\\resources\\opencode-cli.exe","cwd":"C:\\작업\\프로젝트","args":["--server","http://127.0.0.1:54321","--prompt","첫 줄\n둘째 줄 \"인용\""],"envSet":{"NED_CLI_VERSION":"Ned 0.5.0 \u00b7 rebuild 1","OPENCODE_PASSWORD":"secret"},"envRemove":["ELECTRON_RUN_AS_NODE"]}"#;
+        let spec = parse_prepare_spec(raw).expect("valid exec spec");
+        match spec {
+            PrepareSpec::Exec {
+                program,
+                cwd,
+                args,
+                env_set,
+                env_remove,
+            } => {
+                assert_eq!(program, "C:\\Program Files\\Ned\\resources\\opencode-cli.exe");
+                assert_eq!(cwd, "C:\\작업\\프로젝트");
+                assert_eq!(
+                    args,
+                    vec![
+                        "--server",
+                        "http://127.0.0.1:54321",
+                        "--prompt",
+                        "첫 줄\n둘째 줄 \"인용\""
+                    ]
+                );
+                assert_eq!(
+                    env_set.get("NED_CLI_VERSION").map(String::as_str),
+                    Some("Ned 0.5.0 · rebuild 1")
+                );
+                assert_eq!(env_remove, vec!["ELECTRON_RUN_AS_NODE"]);
+            }
+            _ => panic!("expected Exec"),
+        }
+
+        let exit_raw = r#"{"action":"exit","code":2,"stderr":"오류 메시지\n"}"#;
+        assert_eq!(
+            parse_prepare_spec(exit_raw).expect("valid exit spec"),
+            PrepareSpec::Exit {
+                code: 2,
+                stdout: None,
+                stderr: Some("오류 메시지\n".to_string()),
+            }
+        );
     }
 }

@@ -57,10 +57,11 @@ test('buildOpenCodeCliEnv isolates XDG paths, sets both password env vars, and s
     PATH: '/usr/bin',
     ELECTRON_RUN_AS_NODE: '1',
     OPENCODE_PASSWORD: 'stale-user-password',
-  });
+  }, 'Ned 0.5.0 · rebuild 1');
   assert.equal(env.ELECTRON_RUN_AS_NODE, undefined);
   assert.equal(env.OPENCODE_PASSWORD, 'secret-pw');
   assert.equal(env.OPENCODE_SERVER_PASSWORD, 'secret-pw');
+  assert.equal(env.NED_CLI_VERSION, 'Ned 0.5.0 · rebuild 1');
   assert.equal(env.OPENCODE_DISABLE_AUTOUPDATE, '1');
   assert.equal(env.OPENCODE_DISABLE_MODELS_FETCH, '1');
   assert.equal(env.OPENCODE_CONFIG_PROJECT_DISABLE, '1');

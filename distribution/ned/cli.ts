@@ -5,16 +5,45 @@ import os from 'node:os';
 import path from 'node:path';
 import { Peer } from './rpc';
 import { CliRelay } from './cli-relay';
-import { buildOpenCodeCliArgs, buildOpenCodeCliEnv, formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
+import { buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides, formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
 import type { CliAttachParams, CliAttachResult, CliHostStatus } from './cli-policy';
 
-export { buildOpenCodeCliArgs, buildOpenCodeCliEnv };
+export { buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides };
 
 declare const NED_VERSION: string;
 declare const NED_CLI_ENTRY: boolean | undefined;
 
+const SPEC_PREFIX = 'NED_CLI_SPEC:';
+
 function currentVersion(): string {
   return typeof NED_VERSION === 'string' ? NED_VERSION : '0.5.0';
+}
+
+function emitPrepareSpec(payload: Record<string, unknown>) {
+  process.stdout.write(SPEC_PREFIX + JSON.stringify(payload) + '\n');
+}
+
+function waitForLeaseRelease(): Promise<void> {
+  return new Promise<void>(resolve => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      process.stdin.off('end', finish);
+      process.stdin.off('close', finish);
+      process.stdin.off('error', finish);
+      process.off('SIGTERM', finish);
+      process.off('SIGHUP', finish);
+      resolve();
+    };
+    process.stdin.once('end', finish);
+    process.stdin.once('close', finish);
+    process.stdin.once('error', finish);
+    process.once('SIGTERM', finish);
+    process.once('SIGHUP', finish);
+    process.stdin.resume();
+    if (process.stdin.readableEnded || process.stdin.destroyed) finish();
+  });
 }
 
 function resolveDataRoot(): string {
@@ -114,22 +143,37 @@ async function ensureHostPeer(dataRoot: string, hostExecutable: string, noTray: 
   throw new Error('Ned 백그라운드 호스트 시작 대기 시간이 초과되었습니다(90초). Ned 앱 상태를 확인하세요.');
 }
 
-export async function runCli(argv: readonly string[]): Promise<number> {
+export async function runCli(rawArgv: readonly string[]): Promise<number> {
+  const prepareMode = rawArgv[0] === '--internal-prepare';
+  const argv = prepareMode ? rawArgv.slice(1) : rawArgv;
+
+  const finishExit = (code: number, out?: string, err?: string): number => {
+    if (prepareMode) {
+      emitPrepareSpec({
+        action: 'exit',
+        code,
+        ...(out ? { stdout: out } : {}),
+        ...(err ? { stderr: err } : {}),
+      });
+    } else {
+      if (out) process.stdout.write(out);
+      if (err) process.stderr.write(err);
+    }
+    return code;
+  };
+
   let cmd: CliCommand;
   try {
     cmd = parseCliArgs(argv, process.cwd());
   } catch (error) {
-    process.stderr.write((error instanceof Error ? error.message : '인자 오류') + '\n');
-    return 2;
+    return finishExit(2, undefined, (error instanceof Error ? error.message : '인자 오류') + '\n');
   }
 
   if (cmd.kind === 'help') {
-    process.stdout.write(formatCliHelp(currentVersion()) + '\n');
-    return 0;
+    return finishExit(0, formatCliHelp(currentVersion()) + '\n');
   }
   if (cmd.kind === 'version') {
-    process.stdout.write(`Ned ${currentVersion()}\n`);
-    return 0;
+    return finishExit(0, `Ned ${currentVersion()}\n`);
   }
 
   const dataRoot = resolveDataRoot();
@@ -139,16 +183,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const peer = await tryConnectHost(descriptorPath);
     if (!peer) {
       if (cmd.action === 'stop') {
-        process.stdout.write('Ned 호스트가 이미 종료되어 있습니다.\n');
-        return 0;
+        return finishExit(0, 'Ned 호스트가 이미 종료되어 있습니다.\n');
       }
-      process.stdout.write('Ned 호스트가 실행 중이 아닙니다.\n');
-      return 1;
+      return finishExit(1, 'Ned 호스트가 실행 중이 아닙니다.\n');
     }
     try {
       if (cmd.action === 'status') {
         const st = await peer.call('cli/status', {}, AbortSignal.timeout(5000)) as CliHostStatus;
-        process.stdout.write([
+        return finishExit(0, [
           `Ned 호스트 상태: 실행 중 (${st.mode === 'gui' ? 'GUI' : 'Headless'})`,
           `버전: ${st.version}`,
           `Zed 편집기: ${st.editorRunning ? '실행 중' : '미실행'}`,
@@ -156,15 +198,12 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           `전역 권한 모드: ${st.permissionMode}`,
           `OpenViking 지식: ${st.knowledgeStatus} (자동 기억 ${st.memoryEnabled ? '켜짐' : '꺼짐'})`,
         ].join('\n') + '\n');
-        return 0;
       }
       const stopResult = await peer.call('cli/stop', { force: cmd.force }, AbortSignal.timeout(10000)) as { stopped: boolean; message?: string };
       if (!stopResult.stopped) {
-        process.stderr.write((stopResult.message ?? 'Ned 호스트를 종료할 수 없습니다.') + '\n');
-        return 1;
+        return finishExit(1, undefined, (stopResult.message ?? 'Ned 호스트를 종료할 수 없습니다.') + '\n');
       }
-      process.stdout.write('Ned 백그라운드 호스트 종료를 요청했습니다.\n');
-      return 0;
+      return finishExit(0, 'Ned 백그라운드 호스트 종료를 요청했습니다.\n');
     } finally {
       peer.close();
     }
@@ -200,8 +239,22 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
     const relayUrl = await relay.start();
     const childArgs = buildOpenCodeCliArgs(cmd, relayUrl);
-    const childEnv = buildOpenCodeCliEnv(dataRoot, attached.sidecarPassword);
+    const versionLabel = `Ned ${currentVersion()}`;
 
+    if (prepareMode) {
+      emitPrepareSpec({
+        action: 'exec',
+        program: opencodeBinary,
+        cwd: attached.cwd,
+        args: childArgs,
+        envSet: buildOpenCodeCliEnvOverrides(dataRoot, attached.sidecarPassword, versionLabel),
+        envRemove: ['ELECTRON_RUN_AS_NODE'],
+      });
+      await waitForLeaseRelease();
+      return 0;
+    }
+
+    const childEnv = buildOpenCodeCliEnv(dataRoot, attached.sidecarPassword, process.env, versionLabel);
     const ignoreSigint = () => {};
     process.on('SIGINT', ignoreSigint);
     const child = spawn(opencodeBinary, childArgs, {
@@ -241,10 +294,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
 const isBuiltCliEntry = typeof NED_CLI_ENTRY !== 'undefined' && NED_CLI_ENTRY === true;
 if (isBuiltCliEntry && typeof process !== 'undefined' && Array.isArray(process.argv) && process.env.NED_CLI_NO_AUTORUN !== '1') {
-  void runCli(process.argv.slice(2))
+  const rawArgs = process.argv.slice(2);
+  const prepareMode = rawArgs[0] === '--internal-prepare';
+  void runCli(rawArgs)
     .then(code => { process.exitCode = code; })
     .catch(error => {
-      process.stderr.write('Ned CLI 오류: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+      const msg = 'Ned CLI 오류: ' + (error instanceof Error ? error.message : String(error)) + '\n';
+      if (prepareMode) emitPrepareSpec({ action: 'exit', code: 1, stderr: msg });
+      else process.stderr.write(msg);
       process.exitCode = 1;
     });
 }

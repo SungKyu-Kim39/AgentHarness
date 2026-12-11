@@ -169,7 +169,7 @@ async function audit() {
   await rm(extracted,{recursive:true,force:true});await mkdir(extracted,{recursive:true});
   try {
     const seven=await getPath7za();run(seven,['t',installer]);
-    const compared=['Ned.exe','resources/app.asar','resources/ned/agent.cjs','resources/ned/icon.ico','resources/zed/Zed.exe','resources/ned/editor-branding.json',...(cliRelease?['bin/ned.exe','resources/ned/cli.cjs']:[])];
+    const compared=['Ned.exe','resources/app.asar','resources/ned/agent.cjs','resources/ned/icon.ico','resources/zed/Zed.exe','resources/ned/editor-branding.json',...(cliRelease?['bin/ned.exe','resources/ned/cli.cjs','resources/opencode-cli.exe']:[])];
     const checkpointFile=path.join(cache,'installer-audit-checkpoint-'+artifactVersion+'.json');
     const installerSha256=await fileHash(installer);
     let payloadHashes, completePayload;

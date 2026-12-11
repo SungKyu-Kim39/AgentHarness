@@ -5,22 +5,48 @@ import {createHash} from 'node:crypto';
 import {brandEditor,verifyEditorIcon} from './ned-editor-branding.mjs';
 import {editorVersion} from './ned-editor-version.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
+async function matchesNormalizedTextSha(filePath,expected){
+ const text=(await readFile(filePath,'utf8')).replace(/\r\n/g,'\n');
+ return expected===sha(Buffer.from(text,'utf8'))||expected===sha(Buffer.from(text.replace(/\n/g,'\r\n'),'utf8'));
+}
+export async function sourceCliInputs(root){
+ const version=JSON.parse(await readFile(path.join(root,'package.json'),'utf8')).version;
+ const revision=process.env.NED_BUILD_REVISION||'';
+ const artifactVersion=version+(revision?'-'+revision:'');
+ const directory=path.join(root,'downloads/cli');
+ const metadataName=`cli-build-${artifactVersion}.json`;
+ let raw;
+ try{raw=await readFile(path.join(directory,metadataName),'utf8');}catch{return undefined;}
+ const build=JSON.parse(raw);
+ const upstreamLock=JSON.parse(await readFile(path.join(root,'upstream-lock.json'),'utf8'));
+ if(build.schemaVersion!==1||build.version!==version||(build.buildRevision??'')!==revision||build.upstreamCommit!==upstreamLock.commit||!Array.isArray(build.files))throw Error('Unreviewed source-built CLI assets metadata');
+ if(!await matchesNormalizedTextSha(path.join(root,'distribution/ned/cli-launcher/main.rs'),build.cliLauncherSourceSha256))throw Error('Source-built CLI launcher source hash mismatch');
+ if(!await matchesNormalizedTextSha(path.join(root,'scripts/patch-ned-cli-tui.mjs'),build.patchScriptSha256))throw Error('Source-built CLI TUI patch script hash mismatch');
+ const cliBinary=`Ned-cli-${artifactVersion}.exe`;
+ const engineBinary=`opencode-cli-${artifactVersion}.exe`;
+ const files={};
+ for(const name of [cliBinary,engineBinary]){
+  const item=build.files.find(f=>f.name===name),bytes=await readFile(path.join(directory,name));
+  if(!item||bytes.length!==item.bytes||sha(bytes)!==item.sha256)throw Error('Source-built CLI asset hash mismatch: '+name);
+  files[name]={...item,bytesData:bytes};
+ }
+ return {build,files,cliBinary,engineBinary,metadata:metadataName,artifactVersion};
+}
 export async function sourceEditorInputs(root){
  const identity=await editorVersion(root,{forRelease:true}),directory=path.join(root,'downloads/editor');
+ const cliOverride=await sourceCliInputs(root);
  const build=JSON.parse(await readFile(path.join(directory,identity.version==='0.3.8'&&identity.revision==='rebuild1'?'build.json':identity.metadata)));
  const lock=JSON.parse(await readFile(path.join(root,'ned-editor-source-lock.json')));
  const compiledRevision=build.buildRevision??'';
  const compiledVersion=identity.version+(compiledRevision?'-'+compiledRevision:'');
  if(build.schemaVersion!==1||build.version!==identity.version||(build.releaseRevision??compiledRevision)!==identity.revision||(build.compiledArtifactVersion??compiledVersion)!==compiledVersion||build.upstreamCommit!==lock.upstream.commit||!Array.isArray(build.files))throw Error('Unreviewed source-built editor metadata');
- const requiredFiles=[identity.binary,identity.archive,...(identity.cliBinary?[identity.cliBinary]:[])];
+ const needEditorCli=!cliOverride&&identity.cliBinary;
+ const requiredFiles=[identity.binary,identity.archive,...(needEditorCli?[identity.cliBinary]:[])];
  const files={};for(const name of requiredFiles){
   const item=build.files.find(f=>f.name===name),bytes=await readFile(path.join(directory,name));if(!item||bytes.length!==item.bytes||sha(bytes)!==item.sha256)throw Error('Source-built editor hash mismatch: '+name);files[name]={...item,bytesData:bytes};
  }
- if(identity.cliBinary){
-  const launcherText=(await readFile(path.join(root,'distribution/ned/cli-launcher/main.rs'),'utf8')).replace(/\r\n/g,'\n');
-  const launcherShaLf=sha(Buffer.from(launcherText,'utf8'));
-  const launcherShaCrlf=sha(Buffer.from(launcherText.replace(/\n/g,'\r\n'),'utf8'));
-  if(build.cliLauncherSourceSha256!==launcherShaLf&&build.cliLauncherSourceSha256!==launcherShaCrlf)throw Error('Source-built CLI launcher source hash mismatch');
+ if(needEditorCli){
+  if(!await matchesNormalizedTextSha(path.join(root,'distribution/ned/cli-launcher/main.rs'),build.cliLauncherSourceSha256))throw Error('Source-built CLI launcher source hash mismatch');
  }
  const archive=path.join(directory,identity.archive);
  const change=JSON.parse(execFileSync('tar',['-xOf',archive,'./NED_EDITOR_CHANGES.json'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
@@ -30,7 +56,7 @@ export async function sourceEditorInputs(root){
  const about='Ned '+identity.version+(compiledRevision?' · rebuild '+compiledRevision.slice(7):'');
  for(const text of ['About Ned','Quit Ned',about])if(!binary.includes(Buffer.from(text)))throw Error('Built editor missing Ned UI');
  for(const text of ['About Zed','Quit Zed'])if(binary.includes(Buffer.from(text)))throw Error('Built editor retains old menu');
- return {build,files,change,identity};
+ return {build,files,change,identity,cliOverride};
 }
 export async function installSourceEditor(root,staged){
  const input=await sourceEditorInputs(root),icon=await readFile(path.join(root,'assets/ned-icon.ico'));
@@ -40,7 +66,11 @@ export async function installSourceEditor(root,staged){
  branded.record.sourceBuild=input.build;branded.record.sourceChanges=input.change;
  await writeFile(path.join(staged,'resources/zed/Zed.exe'),branded.bytes);
  await writeFile(path.join(staged,'resources/ned/editor-branding.json'),JSON.stringify(branded.record,null,2)+'\n');
- if(input.identity.cliBinary){
+ if(input.cliOverride){
+  const binDir=path.join(staged,'bin');await mkdir(binDir,{recursive:true});
+  await writeFile(path.join(binDir,'ned.exe'),input.cliOverride.files[input.cliOverride.cliBinary].bytesData);
+  await writeFile(path.join(staged,'resources/opencode-cli.exe'),input.cliOverride.files[input.cliOverride.engineBinary].bytesData);
+ }else if(input.identity.cliBinary){
   const binDir=path.join(staged,'bin');await mkdir(binDir,{recursive:true});
   await writeFile(path.join(binDir,'ned.exe'),input.files[input.identity.cliBinary].bytesData);
  }
@@ -64,10 +94,15 @@ export async function verifySourceEditor(root,resources){
  const input=await sourceEditorInputs(root),record=JSON.parse(await readFile(path.join(resources,'ned/editor-branding.json'))),bytes=await readFile(path.join(resources,'zed/Zed.exe'));
  if(record.sourceBuild?.sourceCommit!==input.build.sourceCommit||record.originalSha256!==input.files[input.identity.binary].sha256||record.modifiedSha256!==sha(bytes)||JSON.stringify(record.sourceChanges)!==JSON.stringify(input.change))throw Error('Installed source-built editor provenance mismatch');
  if(JSON.stringify(JSON.parse(await readFile(path.join(resources,'ned/sources/NED_EDITOR_CHANGES.json'))))!==JSON.stringify(input.change))throw Error('Installed editor source changes mismatch');
- if(input.identity.cliBinary){
+ if(input.cliOverride){
+  const cliBytes=await readFile(path.join(resources,'..','bin','ned.exe'));
+  if(sha(cliBytes)!==input.cliOverride.files[input.cliOverride.cliBinary].sha256)throw Error('Installed source-built CLI launcher hash mismatch');
+  const engineBytes=await readFile(path.join(resources,'opencode-cli.exe'));
+  if(sha(engineBytes)!==input.cliOverride.files[input.cliOverride.engineBinary].sha256)throw Error('Installed Ned-branded opencode-cli.exe hash mismatch');
+ }else if(input.identity.cliBinary){
   const cliBytes=await readFile(path.join(resources,'..','bin','ned.exe'));
   if(sha(cliBytes)!==input.files[input.identity.cliBinary].sha256)throw Error('Installed source-built CLI launcher hash mismatch');
  }
  verifyEditorIcon(bytes,await readFile(path.join(root,'assets/ned-icon.ico')));
- return {sourceCommit:input.build.sourceCommit,upstreamCommit:input.build.upstreamCommit,menuAndAboutFromSource:true,...(input.identity.cliBinary?{cliLauncherFromSource:true}:{}),correspondingSourceLocation:'offline TGZ source/'+input.identity.archive,windowsGuiAcceptance:false};
+ return {sourceCommit:input.build.sourceCommit,upstreamCommit:input.build.upstreamCommit,menuAndAboutFromSource:true,...((input.cliOverride||input.identity.cliBinary)?{cliLauncherFromSource:true}:{}),...(input.cliOverride?{cliEngineBrandedFromSource:true,cliAssetsCommit:input.cliOverride.build.sourceCommit}:{}),correspondingSourceLocation:'offline TGZ source/'+input.identity.archive,windowsGuiAcceptance:false};
 }
