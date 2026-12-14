@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Peer } from './rpc';
 import { CliRelay } from './cli-relay';
 import { buildBackgroundHostArgs, buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides, formatCliHelp, parseCliArgs, type CliCommand } from './cli-args';
-import type { CliAttachParams, CliAttachResult, CliHostStatus } from './cli-policy';
+import { extractOrcaSessionContext, type CliAttachParams, type CliAttachResult, type CliHostStatus } from './cli-policy';
 
 export { buildBackgroundHostArgs, buildOpenCodeCliArgs, buildOpenCodeCliEnv, buildOpenCodeCliEnvOverrides };
 
@@ -259,6 +259,15 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
     return path.join(resources, 'ned', 'agent.cjs');
   };
 
+  const orcaSession = extractOrcaSessionContext(process.env);
+  const orcaAttachFields = orcaSession.orcaContext
+    ? {
+        orcaContext: true,
+        ...(orcaSession.orcaEnv ? { orcaEnv: orcaSession.orcaEnv } : {}),
+        ...(orcaSession.orcaPathEntries ? { orcaPathEntries: orcaSession.orcaPathEntries } : {}),
+      }
+    : {};
+
   if (cmd.kind === 'acp') {
     const agentScript = resolveAgentScript();
     const peer = await ensureHostPeer(dataRoot, hostExecutable, cmd.noTray);
@@ -273,6 +282,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
         disableSubagents: cmd.disableSubagents,
         disableMemory: cmd.disableMemory,
         nonInteractive: cmd.nonInteractive,
+        ...orcaAttachFields,
       } satisfies CliAttachParams, AbortSignal.timeout(15000)) as Promise<CliAttachResult>;
 
       try {
@@ -345,6 +355,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
       disableSubagents: cmd.disableSubagents,
       disableMemory: cmd.disableMemory,
       nonInteractive: cmd.nonInteractive,
+      ...orcaAttachFields,
     };
     attached = await peer.call('cli/attach', attachParams, AbortSignal.timeout(15000)) as CliAttachResult;
     relay = new CliRelay({

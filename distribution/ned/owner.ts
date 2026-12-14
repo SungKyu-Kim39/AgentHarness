@@ -7,7 +7,7 @@ import { atomicJSON } from '../../src/main/config';
 import type { NativeRuntime, Credentials } from '../native-control';
 import type { Proposal } from '../../src/shared/contracts';
 import { permissionMode } from './permission-policy';
-import type { CliAttachParams, CliAttachResult, CliClientContext, CliHostStatus, SessionExecutionPolicy } from './cli-policy';
+import { sanitizeOrcaEnv, sanitizeOrcaPathEntries, type CliAttachParams, type CliAttachResult, type CliClientContext, type CliHostStatus, type SessionExecutionPolicy } from './cli-policy';
 
 export interface AgentOwnerOptions {
   onCliPeersChange?: (count: number) => void;
@@ -125,6 +125,9 @@ export class AgentOwner {
           const override = req.permissionOverride !== undefined ? permissionMode(req.permissionOverride) : undefined;
           const clientId = randomUUID();
           const clientToken = randomBytes(32).toString('hex');
+          const orcaEnv = sanitizeOrcaEnv(req.orcaEnv);
+          const orcaPathEntries = sanitizeOrcaPathEntries(req.orcaPathEntries);
+          const orcaContext = req.orcaContext === true || Boolean(orcaEnv);
           const policy: SessionExecutionPolicy = {
             origin: 'cli',
             clientId,
@@ -134,6 +137,9 @@ export class AgentOwner {
             disableSubagents: req.disableSubagents === true,
             disableMemory: req.disableMemory === true,
             nonInteractive: req.nonInteractive === true,
+            ...(orcaContext ? { orcaContext: true } : {}),
+            ...(orcaEnv ? { orcaEnv } : {}),
+            ...(orcaPathEntries ? { orcaPathEntries } : {}),
           };
           const context: CliClientContext = {
             clientId,

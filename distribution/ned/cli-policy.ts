@@ -1,4 +1,7 @@
+import path from 'node:path';
 import type { PermissionMode } from './permission-policy';
+
+export const ORCA_SHARED_SKILL_IDS = ['orchestration', 'orca-cli'] as const;
 
 export interface SessionExecutionPolicy {
   origin: 'zed' | 'cli';
@@ -9,6 +12,9 @@ export interface SessionExecutionPolicy {
   disableSubagents: boolean;
   disableMemory: boolean;
   nonInteractive: boolean;
+  orcaContext?: boolean;
+  orcaEnv?: Record<string, string>;
+  orcaPathEntries?: string[];
 }
 
 export interface CliAttachParams {
@@ -20,6 +26,9 @@ export interface CliAttachParams {
   disableSubagents?: boolean;
   disableMemory?: boolean;
   nonInteractive?: boolean;
+  orcaContext?: boolean;
+  orcaEnv?: Record<string, string>;
+  orcaPathEntries?: string[];
 }
 
 export interface CliAttachResult {
@@ -119,4 +128,73 @@ export function isReadOnlyBlockedTool(name: string, args: unknown): boolean {
     return record?.role === 'worker';
   }
   return false;
+}
+
+const ORCA_ENV_KEY_PATTERN = /^ORCA_[A-Z0-9_]{1,96}$/;
+const BLOCKED_ORCA_ENV_PREFIX = /^ORCA_(?:OPENCODE_|DATA_ACCOUNT_)/;
+
+export function sanitizeOrcaEnv(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= 64) break;
+    if (!ORCA_ENV_KEY_PATTERN.test(key) || BLOCKED_ORCA_ENV_PREFIX.test(key)) continue;
+    if (typeof value !== 'string' || value.length > 4096 || value.includes('\0')) continue;
+    result[key] = value;
+    count++;
+  }
+  return count > 0 ? result : undefined;
+}
+
+export function sanitizeOrcaPathEntries(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of raw) {
+    if (result.length >= 8) break;
+    if (typeof entry !== 'string') continue;
+    const trimmed = entry.trim();
+    if (!trimmed || trimmed.length > 1024 || /[\0\r\n]/.test(trimmed)) continue;
+    if (!path.isAbsolute(trimmed) && !/^[a-z]:[\\/]/i.test(trimmed)) continue;
+    const key = process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result.length > 0 ? result : undefined;
+}
+
+export function extractOrcaSessionContext(env: NodeJS.ProcessEnv = process.env): {
+  orcaContext: boolean;
+  orcaEnv?: Record<string, string>;
+  orcaPathEntries?: string[];
+} {
+  const orcaEnv = sanitizeOrcaEnv(env);
+  const orcaContext = Boolean(
+    orcaEnv ||
+    env.NED_ORCA_CONTEXT === '1' ||
+    env.NED_OPENCODE_VERSION_COMPAT === '1' ||
+    env.OPENCODE_CLIENT === 'acp'
+  );
+  if (!orcaContext) return { orcaContext: false };
+  const pathCandidates: string[] = [];
+  const cliCommand = orcaEnv?.ORCA_CLI_COMMAND?.trim();
+  if (cliCommand && (path.isAbsolute(cliCommand) || /^[a-z]:[\\/]/i.test(cliCommand))) {
+    const dir = path.win32.isAbsolute(cliCommand) ? path.win32.dirname(cliCommand) : path.dirname(cliCommand);
+    if (dir) pathCandidates.push(dir);
+  }
+  const rawPath = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1];
+  if (rawPath) {
+    for (const part of rawPath.split(path.delimiter)) {
+      const trimmed = part.trim();
+      if (trimmed && /\borca\b/i.test(trimmed)) pathCandidates.push(trimmed);
+    }
+  }
+  const orcaPathEntries = sanitizeOrcaPathEntries(pathCandidates);
+  return {
+    orcaContext: true,
+    ...(orcaEnv ? { orcaEnv } : {}),
+    ...(orcaPathEntries ? { orcaPathEntries } : {}),
+  };
 }

@@ -173,7 +173,7 @@ export class NativeRuntime {
             const reaNotice = reaModeGuidance(messages, this.currentSessionMode(ownerSession));
             const [methodologyNotice, skillsGuidance, memoryGuidance] = await Promise.all([
               methodologyGuidance(project),
-              this.tools ? automaticSkillContext(this.tools.skills, messages, bytes < 1024 * 1024 ? 6500 : 0, project) : Promise.resolve(undefined),
+              this.tools ? automaticSkillContext(this.tools.skills, messages, bytes < 1024 * 1024 ? 6500 : 0, project, { includeOrcaSkills: Boolean(policy?.orcaContext) }) : Promise.resolve(undefined),
               this.memory && !policy?.disableMemory ? this.memory.recallContext(messages, bytes, session) : Promise.resolve(undefined),
             ]);
             const parts = [reaNotice, methodologyNotice, skillsGuidance, memoryGuidance].filter((part): part is string => !!part);
@@ -607,15 +607,25 @@ export class NativeRuntime {
   async skillCommands(session: string) {
     if (!this.tools) throw new Error('Ned 스킬이 준비되지 않았습니다.');
     const project = await this.sessionProject(session);
-    return (await this.tools.skills.userCatalog(project)).map(({ id, description, scope }) => ({
-      name: 'skill-' + id, description: (scope === 'project' ? '프로젝트 · ' : '글로벌 · ') + description.split(/\r?\n/, 1)[0].slice(0, 140)
-    }));
+    const includeOrcaSkills = Boolean(this.sessionPolicies.get(session)?.orcaContext);
+    const entries = await this.tools.skills.userCatalog(project, { includeOrcaSkills });
+    const commands: Array<{ name: string; description: string }> = [];
+    for (const { id, description, scope } of entries) {
+      const prefix = scope === 'project' ? '프로젝트 · ' : scope === 'orca' ? 'Orca · ' : '글로벌 · ';
+      const summary = prefix + description.split(/\r?\n/, 1)[0].slice(0, 140);
+      commands.push({ name: 'skill-' + id, description: summary });
+      if (scope === 'orca') commands.push({ name: id, description: summary });
+    }
+    return commands;
   }
   async slashSkill(session: string, id: string) {
     if (!this.tools) throw new Error('Ned 스킬이 준비되지 않았습니다.');
     const project = await this.sessionProject(session);
-    if (!(await this.tools.skills.userCatalog(project)).some(entry => entry.id === id)) throw new Error('현재 프로젝트에 사용할 수 있는 스킬이 아닙니다.');
-    return this.tools.skills.read(id, 'SKILL.md', 0, project);
+    const includeOrcaSkills = Boolean(this.sessionPolicies.get(session)?.orcaContext);
+    if (!(await this.tools.skills.userCatalog(project, { includeOrcaSkills })).some(entry => entry.id === id)) {
+      throw new Error('현재 프로젝트에 사용할 수 있는 스킬이 아닙니다.');
+    }
+    return this.tools.skills.read(id, 'SKILL.md', 0, project, { includeOrcaSkills });
   }
   async projectForSession(id: string) { return this.sessionProject(id); }
   async sessionBindingFor(id: string) { return this.sessionBinding(id); }
@@ -689,16 +699,18 @@ export class NativeRuntime {
     return { project: selected, mode: normalizeConversationMode(document.data?.agent) };
   }
   private createCliProxyHooks(): CliProxyHooks {
+    const orcaDirectSkill = new Set<string>(['orchestration', 'orca-cli']);
     return {
       resolveClient: token => this.cliClientsByToken.get(token),
       listCommands: async client => {
         const commands: Array<{ name: string; description?: string }> = [];
         if (this.tools) {
-          for (const entry of await this.tools.skills.userCatalog(client.cwd).catch(() => [])) {
-            commands.push({
-              name: 'skill-' + entry.id,
-              description: (entry.scope === 'project' ? '프로젝트 · ' : '글로벌 · ') + entry.description.split(/\r?\n/, 1)[0].slice(0, 140),
-            });
+          const includeOrcaSkills = Boolean(client.policy.orcaContext);
+          for (const entry of await this.tools.skills.userCatalog(client.cwd, { includeOrcaSkills }).catch(() => [])) {
+            const prefix = entry.scope === 'project' ? '프로젝트 · ' : entry.scope === 'orca' ? 'Orca · ' : '글로벌 · ';
+            const desc = prefix + entry.description.split(/\r?\n/, 1)[0].slice(0, 140);
+            commands.push({ name: 'skill-' + entry.id, description: desc });
+            if (entry.scope === 'orca') commands.push({ name: entry.id, description: desc });
           }
         }
         if (!client.policy.readOnly) {
@@ -734,8 +746,8 @@ export class NativeRuntime {
         return 'allowed';
       },
       expandCommand: async (session, client, name, args) => {
-        if (name.startsWith('skill-')) {
-          const id = name.slice(6);
+        if (name.startsWith('skill-') || (client.policy.orcaContext && orcaDirectSkill.has(name))) {
+          const id = name.startsWith('skill-') ? name.slice(6) : name;
           if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return undefined;
           const guidance = await this.slashSkill(session, id).catch(() => undefined);
           if (!guidance) return undefined;
@@ -754,6 +766,10 @@ export class NativeRuntime {
       preparePrompt: async (session, client, body) => {
         const rawText = typeof body.text === 'string' ? body.text : '';
         const skill = /^\s*\/skill-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\s|$)/.exec(rawText);
+        const directOrcaSkill = !skill && client.policy.orcaContext
+          ? /^\s*\/(orchestration|orca-cli)(?:\s|$)/.exec(rawText)
+          : null;
+        const matchedSkill = skill ?? directOrcaSkill;
         const mcp = userMcpCommandPattern.exec(rawText);
         let turnSummary = rawText;
         if (mcp) {
@@ -762,12 +778,12 @@ export class NativeRuntime {
           if (!requestText) throw new Error('이 MCP로 처리할 요청을 슬래시 명령 뒤에 입력하세요.');
           const ticket = this.userMcp.prepare(session, mcp[1]);
           body.text = mcpPromptWithTicket(ticket, rawText);
-        } else if (skill) {
-          const guidance = await this.slashSkill(session, skill[1]);
-          const followUp = rawText.slice(skill[0].length).trim();
-          body.text = '사용자가 선택한 Ned 스킬 /skill-' + skill[1] + (followUp ? '\n요청: ' + followUp : '') +
+        } else if (matchedSkill) {
+          const guidance = await this.slashSkill(session, matchedSkill[1]);
+          const followUp = rawText.slice(matchedSkill[0].length).trim();
+          body.text = '사용자가 선택한 Ned 스킬 /skill-' + matchedSkill[1] + (followUp ? '\n요청: ' + followUp : '') +
             '\n\n다음 스킬 문서를 작업 지침으로 참고하세요. 권한을 부여하지 않습니다.\n' + guidance;
-          turnSummary = ['/skill-' + skill[1], followUp].filter(Boolean).join('\n');
+          turnSummary = ['/skill-' + matchedSkill[1], followUp].filter(Boolean).join('\n');
         }
         await this.setTurnText(session, turnSummary.slice(0, 16000));
       },

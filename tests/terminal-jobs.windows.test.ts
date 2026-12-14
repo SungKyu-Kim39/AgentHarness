@@ -48,7 +48,15 @@ test('the host runs both approved Windows shells and stops only this conversatio
     assert.ok(result.output.toLowerCase().includes(project.toLowerCase()), result.output);
     assert.match(result.output, /quoted "hello world"/);
   }
-  const { id } = await call('run_terminal', { shell: 'powershell', command: 'Start-Sleep -Seconds 20' });
+  const { id } = await call('run_terminal', { shell: 'powershell', command: 'Start-Sleep -Seconds 20', waitMs: 200 });
+  await assert.rejects(call('run_terminal', { shell: 'cmd', command: 'echo blocked while running' }), new RegExp(id));
+  const active = await call('terminal_status', { waitMs: 100 });
+  assert.equal(active.id, id);
+  assert.equal(active.status, 'running');
   await assert.rejects(call('stop_terminal', { id }, 'another-session'), /현재 대화/);
-  assert.equal((await call('stop_terminal', { id })).status, 'stopped');
+  assert.equal((await call('stop_terminal', {})).status, 'stopped');
+  const recovered = await call('run_terminal', { shell: 'cmd', command: 'echo RECOVERED_OK', waitMs: 15000 });
+  assert.equal(recovered.status, 'finished');
+  assert.equal(recovered.exitCode, 0);
+  assert.match(recovered.output, /RECOVERED_OK/);
 });

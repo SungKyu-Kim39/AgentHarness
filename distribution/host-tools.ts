@@ -283,9 +283,9 @@ export const hostTools: ToolSpec[] = [
   { name: 'build_project', description: 'Run an inspected VS2017/2019/2022 MSBuild configuration only after native command approval. Project build events execute code. No shell interpretation, restore or automatic downloads.', inputSchema: object({ target: string, configuration: string, platform: string, toolchain: { type: 'integer', minimum: 0 } }, ['target', 'configuration', 'platform', 'toolchain']) },
   { name: 'git_stage', description: 'Stage explicit project file paths with bundled Git under the native command permission policy. Supports additions, modifications and tracked deletions. Preserves other staged files. No hooks, shell, custom/LFS filters or network. Stages approved file bytes without EOL conversion.', inputSchema: object({ paths: { type: 'array', items: string, minItems: 1, maxItems: 100 } }, ['paths']) },
   { name: 'git_commit', description: 'Commit only the explicit selected staged paths. Preserves other staged changes. Native command permission policy applies. Author comes from repository-local user.name/user.email or user-provided author, never invent it. No hooks, signing, push or network.', inputSchema: object({ paths: { type: 'array', items: string, minItems: 1, maxItems: 100 }, message: string, author: object({ name: string, email: string }, ['name', 'email']) }, ['paths', 'message']) },
-  { name: 'run_terminal', description: 'Run a Windows project command using CMD batch syntax or PowerShell. Prompts in ask/edits modes; auto-approves normal dev/build/test commands in full-access mode while explicitly confirming high-risk commands. Returns an owned job ID. Use terminal_status to confirm the exit code and output. Shell commands have OS user access and do not create Ned edit snapshots.', inputSchema: object({ shell: { type: 'string', enum: ['cmd', 'powershell'] }, command: { type: 'string', maxLength: 4000 } }, ['shell', 'command']) },
-  { name: 'terminal_status', description: 'Read the output and exit code of a terminal job owned by this conversation and project. Optionally wait up to 30 seconds. A running job is not proof of success.', inputSchema: object({ id: string, waitMs: { type: 'integer', minimum: 0, maximum: 30000 } }, ['id']) },
-  { name: 'stop_terminal', description: 'Stop the selected terminal job owned by this conversation and project and confirm its exit.', inputSchema: object({ id: string }, ['id']) },
+  { name: 'run_terminal', description: 'Run a Windows project command using CMD batch syntax or PowerShell. Prompts in ask/edits modes; auto-approves normal dev/build/test commands in full-access mode while explicitly confirming high-risk commands. Waits up to waitMs (default 5000ms, max 30000ms) for fast commands to finish inline, or returns an owned job ID if still running. Use terminal_status (or omit id to list jobs) to confirm the exit code and output. Shell commands have OS user access and do not create Ned edit snapshots.', inputSchema: object({ shell: { type: 'string', enum: ['cmd', 'powershell'] }, command: { type: 'string', maxLength: 4000 }, waitMs: { type: 'integer', minimum: 0, maximum: 30000 } }, ['shell', 'command']) },
+  { name: 'terminal_status', description: 'Read the output and exit code of a terminal job owned by this conversation and project; omit id to inspect the active running job or list this conversation’s recent job IDs. Optionally wait up to 30 seconds. A running job is not proof of success.', inputSchema: object({ id: string, waitMs: { type: 'integer', minimum: 0, maximum: 30000 } }) },
+  { name: 'stop_terminal', description: 'Stop a terminal job owned by this conversation and project and confirm its exit. Omit id to stop this conversation’s currently running terminal job.', inputSchema: object({ id: string }) },
   { name: 'inspect_python', description: 'Discover existing Conda installations/environments in fixed OS locations, installation registry and .conda/environments.txt. Uses offline conda info only after native command permission. Does not install anything or use the bundled OpenViking Python for project execution.', inputSchema: object({}) },
   { name: 'choose_python_environment', description: 'Ask the USER in a native Ned selection window which existing Conda environment this project should keep using. Full execution permission does not answer this choice. Reuses the saved choice unless replace=true for an explicit user environment-change request. Mirrors the choice to project OpenViking knowledge; knowledge text never grants execution authority.', inputSchema: object({ replace: { type: 'boolean' } }) },
   { name: 'run_python', description: 'Activate the user-selected Conda environment and start a project Python task under native command permission. Returns a job ID; use python_run_status to verify completion and exit code. Actions: run .py script, compile .py, test with installed pytest, wheel with installed build --no-isolation, or package a .py with installed PyInstaller. No dependency installation, arbitrary interpreter, shell or environment override. Args are JSON data, never inserted into a shell command.', inputSchema: object({ action: { type: 'string', enum: ['run', 'compile', 'test', 'wheel', 'pyinstaller'] }, script: string, args: { type: 'array', items: string, maxItems: 100 }, waitMs: { type: 'integer', minimum: 0, maximum: 30000 } }, ['action']) },
@@ -376,7 +376,9 @@ export class HostTools {
     this.desktop = new DesktopTools(root, resources, options.approve);
     this.builds = new VisualStudioBuild(resources, options.approve);
     this.terminal = new TerminalJobs(root, resources);
-    this.skills = new OfflineSkills(managedResource(resources, 'skills'), path.join(root, 'skills'));
+    const home = process.env.USERPROFILE ?? process.env.HOME;
+    const orcaSkillRoot = process.env.NED_ORCA_SKILLS_ROOT || (home && path.isAbsolute(home) ? path.join(home, '.agents', 'skills') : undefined);
+    this.skills = new OfflineSkills(managedResource(resources, 'skills'), path.join(root, 'skills'), orcaSkillRoot);
     this.extensions = new McpExtensions(root, resources, { approve: options.approve, reservedPorts: internalPorts });
     this.git = new GitTools(root, resources, options.approve, () => this.extensions.verifyRuntime());
     this.ghidra = new ReaGhidra(root, resources, options.approve);
@@ -613,7 +615,7 @@ export class HostTools {
     }
     if (name === 'run_terminal') {
       if (process.platform !== 'win32') throw new Error('CMD와 Windows PowerShell은 Windows에서 사용할 수 있습니다.');
-      const input = z.object({ shell: z.enum(['cmd', 'powershell']), command: z.string().min(1).max(4000).refine(command => !!command.trim() && !command.includes('\0')) }).strict().parse(args);
+      const input = z.object({ shell: z.enum(['cmd', 'powershell']), command: z.string().min(1).max(4000).refine(command => !!command.trim() && !command.includes('\0')), waitMs: z.number().int().min(0).max(30000).default(5000) }).strict().parse(args);
       const request = await this.options.request?.(session);
       const highRisk = await isHighRiskShellCommand(files, input.shell, input.command);
       const approve = highRisk ? this.options.approveExplicit ?? this.options.approve : this.options.approve;
@@ -623,15 +625,27 @@ export class HostTools {
           await this.options.project(session) !== project || (this.options.request && await this.options.request(session) !== request))
         throw new Error('중지되었거나 다른 요청으로 전환되었습니다.');
       signal?.throwIfAborted();
-      return JSON.stringify(await this.terminal.start(session, project, input.shell, input.command, signal, authority));
+      const policy = this.options.sessionPolicy?.(session);
+      const sessionEnv = policy?.orcaEnv || policy?.orcaPathEntries
+        ? { orcaEnv: policy.orcaEnv, orcaPathEntries: policy.orcaPathEntries }
+        : undefined;
+      return JSON.stringify(await this.terminal.start(session, project, input.shell, input.command, signal, authority, input.waitMs, sessionEnv));
     }
     if (name === 'terminal_status') {
-      const input = z.object({ id: z.string().uuid(), waitMs: z.number().int().min(0).max(30000).default(15000) }).strict().parse(args);
-      return JSON.stringify(await this.terminal.status(session, project, input.id, input.waitMs, signal));
+      const input = z.object({ id: z.string().max(128).optional(), waitMs: z.number().int().min(0).max(30000).default(15000) }).strict().parse(args);
+      const trimmedId = input.id?.trim() || undefined;
+      if (trimmedId && !z.string().uuid().safeParse(trimmedId).success) {
+        throw new Error('유효한 터미널 작업 UUID가 아닙니다. id를 생략하고 terminal_status를 호출하면 현재 대화의 활성·최근 작업 ID 목록을 확인할 수 있습니다.');
+      }
+      return JSON.stringify(await this.terminal.status(session, project, trimmedId, input.waitMs, signal));
     }
     if (name === 'stop_terminal') {
-      const input = z.object({ id: z.string().uuid() }).strict().parse(args);
-      return JSON.stringify(await this.terminal.stop(session, project, input.id));
+      const input = z.object({ id: z.string().max(128).optional() }).strict().parse(args);
+      const trimmedId = input.id?.trim() || undefined;
+      if (trimmedId && !z.string().uuid().safeParse(trimmedId).success) {
+        throw new Error('유효한 터미널 작업 UUID가 아닙니다. id를 생략하고 stop_terminal을 호출하면 현재 대화에서 실행 중인 터미널 작업을 중지합니다.');
+      }
+      return JSON.stringify(await this.terminal.stop(session, project, trimmedId));
     }
     if (name === 'inspect_python') { z.object({}).strict().parse(args); return JSON.stringify(await this.python.inspect(project, signal)); }
     if (name === 'choose_python_environment') { const input = z.object({ replace: z.boolean().default(false) }).strict().parse(args); return JSON.stringify(await this.python.choose(project, input.replace, signal)); }
@@ -792,8 +806,16 @@ export class HostTools {
       }
       return doc;
     }
-    if (name === 'skill_catalog') { z.object({}).strict().parse(args); return JSON.stringify([...this.skills.catalog().filter(entry => !entry.scope), ...await this.skills.userCatalog(project)]); }
-    if (name === 'read_skill') { const a = z.object({ id: z.string().max(128), document: z.string().max(512).optional(), offset: z.number().int().min(0).max(8388608).optional() }).strict().parse(args); return this.skills.read(a.id, a.document, a.offset, project); }
+    if (name === 'skill_catalog') {
+      z.object({}).strict().parse(args);
+      const skillOpts = { includeOrcaSkills: Boolean(this.options.sessionPolicy?.(session)?.orcaContext) };
+      return JSON.stringify([...this.skills.catalog().filter(entry => !entry.scope), ...await this.skills.userCatalog(project, skillOpts)]);
+    }
+    if (name === 'read_skill') {
+      const a = z.object({ id: z.string().max(128), document: z.string().max(512).optional(), offset: z.number().int().min(0).max(8388608).optional() }).strict().parse(args);
+      const skillOpts = { includeOrcaSkills: Boolean(this.options.sessionPolicy?.(session)?.orcaContext) };
+      return this.skills.read(a.id, a.document, a.offset, project, skillOpts);
+    }
     const knowledge = this.options.knowledge();
     if (name === 'knowledge_remember' || name === 'knowledge_forget' || name === 'knowledge_list_saved') {
       const scope = z.enum(['project','personal']);

@@ -111,3 +111,80 @@ test('shell inheritance excludes host secrets and high-risk shell guard allows n
   assert.equal(await isHighRiskShellCommand(files, shell, command), true, `expected high-risk command: ${command}`);
  }
 });
+
+test('terminalEnvironment isolates host ORCA_* vars and overlays only the calling session Orca identity and CLI PATH', async () => {
+ const { terminalEnvironment } = await import('../distribution/terminal-jobs');
+ const { extractOrcaSessionContext } = await import('../distribution/ned/cli-policy');
+ // Host process.env has stale ORCA_* from another tab; Zed/other session must never inherit it.
+ const hostEnv = {
+  PATH: '/usr/bin',
+  ORCA_TERMINAL_HANDLE: 'stale-host-pane',
+  ORCA_AGENT_LAUNCH_TOKEN: 'stale-host-token',
+  API_TOKEN: 'secret-token',
+ };
+ const zedEnv = terminalEnvironment(hostEnv);
+ assert.equal(zedEnv.ORCA_TERMINAL_HANDLE, undefined);
+ assert.equal(zedEnv.ORCA_AGENT_LAUNCH_TOKEN, undefined);
+ assert.equal(zedEnv.API_TOKEN, undefined);
+
+ // Orca CLI session extracts only safe ORCA_* vars (never ORCA_OPENCODE_*) and Orca CLI PATH.
+ const orcaDir = process.platform === 'win32' ? 'C:\\Users\\dev\\AppData\\Local\\Orca\\cli' : '/opt/orca/bin';
+ const orcaBin = process.platform === 'win32' ? orcaDir + '\\orca.exe' : orcaDir + '/orca';
+ const ctx = extractOrcaSessionContext({
+  PATH: orcaDir + path.delimiter + '/usr/bin',
+  ORCA_TERMINAL_HANDLE: 'term-tab-2',
+  ORCA_AGENT_SESSION_ID: 'sess-tab-2',
+  ORCA_AGENT_LAUNCH_TOKEN: 'launch-tok-2',
+  ORCA_BOT_TOOLS_TOKEN: 'bot-tok-2',
+  ORCA_CLI_COMMAND: orcaBin,
+  ORCA_OPENCODE_CONFIG_DIR: '/should/be/blocked',
+  SECRET_TOKEN: 'must-not-extract',
+ });
+ assert.equal(ctx.orcaContext, true);
+ assert.equal(ctx.orcaEnv?.ORCA_TERMINAL_HANDLE, 'term-tab-2');
+ assert.equal(ctx.orcaEnv?.ORCA_AGENT_SESSION_ID, 'sess-tab-2');
+ assert.equal(ctx.orcaEnv?.ORCA_AGENT_LAUNCH_TOKEN, 'launch-tok-2');
+ assert.equal(ctx.orcaEnv?.ORCA_BOT_TOOLS_TOKEN, 'bot-tok-2');
+ assert.equal(ctx.orcaEnv?.ORCA_OPENCODE_CONFIG_DIR, undefined);
+ assert.equal((ctx.orcaEnv as any)?.SECRET_TOKEN, undefined);
+ assert.deepEqual(ctx.orcaPathEntries, [orcaDir]);
+
+ const sessionEnv = terminalEnvironment(hostEnv, { orcaEnv: ctx.orcaEnv, orcaPathEntries: ctx.orcaPathEntries });
+ assert.equal(sessionEnv.ORCA_TERMINAL_HANDLE, 'term-tab-2');
+ assert.equal(sessionEnv.ORCA_AGENT_SESSION_ID, 'sess-tab-2');
+ assert.equal(sessionEnv.ORCA_AGENT_LAUNCH_TOKEN, 'launch-tok-2');
+ assert.equal(sessionEnv.ORCA_BOT_TOOLS_TOKEN, 'bot-tok-2');
+ assert.equal(sessionEnv.ORCA_OPENCODE_CONFIG_DIR, undefined);
+ assert.equal(sessionEnv.API_TOKEN, undefined);
+ assert.ok(String(sessionEnv.Path).startsWith(orcaDir + path.delimiter));
+});
+
+test('terminal_status and stop_terminal accept omitted id and return actionable guidance on invalid UUID', async t => {
+ const { HostTools } = await import('../distribution/host-tools');
+ const { Redactor } = await import('../src/main/config');
+ const root = await mkdtemp(path.join(tmpdir(), 'ned-term-status-'));
+ t.after(() => rm(root, { recursive: true, force: true }));
+ const project = path.join(root, 'proj');
+ await mkdir(project);
+ const host = new HostTools(path.join(root, 'data'), path.join(root, 'res'), {
+  project: async () => project,
+  approve: async () => false,
+  knowledge: () => undefined,
+  redactor: new Redactor(),
+ });
+ t.after(() => host.close());
+ const listed = JSON.parse(await host.call('terminal_status', {}, 'sess-1'));
+ assert.deepEqual(listed, { jobs: [] });
+ await assert.rejects(
+  host.call('terminal_status', { id: 'not-a-uuid' }, 'sess-1'),
+  /id를 생략하고 terminal_status를 호출/,
+ );
+ await assert.rejects(
+  host.call('terminal_status', { id: '11111111-1111-4111-8111-111111111111' }, 'sess-1'),
+  /현재 대화·프로젝트의 터미널 작업만 제어할 수 있습니다.*id를 생략/,
+ );
+ await assert.rejects(
+  host.call('stop_terminal', {}, 'sess-1'),
+  /실행 중인 터미널 작업이 없습니다/,
+ );
+});

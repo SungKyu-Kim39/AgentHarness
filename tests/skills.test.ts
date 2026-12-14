@@ -157,3 +157,68 @@ test('managed project skills are isolated and take precedence over user globals'
   const page2 = await tools.skills.read('live-global-surrogate', 'SKILL.md', Number(nextMatch![1]));
   assert.ok(page2.includes('🚀tail'));
 });
+
+test('Orca shared orchestration and orca-cli skills load only for Orca sessions while hiding unrelated external skills', async t => {
+  const { root, resources, project } = await fixture(t);
+  const externalAgentsSkills = path.join(root, 'agents-skills');
+  const longDesc = 'Run work in separate Orca worker agents and get their results back. ' + 'detail '.repeat(170);
+  await mkdir(path.join(externalAgentsSkills, 'orchestration', 'references'), { recursive: true });
+  await writeFile(
+    path.join(externalAgentsSkills, 'orchestration', 'SKILL.md'),
+    `---\nname: orchestration\ndescription: >-\n  ${longDesc}\n---\n# Orca orchestration\nUse orca orchestration worker-start.\n`,
+  );
+  await writeFile(
+    path.join(externalAgentsSkills, 'orchestration', 'references', 'parallel-start.md'),
+    'Start workers in parallel.\n',
+  );
+  await mkdir(path.join(externalAgentsSkills, 'orca-cli'), { recursive: true });
+  await writeFile(
+    path.join(externalAgentsSkills, 'orca-cli', 'SKILL.md'),
+    '---\nname: orca-cli\ndescription: Control Orca terminals and worktrees.\n---\nUse orca worktree ps.\n',
+  );
+  await mkdir(path.join(externalAgentsSkills, 'private-personal-skill'), { recursive: true });
+  await writeFile(
+    path.join(externalAgentsSkills, 'private-personal-skill', 'SKILL.md'),
+    '---\nname: private-personal-skill\ndescription: Must never leak into Ned.\n---\nSECRET_PERSONAL_SKILL\n',
+  );
+
+  const prevEnv = process.env.NED_ORCA_SKILLS_ROOT;
+  process.env.NED_ORCA_SKILLS_ROOT = externalAgentsSkills;
+  t.after(() => {
+    if (prevEnv === undefined) delete process.env.NED_ORCA_SKILLS_ROOT;
+    else process.env.NED_ORCA_SKILLS_ROOT = prevEnv;
+  });
+
+  const host = new HostTools(path.join(root, 'data'), resources, {
+    project: async () => project,
+    approve: async () => false,
+    knowledge: () => undefined,
+    redactor: new Redactor(),
+    sessionPolicy: id => id === 'orca-session'
+      ? { origin: 'cli', readOnly: false, disableSubagents: true, disableMemory: false, nonInteractive: false, orcaContext: true }
+      : { origin: 'zed', readOnly: false, disableSubagents: false, disableMemory: false, nonInteractive: false },
+  });
+  await host.skills.load();
+
+  // Zed / non-Orca session must NOT see orchestration, orca-cli, or private skills.
+  const zedCatalog = JSON.parse(await host.call('skill_catalog', {}, 'zed-session')) as Array<{ id: string }>;
+  assert.equal(zedCatalog.some(s => s.id === 'orchestration'), false);
+  assert.equal(zedCatalog.some(s => s.id === 'orca-cli'), false);
+  assert.equal(zedCatalog.some(s => s.id === 'private-personal-skill'), false);
+  await assert.rejects(host.call('read_skill', { id: 'orchestration' }, 'zed-session'));
+
+  // Orca session sees orchestration & orca-cli (including >1024 char description and references), but NEVER unrelated private skills.
+  const orcaCatalog = JSON.parse(await host.call('skill_catalog', {}, 'orca-session')) as Array<{ id: string; scope?: string }>;
+  assert.equal(orcaCatalog.find(s => s.id === 'orchestration')?.scope, 'orca');
+  assert.equal(orcaCatalog.find(s => s.id === 'orca-cli')?.scope, 'orca');
+  assert.equal(orcaCatalog.some(s => s.id === 'private-personal-skill'), false);
+
+  const orchDoc = await host.call('read_skill', { id: 'orchestration' }, 'orca-session');
+  assert.match(orchDoc, /Orca orchestration/);
+  const refDoc = await host.call('read_skill', { id: 'orchestration', document: 'references/parallel-start.md' }, 'orca-session');
+  assert.match(refDoc, /Start workers in parallel/);
+  await assert.rejects(host.call('read_skill', { id: 'private-personal-skill' }, 'orca-session'));
+
+  const auto = await automaticSkillContext(host.skills, [{ role: 'user', content: '오케스트레이션으로 워커를 띄워줘' }], 6500, project, { includeOrcaSkills: true });
+  assert.match(auto ?? '', /Automatically loaded Orca skill: orchestration/);
+});

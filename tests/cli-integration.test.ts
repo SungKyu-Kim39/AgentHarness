@@ -411,7 +411,24 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   await mkdir(project, { recursive: true });
   await mkdir(dataDir, { recursive: true });
 
-  const server = createServer(async (_req, res) => {
+  const orcaSkillsRoot = path.join(root, 'orca-agents-skills');
+  await mkdir(path.join(orcaSkillsRoot, 'orchestration'), { recursive: true });
+  await writeFile(
+    path.join(orcaSkillsRoot, 'orchestration', 'SKILL.md'),
+    '---\nname: orchestration\ndescription: Coordinate Orca workers and report results.\n---\nORCA_ORCHESTRATION_BODY_MARKER\n',
+  );
+  const prevOrcaSkillsRoot = process.env.NED_ORCA_SKILLS_ROOT;
+  process.env.NED_ORCA_SKILLS_ROOT = orcaSkillsRoot;
+  t.after(() => {
+    if (prevOrcaSkillsRoot === undefined) delete process.env.NED_ORCA_SKILLS_ROOT;
+    else process.env.NED_ORCA_SKILLS_ROOT = prevOrcaSkillsRoot;
+  });
+
+  const modelRequests: string[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    modelRequests.push(Buffer.concat(chunks).toString('utf8'));
     sendSseCompletion(res, { content: 'ORCA_OK' });
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
@@ -506,10 +523,22 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   const modelLines = String(modelsSpec.stdout ?? '').trim().split(/\r?\n/);
   assert.deepEqual(modelLines, ['intranet/qwen-coder', 'intranet/qwen-main']);
 
-  // 2) Chat-mode Orca discovery: `ned acp` via --internal-prepare + ACP initialize, session/new, set_config_option, session/delete
+  // 2) Chat-mode Orca discovery + orchestrator flow: `ned acp` with ORCA_* env, OPENCODE_CONFIG_DIR/AGENTS.md, and ~/.agents/skills/orchestration
+  const orcaConfigDir = path.join(root, 'orca-config-dir');
+  await mkdir(orcaConfigDir, { recursive: true });
+  await writeFile(path.join(orcaConfigDir, 'AGENTS.md'), 'ORCA_STANDING_INSTRUCTION_MARKER\n');
+
   helper = spawn(process.execPath, [cliScript, '--internal-prepare', 'acp'], {
     cwd: project,
-    env: { ...baseEnv, OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
+    env: {
+      ...baseEnv,
+      OPENCODE_CLIENT: 'acp',
+      OPENCODE_ENABLE_QUESTION_TOOL: 'false',
+      ORCA_AGENT_SESSION_ID: 'orca-chat-session-42',
+      ORCA_TERMINAL_HANDLE: 'orca-handle-42',
+      ORCA_AGENT_LAUNCH_TOKEN: 'orca-launch-token-42',
+      OPENCODE_CONFIG_DIR: orcaConfigDir,
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -535,13 +564,21 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
 
   const acpAgent = spawn(acpSpec.program, acpSpec.args, {
     cwd: acpSpec.cwd,
-    env: { ...process.env, ...acpSpec.envSet },
+    env: {
+      ...process.env,
+      ...acpSpec.envSet,
+      ORCA_AGENT_SESSION_ID: 'orca-chat-session-42',
+      ORCA_TERMINAL_HANDLE: 'orca-handle-42',
+      ORCA_AGENT_LAUNCH_TOKEN: 'orca-launch-token-42',
+      OPENCODE_CONFIG_DIR: orcaConfigDir,
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });
   agent = acpAgent;
 
   const responses = new Map<number, (msg: any) => void>();
+  const notifications: any[] = [];
   let lineBuf = '';
   let agentStderr = '';
   acpAgent.stderr.on('data', d => { agentStderr += d.toString(); });
@@ -557,6 +594,8 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
         const fn = responses.get(msg.id)!;
         responses.delete(msg.id);
         fn(msg);
+      } else if (msg.method === 'session/update') {
+        notifications.push(msg);
       }
     }
   });
@@ -587,17 +626,31 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   assert.equal(projectPrompts, 0, 'GUI selectProject must not be called during ned acp');
   assert.equal(runtime.isProjectAuthorized(project), false, 'ned acp must not pollute approved-projects.json');
 
+  // Verify the attached CLI session policy received Orca identity env vars
+  const boundPolicy = runtime.getSessionPolicy(newRes.result.sessionId);
+  assert.equal(boundPolicy?.orcaContext, true);
+  assert.equal(boundPolicy?.orcaEnv?.ORCA_AGENT_SESSION_ID, 'orca-chat-session-42');
+  assert.equal(boundPolicy?.orcaEnv?.ORCA_TERMINAL_HANDLE, 'orca-handle-42');
+  assert.equal(boundPolicy?.orcaEnv?.ORCA_AGENT_LAUNCH_TOKEN, 'orca-launch-token-42');
+
   const setModelRes = await rpc(3, 'session/set_config_option', { sessionId: newRes.result.sessionId, configId: 'model', value: 'intranet/qwen-coder' });
   assert.equal(setModelRes.error, undefined, JSON.stringify(setModelRes));
   assert.match(JSON.stringify(setModelRes.result?.configOptions ?? []), /intranet\/qwen-coder/);
 
+  // Send `/orchestration` directly; Ned must expand the Orca orchestration skill AND inject OPENCODE_CONFIG_DIR/AGENTS.md once
   const promptRes = await rpc(4, 'session/prompt', {
     sessionId: newRes.result.sessionId,
-    prompt: [{ type: 'text', text: 'hello from orca native chat' }],
+    prompt: [{ type: 'text', text: '/orchestration coordinate workers' }],
     _meta: { promptId: 'orca-p1', requestId: 'orca-p1' },
   });
   assert.equal(promptRes.error, undefined, JSON.stringify(promptRes));
   assert.equal(promptRes.result?.stopReason, 'end_turn');
+  const cmdUpdates = notifications.filter(n => n.params?.update?.sessionUpdate === 'available_commands_update');
+  const advertisedNames = new Set(cmdUpdates.flatMap(n => (n.params?.update?.availableCommands ?? []).map((c: any) => c.name)));
+  assert.ok(advertisedNames.has('orchestration'), `Expected /orchestration command in ${JSON.stringify([...advertisedNames])}`);
+  const allUpstreamPrompts = JSON.stringify(modelRequests);
+  assert.match(allUpstreamPrompts, /ORCA_ORCHESTRATION_BODY_MARKER/);
+  assert.match(allUpstreamPrompts, /ORCA_STANDING_INSTRUCTION_MARKER/);
 
   const delRes = await rpc(5, 'session/delete', { sessionId: newRes.result.sessionId });
   assert.equal(delRes.error, undefined, JSON.stringify(delRes));

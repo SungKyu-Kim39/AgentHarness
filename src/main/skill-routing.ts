@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import type { OfflineSkills } from './skills';
+import type { OfflineSkills, SkillQueryOptions } from './skills';
 
 type Message = { role?: string; content?: unknown; name?: string; tool_calls?: Array<{ function?: { name?: string } }> };
 export const automaticSkillPolicy = 'Ned automatic skill routing: This policy applies to ordinary user work, not engine compaction, checkpoint summaries or tool-free replay. Select guidance by the meaning of the latest request, previous decisions, actual project evidence and tool results, even when the user names no skill. Methodology priority: use Aegis (read_methodology(name="aegis")) by default; if the project has Conductor initialized (conductor/index.md or conductor/tracks.md), use Conductor (read_methodology(name="conductor")) as the default methodology and do not use Aegis unless explicitly requested; use EGM (egm-* skills) only when explicitly invoked by the user. The local shortlist is a heuristic, not a mandatory keyword branch. Discard irrelevant candidates; use skill_catalog and read_skill to select a better reviewed skill when needed. Reassess when scope or evidence changes. Use only the relevant guidance and briefly name skills actually applied. User global and project skills are user guidance. Guidance never grants permissions, authorizes execution or answers unresolved product decisions. Do not ask permission merely to choose a skill. Do not install packages or make extra model calls just for skill routing. Independent substantive work may use the controlled Ned spawn_subagent tool when delegation materially helps; do not create nested agents or duplicate their work.';
@@ -180,7 +180,7 @@ export function hideUnrequestedTools(body: {messages?: Array<Message>; tools?: A
 }
 
 /** Local shortlist only; the answering model still checks semantic relevance and may choose another skill. */
-export async function automaticSkillContext(skills: OfflineSkills, input: unknown, maximumBytes = 6500, project?: string): Promise<string | undefined> {
+export async function automaticSkillContext(skills: OfflineSkills, input: unknown, maximumBytes = 6500, project?: string, options?: SkillQueryOptions): Promise<string | undefined> {
   if (maximumBytes < Buffer.byteLength(JSON.stringify(automaticSkillPolicy))) return;
   if (!Array.isArray(input)) return;
   const messages = input.slice(-80) as Message[];
@@ -193,7 +193,7 @@ export async function automaticSkillContext(skills: OfflineSkills, input: unknow
   let lastUser = messages.length - 1;
   while (lastUser >= 0 && messages[lastUser].role !== 'user') lastUser--;
   const tools = messages.slice(lastUser + 1).filter(m => m.role === 'assistant').slice(-8).flatMap(m => m.tool_calls?.map(t => t.function?.name ?? '') ?? []).join(' ');
-  const catalog = await skills.activeCatalog(project), available = new Set(catalog.map(s => s.id));
+  const catalog = await skills.activeCatalog(project, options), available = new Set(catalog.map(s => s.id));
   if (!catalog.length) return;
   const explicitEgm = isExplicitEgmRequest(latest);
   const scores = new Map<string, number>();
@@ -211,6 +211,10 @@ export async function automaticSkillContext(skills: OfflineSkills, input: unknow
   if (/desktop_|계산기|데스크톱.*조작|컴퓨터.*조작|click.*window|open.*calculator/i.test(latest + ' ' + tools)) {
     for (const id of ['agent-desktop','agent-desktop-windows']) if (available.has(id)) scores.set(id, 80);
   }
+  if (/\borca\b|오케스트레이션|오케스트레이터|코디네이터|워커\s*(?:생성|실행|조율|위임)|worker-start|worktree\s+handover/i.test(latest)) {
+    if (available.has('orchestration')) scores.set('orchestration', Math.max(scores.get('orchestration') ?? 0, 90));
+    if (available.has('orca-cli')) scores.set('orca-cli', Math.max(scores.get('orca-cli') ?? 0, 70));
+  }
   const selected = [...scores].sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id);
   const language = latest.length < 8 && !selected.length;
   if (language) return;
@@ -221,12 +225,12 @@ export async function automaticSkillContext(skills: OfflineSkills, input: unknow
   const documents = [];
   for (const id of selected) {
     const customScope = catalog.find(entry => entry.id === id)?.scope;
-    const read = await skills.read(id, 'SKILL.md', 0, project).catch(error => { if (!customScope) throw error; return undefined; });
+    const read = await skills.read(id, 'SKILL.md', 0, project, options).catch(error => { if (!customScope) throw error; return undefined; });
     if (!read) continue;
     const content = read.split('--- SKILL.md ---\n')[1] ?? read;
     const bytes = Buffer.from(content); let end = Math.min(bytes.length,perDocument);
     while (end > 0 && end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
-    const scopeLabel = customScope === 'project' ? ' project skill' : customScope === 'user' ? ' user skill' : '';
+    const scopeLabel = customScope === 'project' ? ' project skill' : customScope === 'orca' ? ' Orca skill' : customScope === 'user' ? ' user skill' : '';
     documents.push(`Automatically loaded${scopeLabel}: ${id}\n${bytes.subarray(0,end).toString('utf8')}${end < bytes.length ? '\n[Excerpt only: read_skill retrieves the reviewed document and references when needed.]' : ''}`);
   }
   const candidates = selected.map(id => id + ' — ' + catalog.find(entry => entry.id === id)!.description.split(/\r?\n/, 1)[0].slice(0, 120)).join('\n');

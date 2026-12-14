@@ -137,3 +137,4 @@ ned acp
 - **세션·경로 격리**: 각 `ned` 프로세스는 고유 암호 토큰(`X-Ned-Client-Token`)을 가진 로컬 `CliRelay`를 통해 호스트에 연결됩니다. `GET /api/location`, `GET /api/session`, `POST /api/session`, `POST /api/session/:id/fork`가 모두 해당 터미널의 `cwd` 범위로 강제되어 다른 worktree의 세션에 접근할 수 없습니다.
 - **병렬 파일 편집 안전성**: `HostTools`의 파일 편집 잠금과 승인 상태가 세션·프로젝트 단위로 분리되어 있어, 터미널 B의 도구 실행이나 취소가 터미널 A의 파일 수정을 방해하지 않습니다.
 - **상태 관제 바(HUD)**: 트레이의 **상태 관제 바 표시**를 열면 Zed 세션과 병렬 실행 중인 모든 CLI 세션(`CLI` 배지 표시)의 모델 대기/생성 시간, 컨텍스트 점유율, Subagent, 수정 파일, Hook 상태를 한눈에 확인할 수 있습니다.
+- **Orca 오케스트레이터 연동 (`0.5.0 rebuild4`+)**: Orca가 기동한 세션(`ORCA_*` 환경 감지)에서는 `%USERPROFILE%\.agents\skills` 안의 `orchestration`·`orca-cli` 두 스킬만 자동으로 로드되고 `/orchestration` 슬래시 명령과 `OPENCODE_CONFIG_DIR/AGENTS.md` 상시 지침이 함께 전달됩니다. 해당 세션의 `ORCA_*` 식별 변수와 Orca CLI 실행 경로는 호출한 세션의 `run_terminal`에만 격리 주입되어 Zed GUI나 다른 터미널 세션과 섞이지 않습니다.

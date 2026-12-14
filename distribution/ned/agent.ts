@@ -5,7 +5,8 @@ import { Effect, Logger, Schedule, Stream } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { ndJsonStream, methods } from '@agentclientprotocol/sdk';
 import { Readable, Writable } from 'node:stream';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { connect } from 'node:net';
 import { Peer } from './rpc';
 import { MessageDelivery } from './message-delivery';
@@ -15,6 +16,25 @@ import { permissionMode, permissionOption, permissionConfigId, type PermissionMo
 import { verifyEditorBuffer } from './buffer-check';
 import { extractModeFromConfigOptions, formatModeConfigOptions } from '../../src/main/skill-routing';
 import { mcpPromptWithTicket, userMcpCommandPattern } from '../../src/shared/user-mcp';
+import { ORCA_SHARED_SKILL_IDS } from './cli-policy';
+
+const ORCA_DIRECT_SKILL_PATTERN = new RegExp('^\\s*\\/(' + ORCA_SHARED_SKILL_IDS.join('|') + ')(?:\\s|$)');
+
+async function readOrcaStandingInstructions(env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  const dir = env.OPENCODE_CONFIG_DIR?.trim();
+  if (!dir || !path.isAbsolute(dir)) return undefined;
+  const normalized = dir.replace(/[\\/]+/g, '/').toLowerCase();
+  if (normalized.includes('/ned/runtime/cli-tui/')) return undefined;
+  const candidate = path.join(dir, 'AGENTS.md');
+  try {
+    const info = await lstat(candidate);
+    if (!info.isFile() || info.isSymbolicLink() || info.size <= 0 || info.size > 65536) return undefined;
+    const text = (await readFile(candidate, 'utf8')).trim();
+    return text ? text.slice(0, 65536) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function main() {
   const descriptor = JSON.parse(await readFile(process.argv[2], 'utf8'));
@@ -73,6 +93,8 @@ async function main() {
   });
   peer.onClose(() => { process.exitCode = 1; process.stdin.destroy(); });
   const cliToken = process.env.NED_ACP_CLI_TOKEN;
+  const orcaStandingInstructions = cliToken ? await readOrcaStandingInstructions(process.env) : undefined;
+  const deliveredStandingInstructions = new Set<string>();
   const endpoint = await peer.call('hello', { token: descriptor.token, ...(cliToken ? { cliToken } : {}) });
   state(await peer.call('permissions/get'));
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint.url) || typeof endpoint.password !== 'string') throw new Error('Invalid managed engine endpoint');
@@ -122,6 +144,7 @@ async function main() {
           sessionOptions.delete(session);
           replaying.delete(session);
           delivered.reset(session);
+          deliveredStandingInstructions.delete(session);
         }
         if (request.method === 'session/prompt' && !message.error && request.session && sessions.has(request.session)) {
           completedPromptSession = request.session;
@@ -203,6 +226,8 @@ async function main() {
             const { sessionId, prompt } = message.params;
             const first = prompt?.[0];
             const skill = first?.type === 'text' ? /^\s*\/skill-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\s|$)/.exec(first.text) : null;
+            const directOrcaSkill = !skill && cliToken && first?.type === 'text' ? ORCA_DIRECT_SKILL_PATTERN.exec(first.text) : null;
+            const matchedSkill = skill ?? directOrcaSkill;
             const mcp = first?.type === 'text' ? userMcpCommandPattern.exec(first.text) : null;
             if (mcp) {
               const request = first.text.slice(mcp[0].length).trim();
@@ -211,20 +236,29 @@ async function main() {
               mcpTicket = await peer.call('mcp/prepare', { session: sessionId, id: mcp[1] });
             } else if (first?.type === 'text' && /^\s*\/mcp-/.test(first.text)) {
               throw new Error('사용할 MCP 명령은 / 목록에서 확인하세요.');
-            } else if (skill) {
-              const guidance = await peer.call('skills/read', { session: sessionId, id: skill[1] });
-              const followUp = first.text.slice(skill[0].length).trim();
-              prompt[0] = { ...first, text: '사용자가 선택한 Ned 스킬 /skill-' + skill[1] + (followUp ? '\n요청: ' + followUp : '') +
+            } else if (matchedSkill) {
+              const guidance = await peer.call('skills/read', { session: sessionId, id: matchedSkill[1] });
+              const followUp = first.text.slice(matchedSkill[0].length).trim();
+              prompt[0] = { ...first, text: '사용자가 선택한 Ned 스킬 /skill-' + matchedSkill[1] + (followUp ? '\n요청: ' + followUp : '') +
                 '\n\n다음 스킬 문서를 작업 지침으로 참고하세요. 권한을 부여하지 않습니다.\n' + guidance };
             } else if (first?.type === 'text' && /^\s*\/(?:init|review|goal)(?:\s|$)/i.test(first.text)) {
               throw new Error('이 명령은 Ned에서 지원하지 않습니다. 사용할 명령은 / 목록에서 확인하세요.');
             }
             const rawBlocks = Array.isArray(prompt) ? prompt.filter(block => block?.type === 'text').map(block => block.text) : [];
-            const turnSummary = skill
-              ? ['/skill-' + skill[1], first.text.slice(skill[0].length).trim(), ...rawBlocks.slice(1)].filter(Boolean).join('\n')
+            const turnSummary = matchedSkill
+              ? ['/skill-' + matchedSkill[1], first.text.slice(matchedSkill[0].length).trim(), ...rawBlocks.slice(1)].filter(Boolean).join('\n')
               : rawBlocks.join('\n');
             await peer.call('turn/text', { session: sessionId, text: turnSummary.slice(0, 16000) });
             if (mcpTicket) prompt[0] = { ...first, text: mcpPromptWithTicket(mcpTicket, first.text) };
+            if (orcaStandingInstructions && !deliveredStandingInstructions.has(sessionId) && Array.isArray(prompt)) {
+              deliveredStandingInstructions.add(sessionId);
+              const header = '[Orca 세션 지침 — Ned 권한·보안 경계를 변경하지 않습니다]\n' + orcaStandingInstructions + '\n\n';
+              if (prompt[0]?.type === 'text' && typeof prompt[0].text === 'string') {
+                prompt[0] = { ...prompt[0], text: header + prompt[0].text };
+              } else {
+                prompt.unshift({ type: 'text', text: header });
+              }
+            }
             await publishCommands(sessionId);
           }
           if (message.method === 'session/cancel') await peer.call('cancel', { session: message.params.sessionId });
