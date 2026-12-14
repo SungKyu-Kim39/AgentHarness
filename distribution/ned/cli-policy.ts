@@ -4,7 +4,7 @@ import type { PermissionMode } from './permission-policy';
 export const ORCA_SHARED_SKILL_IDS = ['orchestration', 'orca-cli'] as const;
 
 export interface SessionExecutionPolicy {
-  origin: 'zed' | 'cli';
+  origin: 'zed' | 'cli' | 'acp';
   clientId?: string;
   projectName?: string;
   permissionMode?: PermissionMode;
@@ -20,7 +20,7 @@ export interface SessionExecutionPolicy {
 export interface CliAttachParams {
   cwd: string;
   pid: number;
-  clientKind: 'tui' | 'run';
+  clientKind: 'tui' | 'run' | 'acp';
   permissionOverride?: PermissionMode;
   readOnly?: boolean;
   disableSubagents?: boolean;
@@ -45,13 +45,13 @@ export interface CliClientContext {
   clientToken: string;
   cwd: string;
   pid: number;
-  clientKind: 'tui' | 'run';
+  clientKind: 'tui' | 'run' | 'acp';
   policy: SessionExecutionPolicy;
   sessions: Set<string>;
 }
 
 export interface CliHostStatus {
-  mode: 'gui' | 'headless';
+  mode: 'tray' | 'gui' | 'headless';
   version: string;
   editorRunning: boolean;
   cliPeers: number;

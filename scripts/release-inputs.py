@@ -43,6 +43,9 @@ if __name__ == '__main__':
     for item in agent_desktop['artifacts']:
         if item.get('platform') in (None, 'windows-x64'):
             fetch(item['url'], ROOT / '.cache/agent-desktop' / item['file'], item['sha256'])
-    zed = json.loads((ROOT / 'ned-runtime-lock.json').read_text())
-    zed_linux = next(a for a in zed['artifacts'] if a['file'] == 'zed-linux-x86_64.tar.gz')
-    fetch(zed_linux['url'], ROOT / '.cache/ned/archives' / zed_linux['file'], zed_linux['sha256'], zed_linux['bytes'])
+    pkg_version = json.loads((ROOT / 'package.json').read_text())['version']
+    minor = int(pkg_version.split('.')[1])
+    if minor < 6:
+        zed = json.loads((ROOT / 'ned-runtime-lock.json').read_text())
+        zed_linux = next(a for a in zed['artifacts'] if a['file'] == 'zed-linux-x86_64.tar.gz')
+        fetch(zed_linux['url'], ROOT / '.cache/ned/archives' / zed_linux['file'], zed_linux['sha256'], zed_linux['bytes'])

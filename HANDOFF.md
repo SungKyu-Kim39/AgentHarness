@@ -1,6 +1,8 @@
 # Ned 개발 인계
 
-새 PC나 Codex 세션에서 개발을 이어갈 때 확인할 정보입니다. 최신 사전 릴리스는 **Ned 0.5.0 rebuild4**입니다. Zed, 전용 OpenCode 엔진, Aegis·Conductor·OpenViking과 개발 도구를 한 번에 설치해 사내 모델로 사용하는 폐쇄망 환경을 목표로 합니다.
+새 PC나 Codex 세션에서 개발을 이어갈 때 확인할 정보입니다. 최신 사전 릴리스는 **Ned 0.5.0 rebuild4**입니다. 내장 Zed 없이 전용 OpenCode 엔진, 네이티브 CLI/ACP, Aegis·Conductor·OpenViking과 개발 도구를 한 번에 설치해 사내 모델로 사용하는 폐쇄망 순수 로컬 AI 하네스를 목표로 합니다.
+
+<!-- current-release -->
 
 ## 0.5.0 rebuild4 배포 기준
 

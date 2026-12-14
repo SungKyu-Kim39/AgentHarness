@@ -207,7 +207,7 @@ FunctionEnd
     !insertmacro NedCheckUnlocked "$INSTDIR\resources\runtime\windows-x64\agent-desktop\agent-desktop.exe"
   ${EndIf}
   ${If} $5 == "locked"
-    MessageBox MB_OK|MB_ICONSTOP "Ned 또는 편집기가 실행 중입니다. Zed 편집기, 열려 있는 Ned CLI 터미널(또는 ned host stop), 시스템 트레이의 Ned를 모두 종료한 뒤 ${ACTION_TEXT}를 다시 실행하세요. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Ned가 실행 중입니다. 열려 있는 Ned CLI/ACP 세션(또는 ned host stop), 시스템 트레이의 Ned(이전 버전의 내장 Zed 포함)를 모두 종료한 뒤 ${ACTION_TEXT}를 다시 실행하세요. 기존 파일과 사용자 데이터는 보존했습니다." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
@@ -409,8 +409,8 @@ Section "Ned"
   IfFileExists "$INSTDIR\Ned.exe" 0 install_failed
   IfFileExists "$INSTDIR\bin\ned.exe" 0 install_failed
   IfFileExists "$INSTDIR\resources\ned\cli.cjs" 0 install_failed
-  IfFileExists "$INSTDIR\resources\zed\Zed.exe" 0 install_failed
-  IfFileExists "$INSTDIR\resources\zed\bin\zed.exe" 0 install_failed
+  IfFileExists "$INSTDIR\resources\ned\agent.cjs" 0 install_failed
+  IfFileExists "$INSTDIR\resources\opencode-cli.exe" 0 install_failed
   IfFileExists "$INSTDIR\resources\app.asar" 0 install_failed
   IfFileExists "$INSTDIR\resources\runtime\windows-x64\openviking\python\Lib\urllib\parse.py" 0 install_failed
   IfFileExists "$INSTDIR\resources\runtime\windows-x64\openviking\python\Lib\site-packages\win32\lib\pywin32_bootstrap.py" 0 install_failed

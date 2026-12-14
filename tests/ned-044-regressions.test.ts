@@ -255,7 +255,7 @@ test('0.4.4-rebuild1 P2: concurrent AgentOwner bind allows only one editor peer 
   const rejected = results.filter((r): r is { status: 'rejected'; reason: any } => r.status === 'rejected');
   assert.equal(fulfilled.length, 1);
   assert.equal(rejected.length, 1);
-  assert.match(rejected[0].reason?.message ?? String(rejected[0].reason), /다른 편집기에서 사용 중인 세션/);
+  assert.match(rejected[0].reason?.message ?? String(rejected[0].reason), /다른 (?:편집기|클라이언트)에서 사용 중인 세션/);
   assert.equal(activateEntered, 1);
 
   const winner = results[0].status === 'fulfilled' ? peerA : peerB;

@@ -149,11 +149,11 @@ function renderSessionRow(item, single) {
   dot.className = 'dot sm ' + phase;
   left.append(dot);
 
-  if (item.origin === 'cli') {
-    const cliChip = document.createElement('span');
-    cliChip.className = 'chip cli';
-    cliChip.textContent = 'CLI';
-    left.append(cliChip);
+  if (item.origin === 'cli' || item.origin === 'acp') {
+    const originChip = document.createElement('span');
+    originChip.className = 'chip ' + (item.origin === 'acp' ? 'plan' : 'cli');
+    originChip.textContent = item.origin === 'acp' ? 'ACP' : 'CLI';
+    left.append(originChip);
   }
 
   const proj = document.createElement('span');

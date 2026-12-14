@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HostLifecycle } from '../distribution/ned/host-lifecycle';
 
-test('HostLifecycle shuts down idle headless host after grace timer and cancels on CLI attach', async () => {
+test('HostLifecycle shuts down idle headless host after grace timer and cancels on CLI/ACP attach', async () => {
   let shutdowns = 0;
   const lc = new HostLifecycle('headless', {
     graceMs: 60,
@@ -10,9 +10,11 @@ test('HostLifecycle shuts down idle headless host after grace timer and cancels 
   });
 
   lc.armInitialHeadlessIdle();
+  assert.equal(lc.state().mode, 'headless');
+  assert.equal(lc.state().pinned, false);
   assert.equal(lc.state().graceActive, true);
 
-  // CLI peer connects before grace expires -> cancels shutdown
+  // CLI/ACP peer connects before grace expires -> cancels shutdown
   lc.onCliPeersChanged(1);
   assert.equal(lc.state().graceActive, false);
   assert.equal(lc.canStopImmediately().ok, false);
@@ -20,7 +22,7 @@ test('HostLifecycle shuts down idle headless host after grace timer and cancels 
   await new Promise(r => setTimeout(r, 90));
   assert.equal(shutdowns, 0);
 
-  // Last CLI peer detaches -> arms grace timer
+  // Last peer detaches -> arms grace timer
   lc.onCliPeersChanged(0);
   assert.equal(lc.state().graceActive, true);
   assert.equal(lc.canStopImmediately().ok, true);
@@ -30,37 +32,34 @@ test('HostLifecycle shuts down idle headless host after grace timer and cancels 
   lc.dispose();
 });
 
-test('HostLifecycle keeps host alive in headless mode when Zed closes with active CLI peers', async () => {
+test('HostLifecycle keeps user-pinned tray host alive at zero clients and supports promotion from headless', async () => {
   let shutdowns = 0;
-  const lc = new HostLifecycle('gui', {
+  const lc = new HostLifecycle('headless', {
     graceMs: 50,
     onIdleShutdown: () => { shutdowns++; },
   });
 
-  lc.onEditorStarted();
-  lc.onCliPeersChanged(2);
-  assert.equal(lc.state().mode, 'gui');
-  assert.equal(lc.state().editorRunning, true);
+  lc.armInitialHeadlessIdle();
+  assert.equal(lc.state().graceActive, true);
 
-  // Closing Zed while CLI peers exist transitions to headless instead of shutting down
-  assert.equal(lc.onEditorClosed(), 'keep-headless');
-  assert.equal(lc.state().mode, 'headless');
-  assert.equal(lc.state().editorRunning, false);
+  // User clicks Ned shortcut -> promotes to pinned tray mode and cancels idle timer
+  lc.promoteToTray();
+  assert.equal(lc.state().mode, 'tray');
+  assert.equal(lc.state().pinned, true);
   assert.equal(lc.state().graceActive, false);
+  assert.equal(lc.canStopImmediately().ok, true);
 
   await new Promise(r => setTimeout(r, 80));
   assert.equal(shutdowns, 0);
 
-  // Promoting back to GUI works cleanly
-  lc.onEditorStarted();
-  assert.equal(lc.state().mode, 'gui');
+  // Clients connect and later disconnect -> pinned tray host remains resident (no idle shutdown)
+  lc.onCliPeersChanged(2);
   assert.equal(lc.canStopImmediately().ok, false);
-
-  // All CLI peers leave while Zed is open -> no idle shutdown
   lc.onCliPeersChanged(0);
   assert.equal(lc.state().graceActive, false);
+  assert.equal(lc.canStopImmediately().ok, true);
 
-  // Closing Zed with 0 CLI peers shuts down immediately
-  assert.equal(lc.onEditorClosed(), 'shutdown-now');
+  await new Promise(r => setTimeout(r, 80));
+  assert.equal(shutdowns, 0);
   lc.dispose();
 });

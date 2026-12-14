@@ -395,10 +395,11 @@ export class NativeRuntime {
   getSessionPolicy(session: string): SessionExecutionPolicy | undefined {
     return this.sessionPolicies.get(session);
   }
-  bindCliSession(session: string, client: CliClientContext, mode?: string) {
+  bindCliSession(session: string, client: CliClientContext, mode?: string, project?: string) {
     client.sessions.add(session);
-    this.sessionPolicies.set(session, client.policy);
-    this.onSessionActivated(session, client.cwd, mode);
+    const resolvedProject = project ?? client.cwd;
+    this.sessionPolicies.set(session, { ...client.policy, projectName: path.basename(resolvedProject) });
+    this.onSessionActivated(session, resolvedProject, mode);
     if (client.policy.disableMemory) {
       void this.memory?.stopSessionMemory(session).catch(() => {});
     }
@@ -406,7 +407,7 @@ export class NativeRuntime {
   cliClientCount() { return this.cliClientsById.size; }
   cliSessionCount() {
     let count = 0;
-    for (const policy of this.sessionPolicies.values()) if (policy.origin === 'cli') count++;
+    for (const policy of this.sessionPolicies.values()) if (policy.origin === 'cli' || policy.origin === 'acp') count++;
     return count;
   }
   listCliModels() {
@@ -425,14 +426,18 @@ export class NativeRuntime {
   status() { return { models: this.models.map(m => ({ name: m.name, id: m.id })), knowledge: this.knowledge?.state(), memory: this.memory?.policy(), incompleteBatches: this.incompleteBatchCount }; }
   hudSnapshot(): HudSnapshot {
     const subagentsByParent = this.subagents?.summaryByParent() ?? {};
-    const sessions = [...this.attachedProjects.entries()].map(([id, project]) => ({
-      id,
-      project,
-      mode: this.currentSessionMode(id),
-      origin: this.sessionPolicies.get(id)?.origin === 'cli' ? ('cli' as const) : ('zed' as const),
-      hooksConfigured: this.tools?.hasConfiguredHooks(project) ?? false,
-      subagents: subagentsByParent[id] ?? { running: 0, queued: 0, unconfirmed: 0 },
-    }));
+    const sessions = [...this.attachedProjects.entries()].map(([id, project]) => {
+      const policyOrigin = this.sessionPolicies.get(id)?.origin;
+      const origin = policyOrigin === 'acp' ? ('acp' as const) : policyOrigin === 'cli' ? ('cli' as const) : ('zed' as const);
+      return {
+        id,
+        project,
+        mode: this.currentSessionMode(id),
+        origin,
+        hooksConfigured: this.tools?.hasConfiguredHooks(project) ?? false,
+        subagents: subagentsByParent[id] ?? { running: 0, queued: 0, unconfirmed: 0 },
+      };
+    });
     const activeId = sessions.at(-1)?.id;
     const activeProject = activeId ? this.attachedProjects.get(activeId) : undefined;
     const activeMode = activeId ? this.currentSessionMode(activeId) : undefined;

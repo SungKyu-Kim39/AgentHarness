@@ -14,8 +14,8 @@ import { brandEditor, verifyEditorIcon } from './ned-editor-branding.mjs';
 import { verifyBundledHost, verifyUserMcpPreload, verifyHudPreload, verifyBundledCli } from './ned-host-smoke.mjs';
 import { prepareRelease, refreshReleaseHost } from './ned-release.mjs';
 import {nedSigning} from './ned-signing.mjs';
-import {installSourceEditor,verifySourceEditor} from './ned-source-editor.mjs';
-import {isCliVersion,isReleaseVersion,isGhidraVersion,isModernVersion,isNoSeedVersion,isActionsTransportVersion,isWorkspaceToolsVersion,isValidRevision} from './release-policy.mjs';
+import {installSourceEditor,verifySourceEditor,installSourceCliAssets,verifySourceCliAssets} from './ned-source-editor.mjs';
+import {isCliVersion,isHarnessOnlyVersion,isReleaseVersion,isGhidraVersion,isModernVersion,isNoSeedVersion,isActionsTransportVersion,isWorkspaceToolsVersion,isValidRevision} from './release-policy.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const json = async p => JSON.parse(await readFile(p, 'utf8'));
 const version = (await json(path.join(root,'package.json'))).version;
@@ -35,7 +35,8 @@ const ghidraRelease = isGhidraVersion(version);
 const modernRelease = isModernVersion(version);
 const workspaceToolsRelease = isWorkspaceToolsVersion(version);
 const cliRelease = isCliVersion(version);
-const sourceEditorRelease = (version==='0.3.8'&&revision==='rebuild1') || modernRelease;
+const harnessOnly = isHarnessOnlyVersion(version);
+const sourceEditorRelease = !harnessOnly && ((version==='0.3.8'&&revision==='rebuild1') || modernRelease);
 if(['0.3.7','0.3.8','0.3.12','0.3.13','0.3.14','0.3.15','0.3.16'].includes(version) && !revision && ['release','package','bundle'].includes(mode))throw new Error('Published release artifacts are immutable; use NED_BUILD_REVISION=rebuild1 for the reviewed runtime update');
 const verifierCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 const buildCommit=process.env.NED_REBUILT_SOURCE_COMMIT ?? verifierCommit;
@@ -169,7 +170,7 @@ async function audit() {
   await rm(extracted,{recursive:true,force:true});await mkdir(extracted,{recursive:true});
   try {
     const seven=await getPath7za();run(seven,['t',installer]);
-    const compared=['Ned.exe','resources/app.asar','resources/ned/agent.cjs','resources/ned/icon.ico','resources/zed/Zed.exe','resources/ned/editor-branding.json',...(cliRelease?['bin/ned.exe','resources/ned/cli.cjs','resources/opencode-cli.exe']:[])];
+    const compared=['Ned.exe','resources/app.asar','resources/ned/agent.cjs','resources/ned/icon.ico',...(harnessOnly?[]:['resources/zed/Zed.exe','resources/ned/editor-branding.json']),...(cliRelease?['bin/ned.exe','resources/ned/cli.cjs','resources/opencode-cli.exe']:[])];
     const checkpointFile=path.join(cache,'installer-audit-checkpoint-'+artifactVersion+'.json');
     const installerSha256=await fileHash(installer);
     let payloadHashes, completePayload;
@@ -195,17 +196,26 @@ async function audit() {
     const cliModuleSmoke=cliRelease?verifyBundledCli(await readFile(path.join(resources,'ned/cli.cjs'))):undefined;
     for(const file of compared)
       if(await fileHash(path.join(extracted,file))!==payloadHashes[file]) throw new Error('Installer bytes differ: '+file);
-    const editorBranding=await json(path.join(resources,'ned/editor-branding.json'));
-    if(editorBranding.modifiedSha256!==await fileHash(path.join(resources,'zed/Zed.exe')))throw new Error('Managed editor branding hash mismatch');
-    if (!editorBranding.vendorOriginal) verifyEditorIcon(await readFile(path.join(resources,'zed/Zed.exe')),await readFile(path.join(root,'assets/ned-icon.ico')));
-    if (signing) { signing.verify(installer); signing.verify(path.join(extracted,'Ned.exe')); signing.verify(path.join(extracted,'Uninstall Ned.exe')); if (!editorBranding.vendorOriginal) signing.verify(path.join(resources,'zed/Zed.exe')); }
-    const sourceEditor=!editorBranding.vendorOriginal && sourceEditorRelease?await verifySourceEditor(root,resources):undefined;
+    let editorBranding, sourceEditor, sourceCli;
+    if (harnessOnly) {
+      for (const removed of ['zed', 'ned/editor-branding.json', 'ned/locks/zed.json', 'ned/sources', 'ned/licenses/Zed-GPL.txt', 'ned/licenses/Zed-Apache.txt', 'ned/licenses/Zed-Cargo.lock', 'ned/licenses/Zed-third-party.md']) {
+        if (await exists(path.join(resources, removed))) throw new Error('Removed bundled Zed artifact still in harness-only installer: ' + removed);
+      }
+      if (signing) { signing.verify(installer); signing.verify(path.join(extracted,'Ned.exe')); signing.verify(path.join(extracted,'Uninstall Ned.exe')); }
+      sourceCli = await verifySourceCliAssets(root, resources);
+    } else {
+      editorBranding=await json(path.join(resources,'ned/editor-branding.json'));
+      if(editorBranding.modifiedSha256!==await fileHash(path.join(resources,'zed/Zed.exe')))throw new Error('Managed editor branding hash mismatch');
+      if (!editorBranding.vendorOriginal) verifyEditorIcon(await readFile(path.join(resources,'zed/Zed.exe')),await readFile(path.join(root,'assets/ned-icon.ico')));
+      if (signing) { signing.verify(installer); signing.verify(path.join(extracted,'Ned.exe')); signing.verify(path.join(extracted,'Uninstall Ned.exe')); if (!editorBranding.vendorOriginal) signing.verify(path.join(resources,'zed/Zed.exe')); }
+      sourceEditor=!editorBranding.vendorOriginal && sourceEditorRelease?await verifySourceEditor(root,resources):undefined;
+    }
     if(modernRelease)for(const file of ['egm-lock.json','studio-assets-lock.json',...(workspaceToolsRelease?['workspace-tools-lock.json','workspace-tools-node-lock.json']:[])])if(await fileHash(path.join(root,file))!==await fileHash(path.join(resources,'ned/locks',file)))throw Error('Installed feature lock mismatch: '+file);
-    if(modernRelease)for(const [src,dst]of [['agent-desktop-lock.json','agent-desktop.json'],['ned-runtime-lock.json','zed.json'],['ned-acp-lock.json','acp.json'],['electron-runtime-lock.json','electron.json'],['desktop-runtime-lock.json','opencode.json']])if(await fileHash(path.join(root,src))!==await fileHash(path.join(resources,'ned/locks',dst)))throw Error('Installed runtime lock mismatch: '+dst);
+    if(modernRelease)for(const [src,dst]of [['agent-desktop-lock.json','agent-desktop.json'],...(harnessOnly?[]:[['ned-runtime-lock.json','zed.json']]),['ned-acp-lock.json','acp.json'],['electron-runtime-lock.json','electron.json'],['desktop-runtime-lock.json','opencode.json']])if(await fileHash(path.join(root,src))!==await fileHash(path.join(resources,'ned/locks',dst)))throw Error('Installed runtime lock mismatch: '+dst);
     if(isNoSeedVersion(version))for(const file of ['skill-seed','personal-pack-recovery.py'])
       if(await exists(path.join(resources,'ned',file)))throw Error('Removed OpenViking resource still in installer: '+file);
     let astryx;
-    if(sourceEditorRelease){
+    if(sourceEditorRelease || harnessOnly){
       const lock=await json(path.join(root,'astryx-offline-lock.json'));
       if(await fileHash(path.join(resources,'ned/astryx',lock.archive.name))!==lock.archive.sha256||await fileHash(path.join(resources,'ned/astryx/astryx-offline-lock.json'))!==await fileHash(path.join(root,'astryx-offline-lock.json')))throw Error('Installed Astryx assets differ from the reviewed lock');
       astryx={version:lock.version,archive:lock.archive,referenceCount:lock.referenceCount,upstreamCliExecuted:false};
@@ -233,7 +243,7 @@ async function audit() {
       await writeFile(path.join(output,'payload-manifest.json'),bytes);
       payloadComparison={files:Object.keys(actual).length,allStagedBytesVerified:true,manifestSha256:createHash('sha256').update(bytes).digest('hex'),generatedInstallerFiles};
     }
-    const report={auditSourceCommit:verifierCommit,buildRevision:revision||undefined,runtimeOptimization,payloadComparison,sourceCommit:buildCommit,schemaVersion:1,product:'Ned',version,verifiedFrom:'installer-archive',os:process.platform,createdAt:new Date().toISOString(),installer:{name:path.basename(installer),bytes:(await stat(installer)).size,sha256:await fileHash(installer)},paths,components,editorBranding,sourceEditor,astryx,hostModuleSmoke,userMcpPreloadSmoke,hudPreloadSmoke,...(cliModuleSmoke?{cliModuleSmoke}:{}),windowsAcceptance:false};
+    const report={auditSourceCommit:verifierCommit,buildRevision:revision||undefined,runtimeOptimization,payloadComparison,sourceCommit:buildCommit,schemaVersion:1,product:'Ned',version,verifiedFrom:'installer-archive',os:process.platform,createdAt:new Date().toISOString(),installer:{name:path.basename(installer),bytes:(await stat(installer)).size,sha256:await fileHash(installer)},paths,components,...(harnessOnly?{harnessOnly:true,sourceCli}:{editorBranding,sourceEditor}),astryx,hostModuleSmoke,userMcpPreloadSmoke,hudPreloadSmoke,...(cliModuleSmoke?{cliModuleSmoke}:{}),windowsAcceptance:false};
     await writeFile(path.join(output,'installer-audit.json'),JSON.stringify(report,null,2)+'\n');return report;
   } finally {await rm(extracted,{recursive:true,force:true});}
 }
@@ -267,24 +277,26 @@ async function bundle() {
   if(ghidraRelease)for(const item of (await json(path.join(root,'ghidra-runtime-lock.json'))).artifacts.filter(a=>a.kind.endsWith('-source'))){
     const file=path.join(root,'.cache/ghidra',item.file);if(await fileHash(file)!==item.sha256)throw Error('Ghidra/JDK corresponding source hash mismatch');await cp(file,path.join(stage,'source',item.file));
   }
-  if(sourceEditorRelease){
-    await cp(path.join(root,'docs/zed-native-agent.md'),path.join(stage,'ZED_NATIVE_AGENT.md'));
+  if(sourceEditorRelease || harnessOnly){
+    if(!harnessOnly)await cp(path.join(root,'docs/zed-native-agent.md'),path.join(stage,'ZED_NATIVE_AGENT.md'));
     await cp(path.join(root,'docs/subagents.md'),path.join(stage,'SUBAGENTS.md'));
-    if(modernRelease)for(const file of ['egm.md','zed-history-import.md','changes-'+version+'.md'])await cp(await releaseDoc(file),path.join(stage,file));
+    if(modernRelease)for(const file of ['egm.md',...(harnessOnly?[]:['zed-history-import.md']),'changes-'+version+'.md'])await cp(await releaseDoc(file),path.join(stage,file));
     await cp(path.join(root,'docs/astryx.md'),path.join(stage,'ASTRYX.md'));
     await mkdir(path.join(stage,'astryx'),{recursive:true});
     const astryx=await json(path.join(root,'astryx-offline-lock.json'));
     const kit=path.join(root,'downloads/astryx',astryx.archive.name);if(await fileHash(kit)!==astryx.archive.sha256)throw Error('Astryx kit hash mismatch');
     await cp(kit,path.join(stage,'astryx',astryx.archive.name));
-    if (report.editorBranding?.vendorOriginal) {
-      const lock = await json(path.join(root,'ned-runtime-lock.json'));
-      const original = lock.artifacts.find(item => item.file === 'zed-source-v1.31.0.tar.gz');
-      const archive = path.join(cache,'archives',original.file);
-      if (await fileHash(archive) !== original.sha256) throw Error('Vendor corresponding source hash mismatch');
-      await cp(archive,path.join(stage,'source',original.file));
-    } else {
-      const editor=await editorVersion(root,{forRelease:true});
-      await cp(path.join(root,'downloads/editor',editor.archive),path.join(stage,'source',editor.archive));
+    if (!harnessOnly) {
+      if (report.editorBranding?.vendorOriginal) {
+        const lock = await json(path.join(root,'ned-runtime-lock.json'));
+        const original = lock.artifacts.find(item => item.file === 'zed-source-v1.31.0.tar.gz');
+        const archive = path.join(cache,'archives',original.file);
+        if (await fileHash(archive) !== original.sha256) throw Error('Vendor corresponding source hash mismatch');
+        await cp(archive,path.join(stage,'source',original.file));
+      } else {
+        const editor=await editorVersion(root,{forRelease:true});
+        await cp(path.join(root,'downloads/editor',editor.archive),path.join(stage,'source',editor.archive));
+      }
     }
   }
   if(isActionsTransportVersion(version)) for(const file of ['knowledge-notes.md','changes-'+version+'.md']) await cp(await releaseDoc(file),path.join(stage,file));
@@ -313,7 +325,9 @@ else if(mode==='release') {
   await prepareRelease(root,cache,staged,version,seven);
   await refreshReleaseHost(root,cache,staged,version,buildCommit);
   const editorRecord = path.join(staged,'resources/ned/editor-branding.json');
-  if (vendorEditor) {
+  if (harnessOnly) {
+    await installSourceCliAssets(root,staged);
+  } else if (vendorEditor) {
     const payload = await prepareZed(), destination = path.join(staged,'resources/zed');
     await rm(destination,{recursive:true,force:true}); await cp(payload,destination,{recursive:true});
     await cp(path.join(cache,'editor-branding.json'),editorRecord);
@@ -323,7 +337,7 @@ else if(mode==='release') {
   await stamp();
   if (signing) {
     signing.sign(path.join(staged,'Ned.exe'));
-    if (!vendorEditor) {
+    if (!harnessOnly && !vendorEditor) {
       const editor = path.join(staged,'resources/zed/Zed.exe');
       signing.sign(editor);
       const record = await json(editorRecord);

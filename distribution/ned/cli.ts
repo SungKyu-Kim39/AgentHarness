@@ -17,7 +17,7 @@ declare const NED_CLI_ENTRY: boolean | undefined;
 const SPEC_PREFIX = 'NED_CLI_SPEC:';
 
 function currentVersion(): string {
-  return typeof NED_VERSION === 'string' ? NED_VERSION : '0.5.0';
+  return typeof NED_VERSION === 'string' ? NED_VERSION : '0.6.0';
 }
 
 function currentEngineVersion(): string {
@@ -204,11 +204,11 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
     try {
       if (cmd.action === 'status') {
         const st = await peer.call('cli/status', {}, AbortSignal.timeout(5000)) as CliHostStatus;
+        const modeLabel = st.mode === 'tray' || st.mode === 'gui' ? '트레이 상주' : '백그라운드 자동 관리';
         return finishExit(0, [
-          `Ned 호스트 상태: 실행 중 (${st.mode === 'gui' ? 'GUI' : 'Headless'})`,
+          `Ned 호스트 상태: 실행 중 (${modeLabel})`,
           `버전: ${st.version}`,
-          `Zed 편집기: ${st.editorRunning ? '실행 중' : '미실행'}`,
-          `연결된 CLI 터미널: ${st.cliPeers}개 (활성 CLI 세션 ${st.cliSessions}개)`,
+          `연결된 CLI/ACP 클라이언트: ${st.cliPeers}개 (활성 세션 ${st.cliSessions}개)`,
           `전역 권한 모드: ${st.permissionMode}`,
           `OpenViking 지식: ${st.knowledgeStatus} (자동 기억 ${st.memoryEnabled ? '켜짐' : '꺼짐'})`,
         ].join('\n') + '\n');
@@ -217,7 +217,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
       if (!stopResult.stopped) {
         return finishExit(1, undefined, (stopResult.message ?? 'Ned 호스트를 종료할 수 없습니다.') + '\n');
       }
-      return finishExit(0, 'Ned 백그라운드 호스트 종료를 요청했습니다.\n');
+      return finishExit(0, 'Ned 호스트 종료를 요청했습니다.\n');
     } finally {
       peer.close();
     }
@@ -276,7 +276,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
       const attachWith = (cwd: string) => peer.call('cli/attach', {
         cwd,
         pid: process.pid,
-        clientKind: 'tui',
+        clientKind: 'acp',
         ...(cmd.permissionOverride ? { permissionOverride: cmd.permissionOverride } : {}),
         readOnly: cmd.readOnly,
         disableSubagents: cmd.disableSubagents,

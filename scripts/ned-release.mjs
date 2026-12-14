@@ -7,7 +7,7 @@ import { createPackage } from '@electron/asar';
 import { fileHash,verifyManifest } from './installer-audit.mjs';
 import { verifyBundledHost, verifyBundledCli } from './ned-host-smoke.mjs';
 import { updateReleaseLauncher, updateReleaseMcpNodeWorker, updateReleaseSupervisor } from './release-supervisor.mjs';
-import { isCliVersion, isReleaseVersion, isGhidraVersion, isModernVersion, isWorkspaceToolsVersion } from './release-policy.mjs';
+import { isCliVersion, isHarnessOnlyVersion, isReleaseVersion, isGhidraVersion, isModernVersion, isWorkspaceToolsVersion } from './release-policy.mjs';
 
 const json=async file=>JSON.parse(await readFile(file,'utf8'));
 const exists=file=>access(file).then(()=>true,()=>false);
@@ -95,6 +95,13 @@ export async function prepareRelease(root,cache,staged,version,seven,record=fals
  await rm(staged,{recursive:true,force:true});await mkdir(staged,{recursive:true});
  execFileSync(seven,['x','-y','-o'+staged,installer],{stdio:'ignore'});
  await rm(path.join(staged,'$PLUGINSDIR'),{recursive:true,force:true});await rm(path.join(staged,'Uninstall Ned.exe'),{force:true});
+ if(isHarnessOnlyVersion(version)){
+  await rm(path.join(staged,'resources/zed'),{recursive:true,force:true});
+  await rm(path.join(staged,'resources/ned/editor-branding.json'),{force:true});
+  await rm(path.join(staged,'resources/ned/locks/zed.json'),{force:true});
+  await rm(path.join(staged,'resources/ned/sources'),{recursive:true,force:true});
+  for(const lic of ['Zed-GPL.txt','Zed-Apache.txt','Zed-Cargo.lock','Zed-third-party.md'])await rm(path.join(staged,'resources/ned/licenses',lic),{force:true});
+ }
  for(const name of ['openviking','mcp','rea','agent-desktop'])await verifyManifest(path.join(staged,'resources/runtime/windows-x64',name),components[name],name==='mcp');
  await overlayElectron(root,cache,staged,seven);
  await overlayAgentDesktop(root,staged);
@@ -122,6 +129,7 @@ export async function prepareRelease(root,cache,staged,version,seven,record=fals
 }
 
 export async function refreshReleaseHost(root,cache,staged,version,sourceCommit) {
+ const harnessOnly=isHarnessOnlyVersion(version);
  const changes=execFileSync('git',['diff','HEAD','--name-only','--','src','distribution','scripts','package.json','package-lock.json','skills-lock.json','reviewed-skills-lock.json','release-runtime-lock.json','python-runtime-lock.json','openviking-upgrade-lock.json','ghidra-runtime-lock.json','workspace-tools-lock.json','workspace-tools-node-lock.json','electron-runtime-lock.json','desktop-runtime-lock.json','agent-desktop-lock.json','upstream-lock.json','ned-acp-lock.json','ned-runtime-lock.json','ned-editor-source-lock.json','egm-lock.json','studio-assets-lock.json','vendor/skills'],{cwd:root,encoding:'utf8'}).trim();
  if(changes)throw Error('Commit reviewed executable and bundle inputs before release build: '+changes);
  execFileSync(process.execPath,[path.join(root,'scripts/prepare-acp.mjs')],{cwd:root,stdio:'inherit'});
@@ -139,6 +147,13 @@ export async function refreshReleaseHost(root,cache,staged,version,sourceCommit)
   await cp(path.join(cache,'app/cli.cjs'),path.join(resources,'cli.cjs'));
   cliSmoke=verifyBundledCli(await readFile(path.join(resources,'cli.cjs')));
  }
+ if(harnessOnly){
+  await rm(path.join(staged,'resources/zed'),{recursive:true,force:true});
+  await rm(path.join(resources,'editor-branding.json'),{force:true});
+  await rm(path.join(resources,'locks/zed.json'),{force:true});
+  await rm(path.join(resources,'sources'),{recursive:true,force:true});
+  for(const lic of ['Zed-GPL.txt','Zed-Apache.txt','Zed-Cargo.lock','Zed-third-party.md'])await rm(path.join(resources,'licenses',lic),{force:true});
+ }
  await cp(path.join(cache,'app/ACP-THIRD-PARTY-NOTICES.txt'),path.join(resources,'licenses/ACP-THIRD-PARTY-NOTICES.txt'));
  await cp(path.join(root,'.cache/opencode/source/LICENSE'),path.join(resources,'licenses/OpenCode-MIT.txt'));
  await rm(path.join(resources,'skills'),{recursive:true,force:true});await cp(path.join(root,'vendor/skills'),path.join(resources,'skills'),{recursive:true});
@@ -153,14 +168,14 @@ export async function refreshReleaseHost(root,cache,staged,version,sourceCommit)
   await mkdir(path.join(resources,'astryx'),{recursive:true});
   await cp(archive,path.join(resources,'astryx',astryx.archive.name));
   await cp(astryxFile,path.join(resources,'astryx/astryx-offline-lock.json'));
-  for(const file of ['astryx.md','zed-native-agent.md','subagents.md',...(isModernVersion(version)?['egm.md','zed-history-import.md','changes-'+version+'.md','validation-'+version+'.md']:[])])await cp(path.join(root,'docs',file),path.join(resources,file));
+  for(const file of ['astryx.md',...(harnessOnly?[]:['zed-native-agent.md']),'subagents.md',...(isModernVersion(version)?['egm.md',...(harnessOnly?[]:['zed-history-import.md']),'changes-'+version+'.md','validation-'+version+'.md']:[])])await cp(path.join(root,'docs',file),path.join(resources,file));
  }
  if(isModernVersion(version))for(const file of await readdir(path.join(root,'docs')))if(file.endsWith('.md'))await cp(path.join(root,'docs',file),path.join(resources,file));
  if(isModernVersion(version))await cp(path.join(root,'node_modules/yaml/LICENSE'),path.join(resources,'licenses/yaml-ISC.txt'));
  if(isModernVersion(version))for(const file of ['egm-lock.json','studio-assets-lock.json',...(isWorkspaceToolsVersion(version)?['workspace-tools-lock.json','workspace-tools-node-lock.json']:[])])await cp(path.join(root,file),path.join(resources,'locks',file));
- for(const [from,to]of [['agent-desktop-lock.json','agent-desktop.json'],['ned-runtime-lock.json','zed.json'],['ned-acp-lock.json','acp.json'],['electron-runtime-lock.json','electron.json'],['desktop-runtime-lock.json','opencode.json']])await cp(path.join(root,from),path.join(resources,'locks',to));
+ for(const [from,to]of [['agent-desktop-lock.json','agent-desktop.json'],...(harnessOnly?[]:[['ned-runtime-lock.json','zed.json']]),['ned-acp-lock.json','acp.json'],['electron-runtime-lock.json','electron.json'],['desktop-runtime-lock.json','opencode.json']])await cp(path.join(root,from),path.join(resources,'locks',to));
  await cp(path.join(root,'release-runtime-lock.json'),path.join(resources,'locks/release-runtime.json'));
- const info={schemaVersion:1,product:'Ned',version,buildRevision:process.env.NED_BUILD_REVISION||undefined,sourceCommit,baselineRuntime:(await json(path.join(root,'release-runtime-lock.json'))).baseline,hostBuiltFromSource:true,acpBuiltFromPinnedSource:true,upstreamAcpSourceLockSha256:await fileHash(path.join(root,'ned-acp-lock.json')),buildDependencyLockSha256:await fileHash(path.join(root,'scripts/acp-build/package-lock.json')),hostModuleSmoke:smoke,...(cliSmoke?{cliModuleSmoke:cliSmoke}:{}),windowsAcceptance:false};
+ const info={schemaVersion:1,product:'Ned',version,buildRevision:process.env.NED_BUILD_REVISION||undefined,sourceCommit,baselineRuntime:(await json(path.join(root,'release-runtime-lock.json'))).baseline,hostBuiltFromSource:true,acpBuiltFromPinnedSource:true,...(harnessOnly?{harnessOnly:true}:{}),upstreamAcpSourceLockSha256:await fileHash(path.join(root,'ned-acp-lock.json')),buildDependencyLockSha256:await fileHash(path.join(root,'scripts/acp-build/package-lock.json')),hostModuleSmoke:smoke,...(cliSmoke?{cliModuleSmoke:cliSmoke}:{}),windowsAcceptance:false};
  await writeFile(path.join(resources,'build-info.json'),JSON.stringify(info,null,2)+'\n');
  return info;
 }

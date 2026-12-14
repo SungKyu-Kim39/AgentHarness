@@ -9,7 +9,7 @@ test('compiled installer imports only EXEDIR config, preserves encrypted setting
  const root=await mkdtemp(path.join(tmpdir(),'ned-installer-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const payload=path.join(root,'payload'),deployment=path.join(root,'deployment'),cwd=path.join(root,'different-cwd'),prefix=path.join(root,'wine');
  for(const dir of [payload,deployment,cwd])await mkdir(dir);
- const files=['Ned.exe','resources/zed/Zed.exe','resources/zed/bin/zed.exe','resources/app.asar','resources/ned/agent.cjs','resources/runtime/windows-x64/openviking/python/Lib/urllib/parse.py','resources/runtime/windows-x64/openviking/python/Lib/site-packages/win32/lib/pywin32_bootstrap.py','resources/runtime/windows-x64/agent-desktop/agent-desktop.exe'];
+ const files=['Ned.exe','bin/ned.exe','resources/ned/cli.cjs','resources/opencode-cli.exe','resources/app.asar','resources/ned/agent.cjs','resources/runtime/windows-x64/openviking/python/Lib/urllib/parse.py','resources/runtime/windows-x64/openviking/python/Lib/site-packages/win32/lib/pywin32_bootstrap.py','resources/runtime/windows-x64/agent-desktop/agent-desktop.exe'];
  for(const relative of files){await mkdir(path.dirname(path.join(payload,relative)),{recursive:true});await writeFile(path.join(payload,relative),'fixture');}
  await mkdir(path.join(payload,'resources/ned'),{recursive:true});await writeFile(path.join(payload,'resources/ned/agent-config.example.json'),'template-fixture');
  const nsis=await getMakeNsisPath('0.0.0'),exe=path.join(deployment,'Ned-test.exe');

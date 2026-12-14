@@ -106,3 +106,20 @@ export async function verifySourceEditor(root,resources){
  verifyEditorIcon(bytes,await readFile(path.join(root,'assets/ned-icon.ico')));
  return {sourceCommit:input.build.sourceCommit,upstreamCommit:input.build.upstreamCommit,menuAndAboutFromSource:true,...((input.cliOverride||input.identity.cliBinary)?{cliLauncherFromSource:true}:{}),...(input.cliOverride?{cliEngineBrandedFromSource:true,cliAssetsCommit:input.cliOverride.build.sourceCommit}:{}),correspondingSourceLocation:'offline TGZ source/'+input.identity.archive,windowsGuiAcceptance:false};
 }
+export async function installSourceCliAssets(root,staged){
+ const cli=await sourceCliInputs(root);
+ if(!cli)throw Error('Source-built CLI assets are required for harness-only Ned releases');
+ const binDir=path.join(staged,'bin');await mkdir(binDir,{recursive:true});
+ await writeFile(path.join(binDir,'ned.exe'),cli.files[cli.cliBinary].bytesData);
+ await writeFile(path.join(staged,'resources/opencode-cli.exe'),cli.files[cli.engineBinary].bytesData);
+ return cli;
+}
+export async function verifySourceCliAssets(root,resources){
+ const cli=await sourceCliInputs(root);
+ if(!cli)throw Error('Source-built CLI assets metadata missing for harness-only verification');
+ const cliBytes=await readFile(path.join(resources,'..','bin','ned.exe'));
+ if(sha(cliBytes)!==cli.files[cli.cliBinary].sha256)throw Error('Installed source-built CLI launcher hash mismatch');
+ const engineBytes=await readFile(path.join(resources,'opencode-cli.exe'));
+ if(sha(engineBytes)!==cli.files[cli.engineBinary].sha256)throw Error('Installed Ned-branded opencode-cli.exe hash mismatch');
+ return {sourceCommit:cli.build.sourceCommit,upstreamCommit:cli.build.upstreamCommit,cliLauncherFromSource:true,cliEngineBrandedFromSource:true,cliAssetsCommit:cli.build.sourceCommit,windowsGuiAcceptance:false};
+}

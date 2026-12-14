@@ -1,8 +1,8 @@
 export type StartupPhase = 'launch' | 'migration' | 'configuration' | 'models' | 'skills' | 'profile' | 'engine' | 'editor';
 export const startupLabels: Record<StartupPhase,string> = {
-  models: '사내 모델 연결을 준비하고 있습니다.', skills: '기본 스킬 문서의 무결성을 확인하고 있습니다.', profile: '편집기 설정과 대화 환경을 준비하고 있습니다.',
+  models: '사내 모델 연결을 준비하고 있습니다.', skills: '기본 스킬 문서의 무결성을 확인하고 있습니다.', profile: '로컬 AI 하네스 환경을 준비하고 있습니다.',
   launch: '실행 중', migration: '기존 설정과 작업 기록을 확인하고 있습니다.',
-  configuration: '저장된 모델·권한 설정을 불러오고 있습니다.', engine: 'AI 작업 엔진을 준비하고 있습니다.', editor: '편집기를 열고 있습니다.',
+  configuration: '저장된 모델·권한 설정을 불러오고 있습니다.', engine: 'AI 작업 엔진을 준비하고 있습니다.', editor: '트레이 호스트와 상태 관제 바를 준비하고 있습니다.',
 };
 export function startupDocument(icon: string) {
   // Only a locally read PNG data URL is accepted; no renderer file/network access.

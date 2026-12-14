@@ -39,7 +39,8 @@ test('parseCliArgs parses TUI, run, host, and Orca flags accurately', () => {
 
   assert.equal(parseCliArgs(['--version'], base).kind, 'version');
   assert.equal(parseCliArgs(['--help'], base).kind, 'help');
-  assert.match(formatCliHelp('0.5.0'), /Ned 0\.5\.0/);
+  assert.match(formatCliHelp('0.6.0'), /Ned 0\.6\.0/);
+  assert.match(formatCliHelp('0.6.0'), /agent_servers/);
 });
 
 test('parseCliArgs rejects unsafe upstream bypass flags and ambiguous paths', () => {

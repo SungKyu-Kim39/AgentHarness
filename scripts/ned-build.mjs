@@ -98,5 +98,5 @@ if (process.argv[2] !== 'agent') {
   verifyHudPreload(await readFile(path.join(output, 'hud-preload.cjs')));
   verifyBundledHost(await readFile(path.join(output, 'main.cjs')));
   verifyBundledCli(await readFile(path.join(output, 'cli.cjs')));
-  await writeFile(path.join(output, 'package.json'), JSON.stringify({ name: 'ned', productName: 'Ned', version, main: 'main.cjs', private: true, description: 'Managed offline Zed and OpenCode workspace', author: 'SungKyu Kim', license: 'MIT' }, null, 2));
+  await writeFile(path.join(output, 'package.json'), JSON.stringify({ name: 'ned', productName: 'Ned', version, main: 'main.cjs', private: true, description: 'Offline pure local AI coding harness (Tray Host, CLI, and ACP server)', author: 'SungKyu Kim', license: 'MIT' }, null, 2));
 }

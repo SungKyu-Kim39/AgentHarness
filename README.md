@@ -1,24 +1,26 @@
 # Ned
 
-[0.5.0 변경 사항](docs/changes-0.5.0.md) · [CLI·Orca 안내](docs/cli-guide.md) · [0.5.0 검증](docs/validation-0.5.0.md) · [자연어 자동 도구 연결 소개·안내(무링크)](docs/ned-auto-routing-guide.md)
+[0.6.0 변경 사항](docs/changes-0.6.0.md) · [CLI · Zed · Orca 안내](docs/cli-guide.md) · [0.6.0 검증](docs/validation-0.6.0.md) · [자연어 자동 도구 연결 소개·안내(무링크)](docs/ned-auto-routing-guide.md)
 
 최신 사전 릴리스는 [Ned 0.5.0 rebuild4](https://github.com/SungKyu-Kim39/AgentHarness/releases/tag/v0.5.0-rebuild4)입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](docs/validation-0.5.0-rebuild4.md).
 
-Ned는 사내 LLM 모델과 Zed 편집기, OpenCode 에이전트, 개발 도구와 지식 저장소를 한 번에 설치하는 Windows용 바이브 코딩 환경입니다. 사용자가 도구마다 설치법을 익히고 설정 파일을 연결하는 수고를 줄이고, 평소처럼 자연어로 요청하면 상황에 맞는 스킬과 도구를 자동으로 연결해 실행하도록 만들었습니다.
+Ned는 사내 LLM 모델, 전용 OpenCode 에이전트, 네이티브 CLI/ACP 서버, 개발 도구와 지식 저장소를 한 번에 설치하는 Windows용 **순수 로컬 AI 하네스**입니다. 사용자가 도구마다 설치법을 익히고 설정 파일을 연결하는 수고를 줄이고, 평소처럼 자연어로 요청하면 상황에 맞는 스킬과 도구를 자동으로 연결해 실행하도록 만들었습니다.
 
-Zed에서 코드를 직접 편집하면서 Ned에 코드 조사, 수정, 빌드, 문서 작성을 요청할 수 있습니다. 필요한 런타임과 스킬은 폐쇄망 반입 전에 묶어 두고, 모델 연결 정보는 중앙 JSON에서 관리합니다.
+0.6.0에서는 내장 Zed 편집기를 제거해 설치본을 경량화하고 개인 순정 Zed와의 충돌을 없앴습니다. 터미널에서 `ned` 대화형 TUI / `ned run`을 실행하거나, 개인 순정 Zed(`agent_servers` → `ned acp`)와 **Orca** 오케스트레이터에 외부 에이전트로 연결해 코드 조사, 수정, 빌드, 문서 작성을 요청할 수 있습니다. 필요한 런타임과 스킬은 폐쇄망 반입 전에 묶어 두고, 모델 연결 정보는 중앙 JSON에서 관리합니다.
 
-[CLI·Orca 안내](docs/cli-guide.md) · [자연어 자동 도구 연결 가이드](docs/ned-auto-routing-guide.md) · [소개와 활용](docs/ned-introduction.md) · [Zed와의 차이](docs/ned-vs-zed.md) · [설치 안내](docs/offline-setup.md) · [모델 설정](docs/model-controls.md) · [권한 설정](docs/approval-modes.md) · [라이선스](docs/license-policy.md)
+[CLI · Zed · Orca 안내](docs/cli-guide.md) · [자연어 자동 도구 연결 가이드](docs/ned-auto-routing-guide.md) · [소개와 활용](docs/ned-introduction.md) · [Zed와의 차이](docs/ned-vs-zed.md) · [설치 안내](docs/offline-setup.md) · [모델 설정](docs/model-controls.md) · [권한 설정](docs/approval-modes.md) · [라이선스](docs/license-policy.md)
 
-AI Agent가 처음이라면 [상세 사용 안내서](docs/ned-user-guide.md) 또는 사내 공유용 링크 없는 단일 문서인 [자연어 자동 도구 연결 소개·안내·상세 가이드](docs/ned-auto-routing-guide.md)를 먼저 읽어 보세요. 기본 Zed와의 차이, 자연어 의도 분석과 자동 도구·스킬 연결 구조, 주요 구성 요소, 스킬 50개의 용도·요청 예시와 첫 작업 순서를 설명합니다.
+AI Agent가 처음이라면 [상세 사용 안내서](docs/ned-user-guide.md) 또는 사내 공유용 링크 없는 단일 문서인 [자연어 자동 도구 연결 소개·안내·상세 가이드](docs/ned-auto-routing-guide.md)를 먼저 읽어 보세요. 순정 Zed와의 관계, 자연어 의도 분석과 자동 도구·스킬 연결 구조, 주요 구성 요소, 스킬 50개의 용도·요청 예시와 첫 작업 순서를 설명합니다.
 
-0.5.0에서는 Zed GUI 없이도 Windows 터미널과 **Orca** 같은 멀티 에이전트 오케스트레이터에서 Ned를 병렬 실행할 수 있는 **대화형 CLI 모드(`ned`)와 비대화형 단발 실행(`ned run`)**을 추가했습니다. 무의존성 네이티브 콘솔 런처(`bin\ned.exe`)가 설치 시 사용자 `PATH`에 안전하게 등록되며, 세션별 권한 오버라이드(`--permission`), `--read-only`, `--no-subagents`, `--no-memory`, `--non-interactive`, 헤드리스 백그라운드 호스트(`Ned.exe --headless`)와 상태 관제 바(HUD) `[CLI]` 배지·레이블 정리(`Subagent`·`수정 파일`·`Hook`·`지식`)를 함께 제공합니다. 자세한 사용법은 [CLI·Orca 안내](docs/cli-guide.md)를 참고하세요.
+0.6.0에서는 내장 Zed(`Ned-editor.exe`)를 제거해 **트레이 상주 호스트 + 네이티브 CLI(`ned` / `ned run`) + ACP 서버(`ned acp`)** 구조로 정리했습니다. 바탕화면·시작 메뉴에서 `Ned.exe`를 실행하면 트레이 상주 모드로 부팅해 상태 관제 바(HUD)를 자동 표시하고, 트레이 메뉴에서 **`Zed 외부 에이전트(ACP) 설정 복사`**와 **`Ned 종료`**를 직접 제공합니다. 상태 관제 바는 외부 Zed·Orca 채팅 세션에 `ACP`, 터미널 세션에 `CLI` 배지를 구분해 표시합니다. 자세한 연동법은 [CLI · Zed · Orca 안내](docs/cli-guide.md)를 참고하세요.
+
+0.5.0에서는 Windows 터미널과 **Orca** 같은 멀티 에이전트 오케스트레이터에서 Ned를 병렬 실행할 수 있는 **대화형 CLI 모드(`ned`)와 비대화형 단발 실행(`ned run`)**, 무의존성 네이티브 콘솔 런처(`bin\ned.exe`), 세션별 권한 오버라이드(`--permission`), `--read-only`, `--no-subagents`, `--no-memory`, `--non-interactive`, 백그라운드 호스트(`Ned.exe --ned-background`), Orca 오케스트레이터(`orchestration`/`orca-cli`) 연동과 터미널 도구 교착 복구를 추가했습니다.
 
 0.4.x에서는 사내 PyPI 미러 라우팅 연동 `.venv` 관리(`manage_python_venv`)와 오프라인 패키지 API 역추적(`python_package_docs`), `marimo`/`Streamlit` 루프백 데이터 앱 프리뷰(`python_app_preview`), Shadow Git 턴 체크포인트(`project_checkpoint`)와 `git worktree` 병렬 샌드박스(`worktree_sandbox`, `spawn_subagent(isolation="worktree")`), Spec-Driven 워크플로(`spec_workflow`), 다국어 `ast-grep-py` 검색·치환(`ast_search`)과 로컬 정적 보안 감사(`code_audit`), OpenAPI 로컬 Mock·계약 검증(`api_mock_server`, `api_contract_test`), `.drawio` 및 오프라인 Mermaid SVG/PNG 렌더링(`diagram_generate`), 역할별 멀티모델 라우팅(`compaction.model`, `subagents.roles`), 선언형 Post-Edit 자동 검증 훅(`.ned/hooks.json`), 알림 영역 플로팅 상태 관제 바(HUD), 핵심 위주로 정리한 기본 스킬 50개를 통합 제공합니다. 사내 Office·한글(HWP)·PDF 문서는 DRM 보호 환경이므로 내장 문서 읽기·쓰기 도구는 제외하고 사내 전용 사용자 MCP(`/mcp-<id>`)를 통해 연동합니다.
 
 0.3.16에서는 `ned_host_browser_check` 워커 즉시 종료 근본 수정과 IPv6 루프백 지원, 모델 설정 검증 보강, 개인화 대화 기억 종료 유실 방지, 고위험 셸 가드·NSIS 실행 중 파일 잠금 검사, VS2022 MSBuild 지원을 반영했습니다.
 
-Ned는 [기본 Zed Agent 선택](docs/zed-native-agent.md)과 [Astryx UI 제작](docs/astryx.md), [조사·구현 서브에이전트](docs/subagents.md)를 제공합니다. 기본 Zed Agent는 Ned의 스킬·MCP·지식 기능을 연결하지 않고 Zed 자체 도구를 사용합니다.
+Ned는 [Astryx UI 제작](docs/astryx.md)과 [조사·구현 서브에이전트](docs/subagents.md)를 제공합니다.
 
 ## 다운로드
 
@@ -28,8 +30,8 @@ Ned는 [기본 Zed Agent 선택](docs/zed-native-agent.md)과 [Astryx UI 제작]
 
 1. 전달받은 Ned 설치 EXE와 설정 파일(`agent-config.json`)을 같은 폴더에 두고 설치 EXE를 실행합니다. 설치 화면에서 D 드라이브 등 다른 위치를 선택할 수 있으며, 필요한 폴더는 설치기가 만듭니다.
 2. 사내 LLM과 임베딩 모델을 확인·설정합니다. 설치 전에 EXE 옆에 둔 `agent-config.json`은 `%APPDATA%\Ned\config-import.json`으로 자동 복사됩니다. 추가 수정이 필요하면 이 파일을 편집하고, 이미 완성된 설정 JSON이라면 바로 Ned를 실행하면 됩니다.
-3. Ned를 실행하고 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 작업할 폴더를 선택합니다.
-4. Zed에서 코드를 열고 **Ctrl+Shift+A**로 Ned 대화를 시작합니다.
+3. 바탕화면이나 시작 메뉴에서 Ned를 한 번 실행해 암호화 설정을 완료합니다(알림 영역 트레이 상주 및 상태 관제 바 표시).
+4. 새 터미널에서 `ned`로 대화형 TUI를 시작하거나, 순정 Zed(`settings.json`에 `"agent_servers": { "Ned": { "command": "ned", "args": ["acp"] } }`) 또는 Orca(`opencode` · 명령 `ned`)에서 Ned를 연결해 사용합니다.
 
 설정 변경은 **Ned → 설정 JSON 가져와 적용 (자동 재시작)**을 사용합니다. 저장된 설정이 있으면 설치 폴더의 JSON만 고쳐서는 바뀌지 않습니다. [설정 파일의 역할과 변경 절차](docs/configuration-recovery.md)를 확인하세요.
 

@@ -4,9 +4,9 @@ on:
     inputs:
       artifact_version:
         description: Exact immutable installer build
-        default: '0.5.0'
+        default: '0.6.0'
         type: choice
-        options: ['0.5.0', '0.4.6-rebuild2', '0.4.6-rebuild1', '0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build', 'cli-assets-build']
+        options: ['0.6.0', '0.5.0', '0.4.6-rebuild2', '0.4.6-rebuild1', '0.4.6', '0.4.5', '0.4.4', '0.4.3', '0.4.2', '0.4.1', '0.4.0', '0.3.16-rebuild1', '0.3.16', '0.3.15', '0.3.14', '0.3.13', '0.3.12-rebuild2', '0.3.12-rebuild1', '0.3.12', 'terminal-source-probe', 'terminal-editor-probe', 'global-skills-source-probe', 'release-build', 'editor-source-build', 'cli-assets-build']
       build_revision:
         description: Optional same-version repair revision (e.g. rebuild1)
         type: string
@@ -32,11 +32,11 @@ permissions:
   actions: read
 jobs:
   offline-install:
-    if: startsWith(inputs.artifact_version, '0.3.') || startsWith(inputs.artifact_version, '0.4.') || startsWith(inputs.artifact_version, '0.5.')
+    if: startsWith(inputs.artifact_version, '0.3.') || startsWith(inputs.artifact_version, '0.4.') || startsWith(inputs.artifact_version, '0.5.') || startsWith(inputs.artifact_version, '0.6.')
     runs-on: windows-2022
     timeout-minutes: 30
     env:
-      NED_ARTIFACT_VERSION: ${{ inputs.build_revision && format('{0}-{1}', inputs.artifact_version, inputs.build_revision) || inputs.artifact_version || '0.5.0' }}
+      NED_ARTIFACT_VERSION: ${{ inputs.build_revision && format('{0}-{1}', inputs.artifact_version, inputs.build_revision) || inputs.artifact_version || '0.6.0' }}
       NED_CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -75,7 +75,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $isCliRelease = $env:NED_ARTIFACT_VERSION -match '^0\.5\.\d+(?:-rebuild\d+)?$'
+          $isCliRelease = $env:NED_ARTIFACT_VERSION -match '^0\.[56]\.\d+(?:-rebuild\d+)?$'
+          $isHarnessOnly = $env:NED_ARTIFACT_VERSION -match '^0\.6\.\d+(?:-rebuild\d+)?$'
           $unsafe = Join-Path $env:APPDATA 'Ned\INSTALLATION_MUST_NOT_BE_CREATED'
           $refused = Start-Process -FilePath $env:NED_SMOKE_EXE -ArgumentList @('/S', "/D=$unsafe") -Wait -PassThru
           $refused.Refresh()
@@ -94,6 +95,7 @@ jobs:
           $process.Refresh()
           if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
           $watch.Stop()
+          if ($isHarnessOnly -and (Test-Path (Join-Path $install 'resources\zed'))) { throw 'Harness-only install still contains bundled Zed directory' }
           $python = Join-Path $install 'resources\runtime\windows-x64\openviking\python\python.exe'
           if (!(Test-Path $python)) { throw 'Installed Python missing' }
           # Native SDK code can bypass Python socket hooks. Block Internet
@@ -118,7 +120,7 @@ jobs:
             }
             $cliPathRegistered = $true
             $verOut = (& $cliExe --version 2>&1 | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or $verOut -notmatch '^Ned 0\.5\.') { throw "CLI --version failed: $verOut" }
+            if ($LASTEXITCODE -ne 0 -or $verOut -notmatch '^Ned 0\.[56]\.') { throw "CLI --version failed: $verOut" }
             $helpOut = (& $cliExe --help 2>&1 | Out-String)
             if ($LASTEXITCODE -ne 0 -or !$helpOut.Contains('--read-only')) { throw 'CLI --help failed' }
             $cliLauncherVerified = $true
@@ -127,7 +129,7 @@ jobs:
           $exit = $LASTEXITCODE
           $result | ForEach-Object { Write-Host "$_" }
           if ($exit -ne 0 -or !($result -match 'OPENVIKING_IMPORT_OK') -or !($result -match 'TOKENIZERS_OK 7')) { throw 'Offline OpenViking/tokenizer import failed' }
-          $expectedVersion = if ($env:NED_ARTIFACT_VERSION -match '^0\.(?:4\.(?:[6-9]|[1-9]\d+)|5\.\d+)(?:-rebuild\d+)?$') { '0.5.7' } else { '0.5.5' }
+          $expectedVersion = if ($env:NED_ARTIFACT_VERSION -match '^0\.(?:4\.(?:[6-9]|[1-9]\d+)|[56]\.\d+)(?:-rebuild\d+)?$') { '0.5.7' } else { '0.5.5' }
           if (!($result -match "OPENVIKING_VERSION=$([regex]::Escape($expectedVersion))")) { throw 'Wrong bundled OpenViking version' }
           if (!($result -match 'OPENVIKING_ADAPTERS_OK')) { throw 'OpenViking queue/pack adapters failed' }
           if ($env:NED_ARTIFACT_VERSION -ne '0.3.12' -and !($result -match 'OPENVIKING_MIME_OK')) { throw 'OpenViking MIME configuration failed' }
@@ -145,7 +147,7 @@ jobs:
           "NED_TEST_SKILLS_DIR=$(Join-Path $install 'resources\ned\skills')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NED_TEST_NODE=$(Join-Path $install 'Ned.exe')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NED_TEST_ENGINE=$(Join-Path $install 'resources\opencode-cli.exe')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          if ($env:NED_ARTIFACT_VERSION -match '^0\.(?:4\.(?:[2-9]|[1-9]\d+)|5\.\d+)(?:-rebuild\d+)?$') {
+          if ($env:NED_ARTIFACT_VERSION -match '^0\.(?:4\.(?:[2-9]|[1-9]\d+)|[56]\.\d+)(?:-rebuild\d+)?$') {
             "NED_TEST_RESOURCES=$(Join-Path $install 'resources')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
             "NED_REQUIRE_ENGINE_TESTS=1" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           }
@@ -224,8 +226,9 @@ jobs:
             '^0\.4\.5$' { '0.4.4-rebuild1'; break }
             '^0\.4\.6$' { '0.4.5-rebuild2'; break }
             '^0\.5\.0$' { '0.4.6-rebuild2'; break }
-            '^(0\.[345]\.\d+)-rebuild(\d+)$' { $n = [int]$Matches[2]; if ($n -gt 1) { "$($Matches[1])-rebuild$($n - 1)" } else { $Matches[1] }; break }
-            '^0\.([345])\.(\d+)$' { "0.$($Matches[1]).$([int]$Matches[2] - 1)"; break }
+            '^0\.6\.0$' { '0.5.0-rebuild4'; break }
+            '^(0\.[3456]\.\d+)-rebuild(\d+)$' { $n = [int]$Matches[2]; if ($n -gt 1) { "$($Matches[1])-rebuild$($n - 1)" } else { $Matches[1] }; break }
+            '^0\.([3456])\.(\d+)$' { "0.$($Matches[1]).$([int]$Matches[2] - 1)"; break }
             default { throw "Unsupported artifact version: $env:NED_ARTIFACT_VERSION" }
           }
           $verifyUserMcp = [bool]$env:NED_TEST_RESOURCES
@@ -345,8 +348,15 @@ jobs:
           foreach ($obsolete in @('skill-seed','personal-pack-recovery.py')) {
             if (Test-Path (Join-Path $install "resources\ned\$obsolete")) { throw "Removed resource remains after update: $obsolete" }
           }
+          $isHarnessOnlyUpgrade = $env:NED_ARTIFACT_VERSION -match '^0\.6\.\d+(?:-rebuild\d+)?$'
+          if ($isHarnessOnlyUpgrade) {
+            foreach ($removedZed in @('resources\zed','resources\ned\editor-branding.json','resources\ned\locks\zed.json')) {
+              if (Test-Path (Join-Path $install $removedZed)) { throw "Removed bundled Zed artifact remains after update: $removedZed" }
+            }
+          }
           $proof = Get-Content windows-offline-smoke.json -Raw | ConvertFrom-Json
           $proof | Add-Member -NotePropertyName upgradedFrom -NotePropertyValue $baseline
+          if ($isHarnessOnlyUpgrade) { $proof | Add-Member -NotePropertyName zedRemoved -NotePropertyValue $true }
           $proof | Add-Member -NotePropertyName userGlobalSkillsPreserved -NotePropertyValue $true
           $proof | Add-Member -NotePropertyName userDataPreserved -NotePropertyValue $true
           if ($verifyUserMcp) { $proof | Add-Member -NotePropertyName userMcpRegistryPreserved -NotePropertyValue $true }
@@ -381,7 +391,7 @@ jobs:
             }
             $proof | Add-Member -NotePropertyName uninstallUserFilesPreserved -NotePropertyValue $true
             $proof | Add-Member -NotePropertyName uninstallNonNedDirectoryRefused -NotePropertyValue $true
-            if ($env:NED_ARTIFACT_VERSION -match '^0\.5\.\d+(?:-rebuild\d+)?$') {
+            if ($env:NED_ARTIFACT_VERSION -match '^0\.[56]\.\d+(?:-rebuild\d+)?$') {
               $userPathAfterUninstall = [Environment]::GetEnvironmentVariable('Path', 'User')
               $expectedBin = Join-Path $install 'bin'
               if ($userPathAfterUninstall.Contains($expectedBin)) { throw 'Uninstaller did not remove Ned bin directory from HKCU Path' }
@@ -708,7 +718,7 @@ jobs:
         id: candidate
         run: node scripts/release-candidate.mjs candidate
       - name: Store candidate binaries outside Git LFS
-        if: startsWith(steps.candidate.outputs.version, '0.3.') || startsWith(steps.candidate.outputs.version, '0.4.') || startsWith(steps.candidate.outputs.version, '0.5.')
+        if: startsWith(steps.candidate.outputs.version, '0.3.') || startsWith(steps.candidate.outputs.version, '0.4.') || startsWith(steps.candidate.outputs.version, '0.5.') || startsWith(steps.candidate.outputs.version, '0.6.')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ned-${{ steps.candidate.outputs.version }}-installer-assets-${{ steps.candidate.outputs.source_sha }}

@@ -98,7 +98,7 @@ export class AgentOwner {
           const st = this.runtime.status();
           return {
             mode: 'headless',
-            version: '0.5.0',
+            version: '0.6.0',
             editorRunning: false,
             cliPeers: this.cliPeers.size,
             cliSessions: this.runtime.cliSessionCount(),
@@ -128,8 +128,9 @@ export class AgentOwner {
           const orcaEnv = sanitizeOrcaEnv(req.orcaEnv);
           const orcaPathEntries = sanitizeOrcaPathEntries(req.orcaPathEntries);
           const orcaContext = req.orcaContext === true || Boolean(orcaEnv);
+          const clientKind = req.clientKind === 'run' ? 'run' : req.clientKind === 'acp' ? 'acp' : 'tui';
           const policy: SessionExecutionPolicy = {
-            origin: 'cli',
+            origin: clientKind === 'acp' ? 'acp' : 'cli',
             clientId,
             projectName: path.basename(cwd),
             ...(override ? { permissionMode: override } : {}),
@@ -146,7 +147,7 @@ export class AgentOwner {
             clientToken,
             cwd,
             pid: typeof req.pid === 'number' && Number.isSafeInteger(req.pid) ? req.pid : 0,
-            clientKind: req.clientKind === 'run' ? 'run' : 'tui',
+            clientKind,
             policy,
             sessions: new Set<string>(),
           };
@@ -194,10 +195,10 @@ export class AgentOwner {
         if (method === 'bind') {
           if (typeof params?.session !== 'string') throw new Error('Session required');
           while (this.releases.has(params.session)) await this.releases.get(params.session);
-          if (!this.peers.has(peer)) throw new Error('편집기 연결이 종료되었습니다.');
+          if (!this.peers.has(peer)) throw new Error('클라이언트 연결이 종료되었습니다.');
           const previous = this.sessions.get(params.session);
           if ((previous && previous !== peer) || this.pendingBinds.has(params.session)) {
-            throw new Error('다른 편집기에서 사용 중인 세션입니다.');
+            throw new Error('다른 클라이언트에서 사용 중인 세션입니다.');
           }
           const alreadyOwned = previous === peer;
           this.sessions.set(params.session, peer);
@@ -207,10 +208,10 @@ export class AgentOwner {
             if (!authorized.has(binding.project)) throw new Error('프로젝트 범위가 확인되지 않았습니다.');
             const acpCliEntry = acpCliClientId ? this.cliPeers.get(acpCliClientId) : undefined;
             if (acpCliEntry) {
-              this.runtime.bindCliSession(params.session, acpCliEntry.context, typeof params.mode === 'string' ? params.mode : binding.mode);
+              this.runtime.bindCliSession(params.session, acpCliEntry.context, typeof params.mode === 'string' ? params.mode : binding.mode, binding.project);
             }
             await this.runtime.activateEditScope(params.session);
-            if (!this.peers.has(peer)) throw new Error('편집기 연결이 종료되었습니다.');
+            if (!this.peers.has(peer)) throw new Error('클라이언트 연결이 종료되었습니다.');
             attached.add(params.session);
             this.runtime.onSessionActivated(params.session, binding.project, binding.mode);
             return {};

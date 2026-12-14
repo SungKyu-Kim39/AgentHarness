@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,cp,access} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileHash} from './installer-audit.mjs';
-import {hasUserMcp,isActionsTransportVersion,isCliVersion,isRebuiltEditorReusable,isStableRelease,isSupportedReleaseVersion,isUserDataPreservedVersion,pinnedEditorRevision,previousReleaseVersion} from './release-policy.mjs';
+import {hasUserMcp,isActionsTransportVersion,isCliVersion,isHarnessOnlyVersion,isRebuiltEditorReusable,isStableRelease,isSupportedReleaseVersion,isUserDataPreservedVersion,pinnedEditorRevision,previousReleaseVersion} from './release-policy.mjs';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..'),repo=process.env.GH_REPO,branch=process.env.GITHUB_REF_NAME;
 const run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:root,stdio:'inherit',...options});
@@ -50,8 +50,10 @@ if(verifyMcpWindow&&['loadedFromAsar','registered','checked','persistence'].some
 const categorizedSlash=userMcp&&(version!=='0.4.2'||editorRevision==='rebuild3');
 if((artifactVersion==='0.4.2-rebuild2'||categorizedSlash)&&proof.userMcpManagementWindow?.transport!=='https-loopback')throw Error('Local HTTPS MCP registration lacks installed GUI validation');
 const cliRelease=isCliVersion(version);
+const harnessOnly=isHarnessOnlyVersion(version);
 if(cliRelease&&audit.cliModuleSmoke?.passed!==true)throw Error('CLI entrypoint lacks installer validation');
 if(cliRelease&&(proof.cliLauncherVerified!==true||proof.cliPathRegistered!==true||proof.cliPathCleanedOnUninstall!==true||proof.longPathPreserved!==true))throw Error('CLI launcher or PATH lifecycle lacks installed Windows validation');
+if(harnessOnly&&(audit.harnessOnly!==true||audit.sourceCli?.cliLauncherFromSource!==true||audit.sourceCli?.cliEngineBrandedFromSource!==true||proof.zedRemoved!==true))throw Error('Harness-only release lacks installed Zed-removal or source CLI provenance validation');
 if(proof.version!==artifactVersion||proof.candidateSource!==source||proof.installerSha256!==audit.installer.sha256||audit.sourceCommit!==source||!audit.payloadComparison?.allStagedBytesVerified||proof.runtimeSourceOverride||proof.upgradedFrom!==previousVersion||proof.userGlobalSkillsPreserved!==true)throw Error('Windows installed bytes/provenance mismatch');
 let tests=0,passed=0,skipped=0;
 for(const name of groups){
@@ -98,17 +100,19 @@ let binaryDirectory=candidatePath;
 if(actionsTransport){
  binaryDirectory='.cache/ned/candidate-binaries';
  run('gh',['run','download',candidateRun,'--name',`ned-${artifactVersion}-installer-assets-${source}`,'--dir',binaryDirectory]);
- const editorBuild=await json(`downloads/editor/build-${editorArtifactVersion}.json`);
- const compiledEditorVersion=editorBuild.compiledArtifactVersion??editorArtifactVersion;
- const archive=`zed-ned-editor-source-v1.31.0-${editorArtifactVersion}.tar.gz`;
- const editorFolder='.cache/ned/final-editor';
- run('gh',['run','download',String(state.editorRun),'--name',`ned-editor-${compiledEditorVersion}-${editorBuild.sourceCommit}`,'--dir',editorFolder]);
- const pinned=editorBuild.files.find(item=>item.name===archive);
- const editorSource=path.join(root,editorFolder,`zed-ned-editor-source-v1.31.0-${compiledEditorVersion}.tar.gz`);
- if(!pinned||await fileHash(editorSource)!==pinned.sha256)throw Error('Corresponding editor source does not match build metadata');
- await cp(editorSource,path.join(root,'downloads/editor',archive));
+ if(!harnessOnly){
+  const editorBuild=await json(`downloads/editor/build-${editorArtifactVersion}.json`);
+  const compiledEditorVersion=editorBuild.compiledArtifactVersion??editorArtifactVersion;
+  const archive=`zed-ned-editor-source-v1.31.0-${editorArtifactVersion}.tar.gz`;
+  const editorFolder='.cache/ned/final-editor';
+  run('gh',['run','download',String(state.editorRun),'--name',`ned-editor-${compiledEditorVersion}-${editorBuild.sourceCommit}`,'--dir',editorFolder]);
+  const pinned=editorBuild.files.find(item=>item.name===archive);
+  const editorSource=path.join(root,editorFolder,`zed-ned-editor-source-v1.31.0-${compiledEditorVersion}.tar.gz`);
+  if(!pinned||await fileHash(editorSource)!==pinned.sha256)throw Error('Corresponding editor source does not match build metadata');
+  await cp(editorSource,path.join(root,'downloads/editor',archive));
+ }
  run('python3',['scripts/release-inputs.py','--astryx-only']);
-}else run('git',['-c','credential.helper=!gh auth git-credential','lfs','pull','--include='+[`${candidatePath}/${prefix}-win-x64.exe`,'downloads/astryx/*.zip',`downloads/editor/*${editorArtifactVersion}*`].join(',')]);
+}else run('git',['-c','credential.helper=!gh auth git-credential','lfs','pull','--include='+[`${candidatePath}/${prefix}-win-x64.exe`,'downloads/astryx/*.zip',...(harnessOnly?[]:[`downloads/editor/*${editorArtifactVersion}*`])].join(',')]);
 await cp(path.join(root,binaryDirectory,`${prefix}-win-x64.exe`),path.join(root,output,`${prefix}-win-x64.exe`));
 for(const [from,to]of [[`${prefix}-installer-audit.json`,'installer-audit.json'],[`${prefix}-payload-manifest.json`,'payload-manifest.json']])await cp(path.join(root,candidatePath,from),path.join(root,output,to));
 if(await fileHash(path.join(root,output,`${prefix}-win-x64.exe`))!==audit.installer.sha256)throw Error('Candidate LFS bytes mismatch');
@@ -151,13 +155,14 @@ await writeFile(path.join(root,`downloads/${prefix}-bundle-verification.json`),J
 let readme=await readFile(path.join(root,'README.md'),'utf8');
 readme=readme.replace(/^최신 (?:게시 )?(?:사전|정식) 릴리스는 .*$/m,`최신 ${releaseChannel}는 [Ned ${displayVersion}](${releaseUrl})입니다. [설치 EXE·반입 TGZ](downloads/README.md) · [검증 기록](${validationFile}).`)
  .replace(/최신 배포는 .*?입니다\./,`최신 배포는 [Ned ${displayVersion}](${releaseUrl})입니다.`)
- .replace(/현재 배포 기준은 0\.[345]\.\d+(?: rebuild\d+)?입니다\./,`현재 배포 기준은 ${displayVersion}입니다.`);
+ .replace(/현재 배포 기준은 0\.[3456]\.\d+(?: rebuild\d+)?입니다\./,`현재 배포 기준은 ${displayVersion}입니다.`);
 await writeFile(path.join(root,'README.md'),readme);
 const optionalLinks=optional?'\n- '+optional.assets.map(item=>`[${item.name.includes('-core-')?'Core 설치 EXE':'리버싱 팩'}](${releaseUrl.replace('/tag/','/download/')}/${item.name}) · [SHA-256](${item.name}.sha256)`).join('\n- '):'';
 const oldDownloads=await readFile(path.join(root,'downloads/README.md'),'utf8');
 const exactChanges=`docs/changes-${artifactVersion}.md`;
 const changesFile=await exists(exactChanges)?exactChanges:`docs/changes-${version}.md`;
-await writeFile(path.join(root,'downloads/README.md'),`# Ned ${displayVersion}\n\nWindows x64 ${releaseChannel}입니다. Ned와 개인 Zed를 종료하고 TGZ를 새 폴더에 푼 뒤 EXE를 실행합니다. 기존 설정·대화·지식과 사용자 글로벌 스킬은 보존됩니다.\n\n- [반입 TGZ](https://github.com/${repo}/releases/download/${tag}/${prefix}-windows-x64.tgz) · ${bundle.bytes} bytes\n- [설치 EXE](https://github.com/${repo}/releases/download/${tag}/${prefix}-win-x64.exe) · ${audit.installer.bytes} bytes${optionalLinks}\n- [TGZ SHA-256](${prefix}-windows-x64.tgz.sha256) · [EXE SHA-256](${prefix}-win-x64.exe.sha256)\n- [변경 사항](../${changesFile}) · [사용 안내](../docs/ned-user-guide.md) · [검증](../${validationFile})\n- [설치 감사](${prefix}-installer-audit.json) · [TGZ 검사](${prefix}-bundle-verification.json) · [Windows 결과](${prefix}-windows-offline-smoke.json) · [공개 다운로드 검증](${prefix}-public-verification.json) · [배포 상태](${prefix}-release-state.json)\n\n---\n\n`+oldDownloads.replace(/최신 사전 릴리스입니다\./,'이전 사전 릴리스입니다.'));
+const stopHint=harnessOnly?'실행 중인 Ned 호스트와 CLI/ACP 세션(`ned host stop`)을 종료하고':'Ned와 개인 Zed를 종료하고';
+await writeFile(path.join(root,'downloads/README.md'),`# Ned ${displayVersion}\n\nWindows x64 ${releaseChannel}입니다. ${stopHint} TGZ를 새 폴더에 푼 뒤 EXE를 실행합니다. 기존 설정·대화·지식과 사용자 글로벌 스킬은 보존됩니다.\n\n- [반입 TGZ](https://github.com/${repo}/releases/download/${tag}/${prefix}-windows-x64.tgz) · ${bundle.bytes} bytes\n- [설치 EXE](https://github.com/${repo}/releases/download/${tag}/${prefix}-win-x64.exe) · ${audit.installer.bytes} bytes${optionalLinks}\n- [TGZ SHA-256](${prefix}-windows-x64.tgz.sha256) · [EXE SHA-256](${prefix}-win-x64.exe.sha256)\n- [변경 사항](../${changesFile}) · [사용 안내](../docs/ned-user-guide.md) · [검증](../${validationFile})\n- [설치 감사](${prefix}-installer-audit.json) · [TGZ 검사](${prefix}-bundle-verification.json) · [Windows 결과](${prefix}-windows-offline-smoke.json) · [공개 다운로드 검증](${prefix}-public-verification.json) · [배포 상태](${prefix}-release-state.json)\n\n---\n\n`+oldDownloads.replace(/최신 사전 릴리스입니다\./,'이전 사전 릴리스입니다.'));
 await commit(['README.md','downloads/README.md',...files.filter(name=>!actionsTransport||!binaryAsset(name)).map(name=>'downloads/'+name),`downloads/${prefix}-bundle-verification.json`],`release: record Ned ${artifactVersion} installer and offline bundle`);
 artifactCommit=sha();
 }

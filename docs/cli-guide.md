@@ -1,8 +1,8 @@
-# Ned CLI 및 멀티 에이전트 오케스트레이터(Orca) 사용 안내
+# Ned CLI · 외부 편집기(Zed · Orca) 연결 안내
 
-Ned `0.5.0`부터 Zed 편집기를 열지 않고도 Windows 터미널(Windows Terminal, PowerShell, CMD)이나 **Orca** 같은 멀티 에이전트 오케스트레이터에서 `ned` 명령어로 대화형 TUI와 비대화형 단발 실행(`ned run`)을 사용할 수 있습니다.
+Ned `0.6.0`은 내장 Zed 편집기를 제거하고 **순수 로컬 AI 하네스(트레이 호스트 + 네이티브 CLI + ACP 서버)**로 동작합니다. Windows 터미널(Windows Terminal, PowerShell, CMD), 개인 **순정 Zed**, **Orca** 오케스트레이터 등 원하는 클라이언트에서 `ned` 명령어로 동일한 AI 작업 환경을 사용할 수 있습니다.
 
-CLI 모드에서도 Ned가 제공하는 모든 핵심 기능과 보안 경계는 동일하게 유지됩니다.
+CLI와 외부 ACP 클라이언트에서도 Ned가 제공하는 모든 핵심 기능과 보안 경계는 동일하게 유지됩니다.
 - Windows DPAPI로 암호화된 사내 LLM 모델 설정(`settings.enc.json`)
 - `ModelGateway` 자동 스킬 50종 라우팅 및 문맥 한도 초과(HTTP 400) 자동 압축 복구
 - OpenViking `0.5.7` 지식 검색·개인 기억 회상 및 6턴 자동 추출
@@ -13,7 +13,7 @@ CLI 모드에서도 Ned가 제공하는 모든 핵심 기능과 보안 경계는
 
 ## 1. 설치 및 실행 확인
 
-Ned `0.5.0` 설치 EXE를 실행하면 설치 폴더의 `bin\ned.exe`가 설치되고, 현재 사용자의 `PATH`(`HKCU\Environment\Path`)에 자동으로 등록됩니다. 설치 후 **새 터미널 창**을 열어 버전을 확인합니다.
+Ned `0.6.0` 설치 EXE를 실행하면 설치 폴더의 `bin\ned.exe`가 설치되고, 현재 사용자의 `PATH`(`HKCU\Environment\Path`)에 자동으로 등록됩니다. 설치 후 **새 터미널 창**을 열어 버전을 확인합니다.
 
 ```powershell
 ned --version
@@ -23,7 +23,7 @@ ned --help
 > 기존에 긴 사용자 `PATH`가 등록된 PC에서도 1024자 잘림 없이 안전하게 추가되며, Ned를 제거하면 `$INSTDIR\bin` 항목만 정밀하게 정리됩니다.
 
 ### 최초 사용 전 필수 조건
-CLI는 백그라운드에서 `Ned.exe --ned-background` 호스트를 자동 기동해 암호화된 모델 설정을 복호화합니다. 아직 사내 LLM 설정을 등록하지 않은 PC라면, **Ned 앱(GUI)을 한 번 실행해 `agent-config.json` 적용을 완료한 뒤** `ned` CLI를 사용하세요.
+CLI와 ACP 클라이언트는 백그라운드에서 `Ned.exe --ned-background` 호스트를 자동 기동해 암호화된 모델 설정을 복호화합니다. 아직 사내 LLM 설정을 등록하지 않은 PC라면, 바탕화면이나 시작 메뉴에서 **Ned 앱을 한 번 실행해 `agent-config.json` 적용을 완료한 뒤** `ned` CLI 또는 외부 편집기를 연결하세요.
 
 ---
 
@@ -58,20 +58,31 @@ ned run --format json "테스트 실패 원인을 JSON으로 정리해줘"
 ned run -f docs/spec.md "이 명세 기준으로 누락된 예외 처리를 찾아줘"
 ```
 
-### 백그라운드 호스트 상태 확인 및 종료 (`ned host`)
-`ned`를 실행하면 Zed 창이 없어도 `Ned.exe --ned-background`가 단일 백그라운드 호스트로 자동 기동되며, 시스템 트레이에 Ned 아이콘이 표시됩니다(상태 관제 바, OpenViking Studio, 사용자 MCP 관리 접근 가능).
+### 순정 Zed 외부 에이전트(ACP) 연결
+Ned `0.6.0`은 개인 순정 Zed와 충돌하지 않으며, 순정 Zed의 `settings.json`에 `ned acp`를 등록하면 Zed 에이전트 패널에서 Ned를 바로 사용할 수 있습니다. (트레이 메뉴의 **Zed 외부 에이전트(ACP) 설정 복사**를 누르면 아래 설정이 클립보드에 복사됩니다.)
 
-```powershell
-# 호스트 모드(GUI/Headless), 연결된 CLI 터미널 수, OpenViking 상태 확인
-ned host status
-
-# 활성 Zed 창이나 CLI 터미널이 없을 때 유예 대기 없이 즉시 백그라운드 호스트 종료
-ned host stop
+```json
+{
+  "agent_servers": {
+    "Ned": {
+      "command": "ned",
+      "args": ["acp"]
+    }
+  }
+}
 ```
 
-- 모든 CLI 터미널이 닫히고 Zed도 열려 있지 않으면 **30초 유예 후 자동으로 종료**됩니다(연속 작업을 빠르게 실행할 때 엔진과 OpenViking이 매번 재부팅되는 것을 방지합니다).
-- 헤드리스 호스트 실행 중에 바탕화면이나 시작 메뉴에서 `Ned.exe`를 실행하면 기존 호스트가 그대로 Zed GUI를 열어 GUI + CLI 공존 상태로 전환됩니다.
-- Zed 창을 닫더라도 열려 있는 CLI 터미널이 남아 있으면 호스트는 헤드리스 상태로 유지되어 진행 중인 CLI 작업을 보호합니다.
+### 트레이 호스트 상태 확인 및 종료 (`ned host`)
+- 바탕화면·시작 메뉴에서 `Ned.exe`를 직접 실행하면 **트레이 상주 모드**로 부팅하고 상태 관제 바(HUD)를 자동으로 표시합니다. 트레이 메뉴의 **Ned 종료** 또는 `ned host stop`으로 종료하기 전까지 엔진을 예열 상태로 유지합니다.
+- 터미널이나 Zed·Orca가 `ned` / `ned acp`를 실행해 호스트를 자동 기동한 경우에는 모든 클라이언트 연결이 끊기고 **30초 유예 후 자동으로 종료**됩니다.
+
+```powershell
+# 호스트 모드(트레이 상주/백그라운드), 연결된 CLI/ACP 클라이언트 수, OpenViking 상태 확인
+ned host status
+
+# 활성 CLI/ACP 연결이 없을 때 즉시 호스트 종료 (강제 종료: --force)
+ned host stop
+```
 
 ---
 

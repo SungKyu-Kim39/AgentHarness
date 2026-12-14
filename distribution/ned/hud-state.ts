@@ -8,7 +8,7 @@ export interface HudSessionDescriptor {
   id: string;
   project?: string;
   mode?: string;
-  origin?: 'zed' | 'cli';
+  origin?: 'zed' | 'cli' | 'acp';
   hooksConfigured?: boolean;
   subagents?: {
     running: number;
@@ -30,7 +30,7 @@ export interface HudSessionSnapshot {
   id: string;
   projectName?: string;
   mode: string;
-  origin?: 'zed' | 'cli';
+  origin?: 'zed' | 'cli' | 'acp';
   model: {
     name?: string;
     phase: 'idle' | 'waiting' | 'streaming' | 'compacting' | 'error';

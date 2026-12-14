@@ -9,6 +9,8 @@ import {
   isUserDataPreservedVersion,
   isWorkspaceToolsVersion,
   isCliVersion,
+  isHarnessOnlyVersion,
+  hasBundledEditor,
   isSupportedReleaseVersion,
   isRebuiltEditorReusable,
   hasUserMcp,
@@ -89,6 +91,8 @@ test('release-policy covers historical 0.3.x versions and generalizes cleanly to
 
   assert.equal(isCliVersion('0.4.6'), false);
   assert.equal(isCliVersion('0.5.0'), true);
+  assert.equal(isHarnessOnlyVersion('0.5.0'), false);
+  assert.equal(hasBundledEditor('0.5.0'), true);
   assert.equal(isSupportedReleaseVersion('0.5.0'), true);
   assert.equal(isWorkspaceToolsVersion('0.5.0'), true);
   assert.equal(hasUserMcp('0.5.0'), true);
@@ -96,4 +100,16 @@ test('release-policy covers historical 0.3.x versions and generalizes cleanly to
   assert.equal(isStableRelease('0.5.0', 'rebuild1'), false);
   assert.equal(previousReleaseVersion('0.5.0', ''), '0.4.6-rebuild2');
   assert.equal(previousReleaseVersion('0.5.0', 'rebuild1'), '0.5.0');
+
+  assert.equal(isHarnessOnlyVersion('0.6.0'), true);
+  assert.equal(hasBundledEditor('0.6.0'), false);
+  assert.equal(isCliVersion('0.6.0'), true);
+  assert.equal(isSupportedReleaseVersion('0.6.0'), true);
+  assert.equal(isWorkspaceToolsVersion('0.6.0'), true);
+  assert.equal(hasUserMcp('0.6.0'), true);
+  assert.equal(isStableRelease('0.6.0'), true);
+  assert.equal(isStableRelease('0.6.0', 'rebuild1'), false);
+  assert.equal(previousReleaseVersion('0.6.0', ''), '0.5.0-rebuild4');
+  assert.equal(previousReleaseVersion('0.6.0', 'rebuild1'), '0.6.0');
+  assert.equal(previousReleaseVersion('0.6.1', ''), '0.6.0');
 });

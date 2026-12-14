@@ -9,11 +9,13 @@ import { createPackage, extractFile } from '@electron/asar';
 import { hostAliases } from '../scripts/ned-host-build.mjs';
 import { verifyBundledHost } from '../scripts/ned-host-smoke.mjs';
 const common = { bundle:true,platform:'node',format:'cjs',target:'node22',write:false,logLevel:'silent' };
-test('shipped host imports initialize from isolated ASAR bytes; UMD regression fails the same gate', async () => {
-  const entry = { ...common, entryPoints:['distribution/ned/main.ts'],external:['electron'],define:{NED_VERSION:'"0.3.3"'} };
-  const broken = await build({ ...entry,alias:{'jsonc-parser':path.resolve('node_modules/jsonc-parser/lib/umd/main.js')} });
-  assert.throws(()=>verifyBundledHost(broken.outputFiles[0].contents),/UNBUNDLED_HOST_IMPORT: \.\/impl\/format/);
+test('shipped host imports initialize from isolated ASAR bytes without bundled Zed launcher code', async () => {
+  const entry = { ...common, entryPoints:['distribution/ned/main.ts'],external:['electron'],define:{NED_VERSION:'"0.6.0"'} };
   const fixed = await build({ ...entry,alias:hostAliases });
+  const text = Buffer.from(fixed.outputFiles[0].contents).toString('utf8');
+  for (const removed of ['checkExternalZedConflict', 'importZedHistory', 'editor-branding.json']) {
+    assert.equal(text.includes(removed), false, 'Bundled pure-harness host must not include ' + removed);
+  }
   const folder=await mkdtemp(path.join(tmpdir(),'ned-host-bundle-'));
   try {
     await mkdir(folder+'/app');

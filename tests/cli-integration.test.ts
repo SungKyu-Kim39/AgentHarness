@@ -500,7 +500,7 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   const normalVer = await runPrepare(['--version']);
   assert.equal(normalVer.code, 0, normalVer.stderr);
   const normalVerSpec = JSON.parse(normalVer.stdout.split(/\r?\n/).find(l => l.startsWith('NED_CLI_SPEC:'))!.slice('NED_CLI_SPEC:'.length));
-  assert.match(String(normalVerSpec.stdout ?? '').trim(), /^Ned 0\.5\./);
+  assert.match(String(normalVerSpec.stdout ?? '').trim(), /^Ned 0\.[56]\./);
 
   const orcaAcpVer = await runPrepare(['--version'], { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' });
   assert.equal(orcaAcpVer.code, 0, orcaAcpVer.stderr);
@@ -626,12 +626,17 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   assert.equal(projectPrompts, 0, 'GUI selectProject must not be called during ned acp');
   assert.equal(runtime.isProjectAuthorized(project), false, 'ned acp must not pollute approved-projects.json');
 
-  // Verify the attached CLI session policy received Orca identity env vars
+  // Verify the attached CLI/ACP session policy received ACP origin and Orca identity env vars
   const boundPolicy = runtime.getSessionPolicy(newRes.result.sessionId);
+  assert.equal(boundPolicy?.origin, 'acp');
   assert.equal(boundPolicy?.orcaContext, true);
   assert.equal(boundPolicy?.orcaEnv?.ORCA_AGENT_SESSION_ID, 'orca-chat-session-42');
   assert.equal(boundPolicy?.orcaEnv?.ORCA_TERMINAL_HANDLE, 'orca-handle-42');
   assert.equal(boundPolicy?.orcaEnv?.ORCA_AGENT_LAUNCH_TOKEN, 'orca-launch-token-42');
+  const hudSnap = runtime.hudSnapshot();
+  const hudEntry = hudSnap.sessions.find(s => s.id === newRes.result.sessionId);
+  assert.equal(hudEntry?.origin, 'acp');
+  assert.equal(hudEntry?.projectName, path.basename(project));
 
   const setModelRes = await rpc(3, 'session/set_config_option', { sessionId: newRes.result.sessionId, configId: 'model', value: 'intranet/qwen-coder' });
   assert.equal(setModelRes.error, undefined, JSON.stringify(setModelRes));

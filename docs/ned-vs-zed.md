@@ -1,32 +1,32 @@
 # Ned와 Zed는 어떻게 다른가
 
-Ned의 편집 화면은 Zed입니다. 파일을 열고 코드를 수정하며 패널을 배치하는 기능은 Zed가 담당합니다. Ned는 여기에 전용 OpenCode 엔진, 사내 모델 설정(역할별 멀티모델 라우팅 포함), 자연어 요청에 맞는 자동 스킬·도구 연결, 개발 도구와 Workspace Tools, 핵심 기본 스킬 50개, OpenViking 개인화 지식 저장소, 그리고 터미널·Orca 멀티 에이전트용 대화형 CLI(`ned`)를 연결하고 한 번에 설치할 수 있도록 묶었습니다. 이 글은 **Ned 0.5.0** 기본 배포 구성을 기준으로 설명합니다.
+**Ned 0.6.0**은 내장 Zed 편집기를 제거한 **순수 로컬 AI 하네스(트레이 호스트 + 네이티브 CLI + ACP 서버)**입니다. 코드 편집은 사용자가 직접 설치한 개인 순정 Zed, Orca, VS Code 또는 터미널이 담당하고, Ned는 그 뒤에서 전용 OpenCode 엔진, 사내 모델 설정(역할별 멀티모델 라우팅 포함), 자연어 요청에 맞는 자동 스킬·도구 연결, 개발 도구와 Workspace Tools, 핵심 기본 스킬 50개, OpenViking 개인화 지식 저장소를 하나로 묶어 제공합니다. 순정 Zed의 `settings.json`에 `"agent_servers": { "Ned": { "command": "ned", "args": ["acp"] } }`를 추가하면 바로 연결해 사용할 수 있습니다.
 
-자연어 요청이 어떤 스킬과 도구로 자동 연결되는지 링크 없는 독립 문서로 보려면 [자연어 자동 도구 연결 소개·안내·상세 가이드](ned-auto-routing-guide.md)를, 터미널·Orca 병렬 연동은 [CLI·Orca 멀티 에이전트 안내](cli-guide.md)를, Aegis·Conductor·Serena·Graphify·REA·OpenViking·agent-desktop과 스킬 50개의 요청 예시를 보려면 [Ned 상세 사용 안내서](ned-user-guide.md)를 참고하세요. 이 글에서는 구성과 운영의 차이를 요약합니다.
+자연어 요청이 어떤 스킬과 도구로 자동 연결되는지 링크 없는 독립 문서로 보려면 [자연어 자동 도구 연결 소개·안내·상세 가이드](ned-auto-routing-guide.md)를, 터미널·순정 Zed·Orca 연동은 [CLI · Zed · Orca 연결 안내](cli-guide.md)를, Aegis·Conductor·Serena·Graphify·REA·OpenViking·agent-desktop과 스킬 50개의 요청 예시를 보려면 [Ned 상세 사용 안내서](ned-user-guide.md)를 참고하세요. 이 글에서는 구성과 운영의 차이를 요약합니다.
 
 ## 여러 사용자에게 같은 환경을 배포하려면
 
 사내에서도 Zed에 사내 LLM 모델을 연결해 AI와 코드 작업을 할 수 있었습니다. 여기에 Aegis·Conductor, 심볼 분석, 지식 검색, 자연어 기반 자동 스킬·도구 연결을 더하려면 도구마다 설치법과 설정을 익혀야 했습니다. 개발 환경을 직접 구성하기 어려운 사용자에게는 이 준비 과정이 부담이었습니다. 폐쇄망에서는 누락한 파일을 나중에 받는 일도 간단하지 않습니다.
 
-Ned는 배포 담당자가 도구와 런타임을 미리 준비합니다. 사용자는 전달받은 설치 EXE와 설정 파일(`agent-config.json`)을 같은 폴더에 두고 설치하면 됩니다. 조직에서 사용할 구성을 정하고, 사용자에게 같은 설치·실행 절차를 제공하려는 목적입니다.
+Ned는 배포 담당자가 에이전트·도구·런타임을 미리 준비합니다. 사용자는 전달받은 설치 EXE와 설정 파일(`agent-config.json`)을 같은 폴더에 두고 설치하면, 터미널(`ned`), 순정 Zed(`ned acp`), Orca에서 같은 사내 AI 하네스를 바로 쓸 수 있습니다.
 
 Zed 자체도 AI 기능과 외부 에이전트 연결을 지원합니다. 비교할 때는 기능의 존재뿐 아니라 기본 배포 구성과 도구를 연결·관리하는 주체를 함께 살펴봐야 합니다.
 
-| 항목 | Zed를 직접 구성할 때 | Ned 0.5.0 기본 배포판 |
+| 항목 | 순정 Zed만 직접 구성할 때 | 순정 Zed / 터미널 + Ned 0.6.0 로컬 AI 하네스 |
 | --- | --- | --- |
-| 코드 편집 | Zed에서 탐색·편집·저장 | 같은 Zed 1.31.0 편집 기능 사용 (AI는 부분 편집 `patch_file` 우선, 수정 전 Shadow Git 자동 체크포인트 및 `.ned/hooks.json` Post-Edit 검증 훅 지원) |
-| 에이전트·CLI | Zed 자체 AI 또는 사용자가 연결한 에이전트 | Ned 전용 OpenCode 2.4.4, 기본 Zed Agent, 대화형 터미널 CLI(`ned` / `ned run` · Orca 병렬 실행) 지원 |
+| 코드 편집 | 개인 순정 Zed에서 탐색·편집·저장 | 개인 순정 Zed·선호 IDE를 그대로 사용 (AI는 부분 편집 `patch_file` 우선, 수정 전 Shadow Git 자동 체크포인트, `.ned/hooks.json` Post-Edit 검증 훅, Zed ACP 미저장 버퍼 보호 지원) |
+| 에이전트·CLI | Zed 자체 AI 또는 사용자가 연결한 에이전트 | Ned 전용 OpenCode 2.4.4, 네이티브 CLI(`ned` / `ned run`), 외부 ACP 서버(`ned acp` — 순정 Zed·Orca 호환) |
 | 모델 설정 | 연결 방식에 맞춰 개별 설정 | 중앙 JSON에서 여러 LLM·단일 임베딩·선택 VLM·요약(`compaction.model`)·서브에이전트 역할(`subagents.roles`) 모델 분리 설정 |
 | 도구 준비 | 필요한 도구·런타임 선정과 설치 | 검토한 런타임과 Workspace Tools를 단일 설치본에 포함 |
 | 자연어 도구·스킬 연결 | 사용자가 매번 프롬프트·도구 직접 지정 | 요청 의도·최근 문맥으로 핵심 기본 스킬 50개(+글로벌·`.ned/skills`)와 전문 도구를 자동 연결 |
-| 하위 작업 | 선택한 하네스와 도구에 따름 | Ned의 조사·지정 파일 구현(`git worktree` 격리 포함)·EGM Goldfish 하위 Agent 또는 Zed 자체 하위 Agent |
+| 하위 작업 | 선택한 하네스와 도구에 따름 | Ned의 조사·지정 파일 구현(`git worktree` 격리 포함)·EGM Goldfish 하위 Agent |
 | 작업 지침 | 개인이나 조직이 준비 | 기본 스킬 50개와 Aegis·Conductor 어댑터(기본 Aegis, `conductor/` 초기화 시 Conductor 우선, EGM 명시 호출 전용), Spec-Driven 워크플로 |
 | 코드·자료 분석 | 선택한 도구 구성에 따름 | Serena·clangd, Graphify, REA·Ghidra 12.2, `ast-grep-py`·`bandit`, `.drawio`/Mermaid 12.4.1·OpenAPI Mock/검증, 개발 MCP 4종(Serena·Git·Playwright·DuckDB) |
 | 지식·기억 | 별도 서비스 연결과 운영 | OpenViking 0.5.7 실행·종료, 문서 색인, 명시적 노트, 백그라운드 개인화 대화 기억 자동 추출·회상 |
-| 관제·권한 | 에이전트와 클라이언트 설정에 따름 | 알림 영역 플로팅 상태 관제 바(HUD, `[CLI]` 구분 포함), 세션별 권한 격리(`--permission`/`--read-only`)·파일 자동 승인·전체 권한(고위험 셸 가드 포함) |
+| 관제·권한 | 에이전트와 클라이언트 설정에 따름 | 알림 영역 플로팅 상태 관제 바(HUD, `ACP`/`CLI` 배지 구분), 세션별 권한 격리(`--permission`/`--read-only`)·파일 자동 승인·전체 권한(고위험 셸 가드 포함) |
 | 빌드·터미널·Python | 터미널 또는 연결한 도구 사용 | 설치된 VS2017/2019/2022 MSBuild, Conda·사내 PyPI `.venv`·패키지 API 역추적·루프백 데이터 앱 프리뷰, CMD/PowerShell 관리형 실행 |
 | 외부 앱 조작 | 별도 도구 구성 필요 | agent-desktop 1.4.0의 제한된 앱 실행·창 관찰·UI 동작 (관련 요청 시 자동 노출) |
-| 사용자 환경 | 개인 Zed 설정 관리 | Ned 전용 프로필에 설정·대화·지식·스킬·UI 배치 보관 |
+| 사용자 환경 | 개인 Zed 설정 관리 | 개인 Zed 설정과 독립적으로 `%APPDATA%\Ned`에 설정·대화·지식·스킬 보관 |
 | 업데이트 | 구성 요소별로 관리 | 버전과 해시를 고정해 검증한 설치본 배포 (사용자 데이터 보존) |
 
 직접 구성하는 방식은 도구를 바꾸거나 최신 기능을 시험하기에 편합니다. Ned는 공통 구성을 유지하면서 설치와 운영 부담을 줄이는 데 맞췄습니다. 구성 요소를 바꾸려면 배포 담당자가 오프라인 의존성과 실행 결과를 검토해야 합니다.
@@ -35,18 +35,16 @@ Zed 자체도 AI 기능과 외부 에이전트 연결을 지원합니다. 비교
 
 ```mermaid
 flowchart LR
-    User[사용자 자연어 요청] --> Zed[Zed 1.31.0 편집기와 대화 화면]
+    User[사용자 자연어 요청] --> Zed[개인 순정 Zed · Orca Chat]
     User --> CLI[Ned CLI · Orca PTY]
-    subgraph Ned[Ned 0.5.0 통합 환경]
-        Zed -->|ACP 연결| Engine[전용 OpenCode 2.4.4 엔진]
+    subgraph Ned[Ned 0.6.0 순수 로컬 AI 하네스]
+        Zed -->|ned acp| Engine[전용 OpenCode 2.4.4 엔진]
         CLI -->|CliRelay 토큰 프록시| Engine
         Engine -->|자동 스킬·기억 주입| Gateway[호스트 모델 게이트웨이]
         Engine --> Tools[Ned 도구 중계·권한 가드]
         Tools --> Local[프로젝트와 로컬 개발·분석 도구]
         Tools --> Knowledge[OpenViking 0.5.7]
-        Host[Ned 호스트: 설정·권한·라우팅·서비스 관리] -.-> Zed
-        Host -.-> CLI
-        Host -.-> Engine
+        Host[Ned 트레이 호스트: 설정·권한·라우팅·HUD] -.-> Engine
         Host -.-> Tools
         Host -.-> Knowledge
     end
@@ -54,19 +52,19 @@ flowchart LR
     Knowledge --> Embedding[사내 임베딩·VLM API]
 ```
 
-Zed는 편집과 대화 화면을, OpenCode는 세션과 에이전트 실행을 맡습니다. Ned 호스트는 키를 보관하고 자연어 의도에 맞춘 자동 스킬·도구·기억 연결, 프로젝트 접근과 도구 승인, 서비스 실행·종료를 관리합니다. 사내 LLM과 임베딩 API가 계산을 담당하므로 모델 가중치는 EXE에 들어 있지 않습니다.
+개인 순정 Zed·Orca·터미널은 사용자 인터페이스를, OpenCode는 세션과 에이전트 실행을 맡습니다. Ned 호스트는 키를 보관하고 자연어 의도에 맞춘 자동 스킬·도구·기억 연결, 프로젝트 접근과 도구 승인, 서비스 실행·종료를 관리합니다. 사내 LLM과 임베딩 API가 계산을 담당하므로 모델 가중치는 EXE에 들어 있지 않습니다.
 
 스킬은 작업 절차를 안내하고, 연결된 도구는 실제 파일과 실행 결과를 제공합니다. 기본 방법론은 Aegis이며 `conductor/`가 초기화된 프로젝트는 Conductor를 기본 방법론으로 사용합니다. Serena·clangd로 심볼을 조사하거나 Graphify·REA·Ghidra로 정적 분석을 수행할 수 있습니다. 개발 MCP는 Serena, Git, Playwright, DuckDB Local 4종이며 사내 DRM 문서는 별도의 사내 사용자 MCP(`/mcp-<id>`)로 연동합니다. 도구마다 Ned에서 허용한 기능만 연결합니다.
 
-Ned Agent는 [서브에이전트](subagents.md)로 조사와 구현, EGM Goldfish 독립 검토를 실제 하위 세션에 나눠 맡길 수 있습니다. 부모 권한을 상속하고 동시에 두 작업을 실행합니다. 기본 Zed Agent는 OpenCode·Ned 도구와 연결하지 않으며 Zed 자체 하네스와 하위 Agent를 사용합니다. [두 Agent 안내](zed-native-agent.md)에서 경계를 비교할 수 있습니다.
+Ned Agent는 [서브에이전트](subagents.md)로 조사와 구현, EGM Goldfish 독립 검토를 실제 하위 세션에 나눠 맡길 수 있습니다. 부모 권한을 상속하고 동시에 두 작업을 실행합니다.
 
 ## 사용하면서 달라지는 점
 
 ### 설정을 한곳에서 관리합니다
 
-최초 설치 시 EXE 옆에 `agent-config.json`이 있으면 준비 파일로 복사합니다. 첫 실행에서 내용을 검증하고 API 키를 Windows 사용자 보호 기능으로 암호화합니다. 이후 변경은 설정 가져오기 메뉴로 적용하며, 저장 확인을 마치면 자동으로 재시작합니다.
+최초 설치 시 EXE 옆에 `agent-config.json`이 있으면 준비 파일로 복사합니다. 첫 실행에서 내용을 검증하고 API 키를 Windows 사용자 보호 기능으로 암호화합니다. 이후 변경은 설정 가져오기 메뉴로 적용하며, 진행 중인 세션을 확인한 뒤 자동으로 재시작합니다.
 
-여러 LLM을 등록해 대화에서 선택하고, 임베딩은 별도로 한 개를 지정합니다. 업데이트할 때는 기존 모델 설정, 권한 모드, 대화, 지식, 사용자 글로벌 스킬과 글꼴·패널 배치·키맵을 유지합니다. 개인 Zed의 설정이나 플러그인을 자동 복제하지는 않습니다.
+여러 LLM을 등록해 대화에서 선택하고, 임베딩은 별도로 한 개를 지정합니다. 업데이트할 때는 기존 모델 설정, 권한 모드, 대화, 지식, 사용자 글로벌 스킬과 사용자 MCP 등록을 유지합니다. 개인 Zed의 설정이나 플러그인을 자동 복제하지는 않습니다.
 
 ### 자연어 요청에 맞는 지침과 도구를 자동으로 붙입니다
 
@@ -80,7 +78,7 @@ OpenViking 0.5.7은 Ned와 함께 백그라운드에서 실행됩니다. 사용�
 
 ### 반복 승인을 조절합니다
 
-대화 입력창이나 알림 영역의 **권한** 메뉴에서 **승인 요청**, **프로젝트 파일 자동 승인**, **전체 권한**을 선택할 수 있습니다. 선택은 재시작과 업데이트 후에도 유지됩니다.
+알림 영역의 **권한** 메뉴나 CLI `--permission` 옵션으로 **승인 요청**, **프로젝트 파일 자동 승인**, **전체 권한**을 선택할 수 있습니다. 전역 선택은 재시작과 업데이트 후에도 유지됩니다.
 
 전체 권한은 Ned가 지원하는 일반 도구의 승인창을 생략하되, 중첩 셸·동적 평가·외부 전송·시스템 경로 삭제 등 고위험 셸 명령은 계속 명시적으로 확인하고 외부 파일 쓰기와 개인 키(`.ssh`·`.aws` 등) 읽기는 차단합니다. 파일 경로와 충돌, 저장하지 않은 편집 내용, 실행 대상과 중지 상태도 계속 검사합니다. 기존 플랫폼 지원을 유지할지처럼 제품 방향에 영향을 주는 질문에는 사용자의 답이 필요합니다. [권한 안내](approval-modes.md)에 모드별 범위를 정리했습니다.
 
@@ -92,18 +90,12 @@ OpenViking 0.5.7은 Ned와 함께 백그라운드에서 실행됩니다. 사용�
 
 결과의 정확도는 프로젝트 환경에도 달려 있습니다. `compile_commands.json`, include 경로와 매크로, 필요한 SDK가 없으면 C/C++ 의미 분석에 제약이 생깁니다. 빌드 도구와 의존성도 미리 준비해야 합니다. Ned는 확인한 결과와 실행하지 못한 검사를 구분해 제시합니다.
 
-같은 사내 LLM 모델을 사용하더라도, 필요한 자료와 도구를 어느 정도 준비하고 자동으로 연결해 주는지에 따라 작업 방식이 달라집니다. Ned는 여러 사용자가 이 준비를 반복하지 않도록 공통 환경으로 배포합니다.
+같은 사내 LLM 모델을 사용하더라도, 필요한 자료와 도구를 어느 정도 준비하고 자동으로 연결해 주는지에 따라 작업 방식이 달라집니다. Ned는 여러 사용자가 이 준비를 반복하지 않도록 공통 하네스로 배포합니다.
 
 ## 도입 전에 확인할 점
 
 통합 구성에는 배포 용량과 시작 시 준비 작업이 필요합니다. 기본 스킬은 로컬에서 읽고 OpenViking은 백그라운드에서 시작하며, Windows Server에서 새 설치·제자리 업데이트와 OpenViking 로딩을 검사합니다. 실제 사용자 PC의 Windows 10·11 GUI, 사내 LLM 모델, SDK와 외부망 차단 환경은 별도 수용 검증 항목으로 관리합니다.
 
-프로젝트는 알림 영역의 **Ned → 프로젝트 폴더 열기**에서 선택합니다. 이 창은 실제 Windows의 바탕화면·즐겨찾기를 탐색하고, 편집기 내부 Open Folder는 내부 경로 선택창을 사용합니다. 설치 위치는 D 드라이브 등으로 바꿀 수 있지만 사용자 데이터는 `%APPDATA%\Ned`에 유지됩니다.
+설치 위치는 D 드라이브 등으로 바꿀 수 있지만 사용자 데이터는 `%APPDATA%\Ned`에 유지됩니다. 순정 Zed에 외부 에이전트로 붙일 때는 트레이 메뉴의 **Zed 외부 에이전트(ACP) 설정 복사**를 활용하세요.
 
-[CLI·Orca 안내](cli-guide.md) · [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md) · [소개와 활용](ned-introduction.md) · [설치 안내](offline-setup.md) · [0.5.0 변경 사항](changes-0.5.0.md) · [0.5.0 검증 기록](validation-0.5.0.md) · [라이선스](license-policy.md)
-
-## 기본 Zed Agent만 사용하고 싶다면
-
-기본 Zed Agent와 Ned Agent를 스레드별로 선택할 수 있습니다. 기본 Zed Agent에는 Ned 스킬·MCP·OpenViking을 주입하지 않습니다. 중앙 JSON의 사내 모델 연결만 공유하며, 도구와 승인은 Zed 자체 체계를 사용합니다. [선택 방법과 경계](zed-native-agent.md)를 참고하세요. Ned의 자동 도구 연결과 지식 기능이 필요할 때 다시 Ned Agent를 선택하면 됩니다.
-
-기존 개인 Zed 대화는 [선택 가져오기](zed-history-import.md), CMD/PowerShell은 [터미널 선택](offline-setup.md), EGM 7종은 [설계·검토 안내](egm.md)에서 확인합니다.
+[CLI · Zed · Orca 안내](cli-guide.md) · [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md) · [소개와 활용](ned-introduction.md) · [설치 안내](offline-setup.md) · [0.6.0 변경 사항](changes-0.6.0.md) · [0.6.0 검증 기록](validation-0.6.0.md) · [라이선스](license-policy.md)
