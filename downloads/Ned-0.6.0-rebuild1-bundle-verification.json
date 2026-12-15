@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.0-rebuild1",
+  "sourceCommit": "78ba7d75bca4d90d078101fce0c7fccdb4d1c606",
+  "bundleSourceCommit": "8ddf446534814e56388f4f21712600e2e8228cf1",
+  "archive": "Ned-0.6.0-rebuild1-windows-x64.tgz",
+  "bytes": 1753779597,
+  "sha256": "0d31075af63fa48f98321d63a1dbad5448315e5fb3f9cb54ff1dde6db90e34b8",
+  "files": {
+    "encoding": "ascii",
+    "files": 52,
+    "directories": 2
+  },
+  "allPathsAscii": true,
+  "correspondingSourcesChecked": true,
+  "installer": {
+    "name": "Ned-0.6.0-rebuild1-win-x64.exe",
+    "bytes": 1396656239,
+    "sha256": "0742143ee720526360533295899baf531a6a6d753422b2a46c6cc0b4c12f3361"
+  },
+  "windowsRunId": 49436194735
+}
