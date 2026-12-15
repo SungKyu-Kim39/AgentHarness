@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
 import { ProjectFiles } from '../src/main/files';
 import { atomicJSON } from '../src/main/config';
 import type { Proposal } from '../src/shared/contracts';
@@ -8,6 +10,24 @@ import { OwnedCommand } from './owned-command';
 
 const isWin = process.platform === 'win32';
 const available = (file: string) => lstat(file).then(s => s.isFile() && !s.isSymbolicLink(), () => false);
+const MAX_INVARIANTS_BYTES = 64 * 1024;
+
+const invariantRuleSchema = z.object({
+  id: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/),
+  severity: z.enum(['high', 'medium', 'low']).default('medium'),
+  message: z.string().trim().min(1).max(400),
+  languages: z.array(z.enum(['python', 'typescript', 'tsx', 'javascript', 'c', 'cpp', 'csharp', 'java', 'go', 'rust', 'html', 'css', 'json'])).max(16).optional(),
+  paths: z.array(z.string().min(1).max(200)).max(16).optional(),
+  regex: z.string().min(1).max(500).optional(),
+  pattern: z.string().min(1).max(1000).optional(),
+}).strict().refine(rule => Boolean(rule.regex || rule.pattern), '각 불변식 규칙은 regex 또는 pattern 중 하나를 지정해야 합니다.');
+
+const invariantsFileSchema = z.object({
+  schemaVersion: z.literal(1).optional(),
+  rules: z.array(invariantRuleSchema).max(32),
+}).strict();
+
+export type ProjectInvariantRule = z.infer<typeof invariantRuleSchema>;
 
 export interface AstSearchInput {
   language: string;
@@ -19,7 +39,29 @@ export interface AstSearchInput {
 
 export interface CodeAuditInput {
   paths?: string[];
-  categories?: Array<'security' | 'secrets' | 'quality' | 'venv-ruff'>;
+  categories?: Array<'security' | 'secrets' | 'quality' | 'invariants' | 'venv-ruff'>;
+}
+
+export async function loadProjectInvariants(project: string): Promise<{ rules: ProjectInvariantRule[]; source?: string; error?: string }> {
+  const nedDir = path.join(project, '.ned');
+  const dirStat = await lstat(nedDir).catch(() => undefined);
+  if (!dirStat || !dirStat.isDirectory() || dirStat.isSymbolicLink()) return { rules: [] };
+  for (const name of ['invariants.yml', 'invariants.yaml', 'invariants.json']) {
+    const filePath = path.join(nedDir, name);
+    const st = await lstat(filePath).catch(() => undefined);
+    if (!st) continue;
+    if (!st.isFile() || st.isSymbolicLink()) return { rules: [], source: `.ned/${name}`, error: `.ned/${name}은 심볼릭 링크가 아닌 일반 파일이어야 합니다.` };
+    if (st.size > MAX_INVARIANTS_BYTES) return { rules: [], source: `.ned/${name}`, error: `.ned/${name} 크기가 64 KiB 제한을 초과했습니다.` };
+    try {
+      const raw = await readFile(filePath, 'utf8');
+      const parsed = name.endsWith('.json') ? JSON.parse(raw) : parseYaml(raw);
+      const validated = invariantsFileSchema.parse(parsed);
+      return { rules: validated.rules, source: `.ned/${name}` };
+    } catch (error) {
+      return { rules: [], source: `.ned/${name}`, error: `.ned/${name} 파싱 오류: ${error instanceof Error ? error.message : '형식 오류'}` };
+    }
+  }
+  return { rules: [] };
 }
 
 export interface AstRewriteHooks {
@@ -199,7 +241,8 @@ export class AstAuditTools {
     const combined = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
     combined.throwIfAborted();
     await this.options.verifyWorkspaceTools?.();
-    const categories = input.categories?.length ? input.categories : ['security', 'secrets', 'quality'];
+    const categories = input.categories?.length ? input.categories : ['security', 'secrets', 'quality', 'invariants'];
+    const loadedInvariants = categories.includes('invariants') ? await loadProjectInvariants(project) : { rules: [] };
     await mkdir(path.join(this.root, 'audit-work'), { recursive: true, mode: 0o700 });
     const work = await mkdtemp(path.join(this.root, 'audit-work/scan-'));
     try {
@@ -214,6 +257,7 @@ export class AstAuditTools {
         sites: this.sites(),
         paths: input.paths,
         categories,
+        customInvariants: loadedInvariants.rules,
       }), { mode: 0o600 });
       const res = await this.commands.run(
         { executable: await this.pythonBin(), args: ['-I', '-B', await this.workerPath(), reqFile], cwd: work, env: this.workerEnv(work) },
@@ -275,9 +319,39 @@ export class AstAuditTools {
           }
         }
       }
-      return { ...report, ruffUsed };
+      return {
+        ...report,
+        ruffUsed,
+        ...(loadedInvariants.source ? { invariantsSource: loadedInvariants.source } : {}),
+        ...(loadedInvariants.error ? { invariantsError: loadedInvariants.error } : {}),
+      };
     } finally {
       await rm(work, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  /** Fast read-only post-edit invariant check triggered when .ned/invariants.{yml,yaml,json} exists or for C/C++ lock-IO checks. */
+  async checkEditedFileInvariants(project: string, editedRelativePath: string, signal?: AbortSignal): Promise<Array<{ rule: string; severity: string; line: number; message: string }> | undefined> {
+    if (signal?.aborted) return undefined;
+    const loaded = await loadProjectInvariants(project);
+    const ext = path.extname(editedRelativePath).toLowerCase();
+    const isCppOrGate = ['.c', '.cc', '.cpp', '.cxx', '.h', '.hpp', '.hxx'].includes(ext) || /(?:^|\/)(?:test|tests|gate|selftest)[^/]*\.(?:c|cc|cpp|cxx|h|hpp|ts|tsx|js|mjs|py)$/i.test(editedRelativePath);
+    if (!loaded.rules.length && !loaded.error && !isCppOrGate) return undefined;
+    if (loaded.error) {
+      return [{ rule: 'INVARIANTS-CONFIG', severity: 'medium', line: 1, message: loaded.error }];
+    }
+    try {
+      const report = await this.audit(project, { paths: [editedRelativePath], categories: ['invariants'] }, signal);
+      const findings = Array.isArray(report?.findings) ? report.findings : [];
+      if (!findings.length) return undefined;
+      return findings.slice(0, 20).map((f: any) => ({
+        rule: String(f.rule ?? 'INVARIANT'),
+        severity: String(f.severity ?? 'medium'),
+        line: Number(f.line ?? 1),
+        message: String(f.message ?? ''),
+      }));
+    } catch {
+      return undefined;
     }
   }
 

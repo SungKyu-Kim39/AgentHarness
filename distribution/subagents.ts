@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { atomicJSON } from "../src/main/config";
 import { skills as reviewedEgmSkills } from "../egm-lock.json";
-export type SubagentRole = "research" | "worker" | "goldfish";
+export type SubagentRole = "research" | "worker" | "goldfish" | "verifier";
 type State =
   | "queued"
   | "running"
@@ -62,6 +62,21 @@ export const subagentReadTools = new Set([
   "spec_workflow",
 ]);
 export const goldfishReadTools = new Set(["read_file", "list_files", "read_skill"]);
+export const verifierReadTools = new Set([
+  "list_files",
+  "read_file",
+  "search_text",
+  "git_inspect",
+  "semantic_symbols",
+  "ast_search",
+  "code_audit",
+  "data_query",
+  "inspect_build",
+  "skill_catalog",
+  "read_skill",
+  "knowledge_search",
+  "knowledge_read",
+]);
 export const goldfishReviewers = new Set(["codebase_details","comprehension","design_critic","implementation_readiness","inventive_catalyst","structural","style","zoom_out"]);
 const editing = new Set(["propose_edit", "patch_file", "delete_file"]);
 const active = (j: Job) =>
@@ -136,8 +151,9 @@ export class Subagents {
         !valid(j.id) ||
         !valid(j.parent) ||
         !valid(j.request) ||
-        !["research", "worker", "goldfish"].includes(j.role) ||
+        !["research", "worker", "goldfish", "verifier"].includes(j.role) ||
         (j.role === "goldfish" && (!goldfishReviewers.has(j.reviewer) || j.writes?.length !== 0)) ||
+        (j.role === "verifier" && j.writes?.length !== 0) ||
         !validWorktree ||
         typeof j.title !== "string" ||
         j.title.length > 200 ||
@@ -251,6 +267,10 @@ export class Subagents {
         if(tool === "read_skill" && !reviewedEgmSkills.includes(String((args as any)?.id ?? "")))throw Error("Goldfish는 EGM 지침만 읽을 수 있습니다.");
         if(tool === "read_file" && /(?:^|[\\/])(?:\.env(?:\..*)?|AGENTS\.md|CLAUDE\.md|GEMINI\.md)$/i.test(String((args as any)?.path ?? "")))throw Error("Goldfish의 비밀·자동 프로젝트 지침 읽기를 차단했습니다.");
       }
+      if(j.role === "verifier") {
+        if(!verifierReadTools.has(tool))throw Error("독립 검증자(verifier)는 읽기·감사 도구로만 반증 결과를 반환합니다.");
+        if(tool === "read_file" && /(?:^|[\\/])\.env(?:\..*)?$/i.test(String((args as any)?.path ?? "")))throw Error("검증자의 비밀 파일 읽기를 차단했습니다.");
+      }
       if (
         !subagentReadTools.has(tool) &&
         !(j.role === "worker" && editing.has(tool))
@@ -340,8 +360,8 @@ export class Subagents {
     if (input.role === "worker" && !writes.length)
       throw Error("구현 하위 Agent에는 수정할 파일을 지정하세요.");
     if (input.role === "goldfish" && (!goldfishReviewers.has(input.reviewer ?? "") || writes.length)) throw Error("Goldfish 검토자와 읽기 전용 범위를 확인하세요.");
-    if (input.role === "research" && writes.length)
-      throw Error("조사 하위 Agent에는 수정 파일을 할당할 수 없습니다.");
+    if ((input.role === "research" || input.role === "verifier") && writes.length)
+      throw Error(input.role === "verifier" ? "독립 검증자(verifier)에는 수정 파일을 할당할 수 없습니다." : "조사 하위 Agent에는 수정 파일을 할당할 수 없습니다.");
     if (isolation !== "worktree" && writes.length) this.assertWritesAvailable(project, writes);
     if (this.jobs.size >= 2000) {
       const terminal = [...this.jobs.values()]
@@ -382,7 +402,11 @@ export class Subagents {
       writes,
       state: "queued",
       createdAt: Date.now(),
-      prompt: input.role === "goldfish" ? `Read read_skill id=egm-review-loop document=references/bundle/agents/${input.reviewer}.md in full first. Use only the target and explicitly supplied references. No parent history or memory is available. Return evidence and incomplete required reads.\n\n${input.prompt}` : input.prompt,
+      prompt: input.role === "goldfish"
+        ? `Read read_skill id=egm-review-loop document=references/bundle/agents/${input.reviewer}.md in full first. Use only the target and explicitly supplied references. No parent history or memory is available. Return evidence and incomplete required reads.\n\n${input.prompt}`
+        : input.role === "verifier"
+          ? `독립 반증 검증(Clean Context)을 수행하세요. 부모 대화의 추론을 믿지 말고 직접 원전 파일(파일:줄)·diff·테스트/게이트 코드를 열어 아래 6항목을 판정하세요: (1) 게이트 기대치가 스펙·원전·독립 계산에서 유도됐는지(자기 구현 출력 복사 반증), (2) 순수 함수가 아닌 실제 wiring과 인스턴스 실값 재판독을 검증하는지, (3) 거부·경계 케이스가 단일 bool 집계 플래그로 축소되지 않았는지, (4) 의미론 결정이 주석 재해석이 아닌 원전 파일:줄 근거를 갖는지, (5) 기존 프로젝트 관례(락 내 I/O 금지·매크로/테이블·인코딩)를 위반하지 않았는지, (6) 보고 전제 조건과 집계 숫자가 일치하는지.\n\n${input.prompt}`
+          : input.prompt,
       model: this.roleModel?.(input.role) ?? info.model,
       abort: new AbortController(),
     };
@@ -455,6 +479,8 @@ export class Subagents {
             "Ned 하위 작업입니다. 부모 프로젝트·권한을 따르세요. 보고서는 한국어로 작성하세요. 재위임·빌드·Git 변경·환경 선택·데스크톱 조작은 주 Agent에게 맡기세요. " +
             (j.role === "goldfish"
               ? "독립 EGM Goldfish 검토입니다. 제공한 자료만 읽고 검토 결과를 반환하세요. 프로젝트를 수정하거나 기억을 조회하지 마세요."
+              : j.role === "verifier"
+              ? "독립 반증 검증자(verifier)입니다. 부모 대화 맥락이나 개인 기억에 의존하지 말고 원전 파일:줄·diff·테스트 코드로 기대치 출처·wiring·개별 단언·관례·전제/집계 결함을 반증하세요. 프로젝트를 수정하지 마세요."
               : j.role === "research"
               ? "조사 전용이며 프로젝트를 수정하지 마세요."
               : "수정 가능한 정확한 파일: " +

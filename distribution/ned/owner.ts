@@ -98,7 +98,7 @@ export class AgentOwner {
           const st = this.runtime.status();
           return {
             mode: 'headless',
-            version: '0.6.0',
+            version: '0.6.1',
             editorRunning: false,
             cliPeers: this.cliPeers.size,
             cliSessions: this.runtime.cliSessionCount(),

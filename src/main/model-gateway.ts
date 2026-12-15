@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import type { AgentConfig } from '../shared/contracts';
 import { isCompaction, summaryRequest, summaryOutcome, summaryUsage, withSummaryUsage } from './compaction-policy';
-import { contextualToolGuidance, hideUnrequestedTools } from './skill-routing';
+import { contextualToolGuidance, hideUnrequestedTools, type ToolVisibilityOptions } from './skill-routing';
 import { classifyModelHttpError, modelRequestShape, modelHttpExplanation } from './model-http-error';
 import { userMcpModelToolName } from '../shared/user-mcp';
 import { trustedCaCertificates } from './tls-ca';
@@ -47,6 +47,7 @@ export interface ModelGatewayOptions {
   contextLimit?: number;
   onActivity?: (event: ModelActivityEvent) => void;
   hasConductor?: (sessionId?: string, parentSessionId?: string) => Promise<boolean>;
+  toolVisibility?: (sessionId?: string, parentSessionId?: string) => Promise<ToolVisibilityOptions | undefined>;
 }
 function extractUsageNumbers(usage: unknown): { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined {
   if (!usage || typeof usage !== 'object') return undefined;
@@ -82,7 +83,7 @@ function turnCacheFingerprint(
   messages: unknown,
   rea: boolean | undefined,
   requestContext: string | undefined,
-  hasConductor: boolean,
+  visibility: ToolVisibilityOptions | undefined,
   visibleToolNames: readonly string[],
 ): string {
   const hash = createHash('sha256');
@@ -101,7 +102,7 @@ function turnCacheFingerprint(
     }
   }
   hash.update(String(userCount)).update('\0').update(lastUser.slice(-8000)).update('\0');
-  hash.update(String(Boolean(rea))).update('\0').update(String(hasConductor)).update('\0');
+  hash.update(String(Boolean(rea))).update('\0').update(JSON.stringify(visibility ?? {})).update('\0');
   hash.update(requestContext ?? '').update('\0').update(visibleToolNames.join(','));
   return hash.digest('hex');
 }
@@ -199,11 +200,16 @@ export class ModelGateway {
         activeParentSessionId = parentSessionId;
         const rea = this.reaRequested?.(sessionId, parentSessionId);
         const requestContext = this.toolRequestContext?.(sessionId, parentSessionId);
-        const hasConductor = this.behavior === 'ned' && !compacting && this.options?.hasConductor
-          ? await this.options.hasConductor(sessionId, parentSessionId).catch(() => false)
-          : false;
+        let visibility: ToolVisibilityOptions | undefined;
+        if (this.behavior === 'ned' && !compacting) {
+          if (this.options?.toolVisibility) {
+            visibility = await this.options.toolVisibility(sessionId, parentSessionId).catch(() => undefined);
+          } else if (this.options?.hasConductor) {
+            visibility = { hasConductor: await this.options.hasConductor(sessionId, parentSessionId).catch(() => false) };
+          }
+        }
         if (this.behavior === 'ned' && this.skillContext && !compacting) {
-          hideUnrequestedTools(body, rea, requestContext, { hasConductor });
+          hideUnrequestedTools(body, rea, requestContext, visibility);
         }
         const customTool = Array.isArray(body.tools) ? body.tools.find((tool: any) => tool?.function?.name === userMcpModelToolName) : undefined;
         let mcpGuidance: string | undefined;
@@ -226,7 +232,7 @@ export class ModelGateway {
         let standardGuidance: string | undefined;
         if (this.behavior !== 'native' && !compacting && body.tool_choice !== 'none' && this.skillContext) {
           if (sessionId) {
-            const fingerprint = turnCacheFingerprint(body.messages, rea, requestContext, hasConductor, visibleToolNames);
+            const fingerprint = turnCacheFingerprint(body.messages, rea, requestContext, visibility, visibleToolNames);
             const cached = this.turnGuidanceCache.get(sessionId);
             if (cached && cached.fingerprint === fingerprint) {
               standardGuidance = cached.guidance;

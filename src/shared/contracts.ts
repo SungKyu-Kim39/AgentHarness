@@ -77,6 +77,7 @@ export const subagentsConfigSchema = z.object({
     research: modelReferenceSchema.optional(),
     worker: modelReferenceSchema.optional(),
     goldfish: modelReferenceSchema.optional(),
+    verifier: modelReferenceSchema.optional(),
   }).strict().optional(),
 }).strict();
 export type SubagentsConfig = z.infer<typeof subagentsConfigSchema>;
@@ -181,7 +182,7 @@ export const configSchema = rawConfigSchema.superRefine((data, ctx) => {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compaction', 'model'], message: 'compaction.model에는 등록된 모델(예: providerID/modelKey 또는 모델 표시 이름)을 지정하세요.' });
   }
   if (data.subagents?.roles) {
-    for (const role of ['research', 'worker', 'goldfish'] as const) {
+    for (const role of ['research', 'worker', 'goldfish', 'verifier'] as const) {
       const target = data.subagents.roles[role];
       if (target && !matchConfiguredModel(providerEntries, data.models, legacySingleModel, target)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['subagents', 'roles', role], message: `subagents.roles.${role}에는 등록된 모델(예: providerID/modelKey 또는 모델 표시 이름)을 지정하세요.` });

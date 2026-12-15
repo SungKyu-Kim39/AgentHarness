@@ -27,14 +27,88 @@ export const extensionTools: ExtensionTool[] = [
 ];
 const relative = z.string().min(1).max(4096);
 export interface ExtensionPaths { python: (service: string) => string; site: (service: string) => string; git: string; clangd: string; browser: string; node: string; pythonWorker: string; nodeWorker: string; supervisor: string; testNoSandbox?: boolean }
+const SERENA_TOOLS = ['get_symbols_overview', 'find_symbol', 'find_referencing_symbols'] as const;
+const SERENA_IDLE_TTL_MS = 5 * 60 * 1000;
+const SERENA_MAX_CACHED_PROJECTS = 2;
+
+interface SerenaCacheEntry {
+  key: string;
+  project: string;
+  work: string;
+  source: string;
+  client: PrivateMcpClient;
+  workerStderr: string;
+  queue: Promise<unknown>;
+  dirtyPaths: Set<string>;
+  needsFullRefresh: boolean;
+  lastUsedAt: number;
+  idleTimer: ReturnType<typeof setTimeout>;
+  closing?: Promise<void>;
+}
+
 export class McpExtensions {
   verifyRuntime() { return this.verify(); }
   private clients = new Set<PrivateMcpClient>();
+  private serenaCache = new Map<string, SerenaCacheEntry>();
   private stopping = new Set<Promise<void>>();
   private stopped = false; private uncertain = false;
   private verified?: Promise<void>;
   private git?: GitTools;
   constructor(readonly root: string, readonly resources: string, readonly options: { approve(message: string, detail: string, signal?: AbortSignal): Promise<boolean>; reservedPorts?(): number[]; paths?: ExtensionPaths; diagnostic?(text: string): void }) {}
+  private projectKey(project: string) {
+    return process.platform === 'win32' ? project.toLowerCase() : project;
+  }
+  notifyProjectEdited(project: string, relativePath?: string) {
+    const entry = this.serenaCache.get(this.projectKey(project));
+    if (!entry) return;
+    if (!relativePath || /(?:^|\/)(?:compile_commands\.json|cmakelists\.txt|[^/]+\.(?:vcxproj|sln|props|targets))$/i.test(relativePath)) {
+      entry.needsFullRefresh = true;
+      entry.dirtyPaths.clear();
+      return;
+    }
+    entry.dirtyPaths.add(relativePath.replaceAll('\\', '/'));
+  }
+  private async evictSerenaEntry(entry: SerenaCacheEntry) {
+    clearTimeout(entry.idleTimer);
+    if (this.serenaCache.get(entry.key) === entry) this.serenaCache.delete(entry.key);
+    if (entry.closing) return entry.closing;
+    const stop = (async () => {
+      try {
+        await entry.client.close();
+      } catch (error) {
+        this.uncertain = true;
+        throw error;
+      } finally {
+        this.clients.delete(entry.client);
+        if (!this.uncertain) await rm(entry.work, { recursive: true, force: true }).catch(() => {});
+      }
+    })();
+    entry.closing = stop;
+    this.stopping.add(stop);
+    try { await stop; } finally { this.stopping.delete(stop); }
+  }
+  private async syncSerenaDirtyPaths(entry: SerenaCacheEntry) {
+    if (!entry.dirtyPaths.size) return;
+    const files = new ProjectFiles(entry.project);
+    const budget = { bytes: 0 };
+    const paths = [...entry.dirtyPaths];
+    entry.dirtyPaths.clear();
+    for (const rel of paths) {
+      if (rel.split('/').some(p => ['.serena', '.clangd', '.cache', '.vscode', '.idea'].includes(p.toLowerCase())) || /(^|\/)(opencode\.jsonc?|\.mcp\.json|compile_flags\.txt)$/i.test(rel)) continue;
+      const target = path.join(entry.source, rel);
+      try {
+        const original = await files.resolve(rel);
+        const stat = await lstat(original);
+        if (stat.isFile() && stat.size <= 2 * 1024 * 1024) {
+          await this.copy(original, target, budget, 2 * 1024 * 1024);
+        } else {
+          await rm(target, { force: true }).catch(() => {});
+        }
+      } catch {
+        await rm(target, { force: true }).catch(() => {});
+      }
+    }
+  }
   private paths(): ExtensionPaths {
     if (this.options.paths) return this.options.paths;
     const base = path.join(this.resources, 'runtime/windows-x64/mcp');
@@ -92,6 +166,143 @@ export class McpExtensions {
     }
     return source;
   }
+  private buildWorkerLaunch(service: string, work: string, paths: ExtensionPaths, configPath: string) {
+    const node = service === 'playwright';
+    const executable = node ? process.execPath : paths.python(service);
+    const argv = node ? [paths.nodeWorker, configPath] : ['-I', '-B', paths.pythonWorker, configPath];
+    const binary = process.platform === 'win32' ? paths.python(service) : executable;
+    const launchArgs = process.platform === 'win32' ? ['-I', '-B', paths.supervisor, executable, ...argv] : argv;
+    const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows';
+    const pathEntries = [path.dirname(paths.git), ...(process.platform === 'win32' ? [path.join(systemRoot, 'System32')] : [])];
+    const env: NodeJS.ProcessEnv = {
+      HOME: work, USERPROFILE: work, APPDATA: work, LOCALAPPDATA: work,
+      PATH: pathEntries.join(path.delimiter),
+      ...(node ? { NODE_PATH: paths.node } : {}),
+      TEMP: work, TMP: work,
+      ELECTRON_RUN_AS_NODE: '1',
+      PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8',
+      DO_NOT_TRACK: '1',
+    };
+    for (const key of ['SystemRoot', 'SYSTEMROOT', 'WINDIR', 'SystemDrive', 'ComSpec', 'COMSPEC', 'PATHEXT', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'ProgramData']) {
+      if (process.env[key]) env[key] = process.env[key];
+    }
+    if (process.platform === 'win32') {
+      env.SystemRoot ??= systemRoot;
+      env.WINDIR ??= systemRoot;
+      env.ComSpec ??= path.join(systemRoot, 'System32/cmd.exe');
+    }
+    return { binary, launchArgs, env };
+  }
+  private async callSerenaCached(
+    a: { operation: 'overview' | 'definition' | 'references'; path: string; symbol?: string },
+    project: string,
+    signal?: AbortSignal,
+  ): Promise<McpToolResult> {
+    const files = new ProjectFiles(project);
+    await files.resolve(a.path);
+    await this.verify();
+    signal?.throwIfAborted();
+    const key = this.projectKey(project);
+    let entry = this.serenaCache.get(key);
+    if (entry && (entry.needsFullRefresh || entry.client.stopping || entry.closing)) {
+      await this.evictSerenaEntry(entry).catch(() => {});
+      entry = undefined;
+    }
+    let cacheReused = Boolean(entry);
+    if (!entry) {
+      while (this.serenaCache.size >= SERENA_MAX_CACHED_PROJECTS) {
+        const oldest = [...this.serenaCache.values()].sort((x, y) => x.lastUsedAt - y.lastUsedAt)[0];
+        if (!oldest) break;
+        await this.evictSerenaEntry(oldest).catch(() => {});
+      }
+      const base = path.join(this.root, 'mcp-work');
+      await mkdir(base, { recursive: true, mode: 0o700 });
+      const work = await mkdtemp(path.join(base, 'serena-'));
+      const paths = this.paths();
+      try {
+        const source = await this.snapshot(project, work);
+        const config = path.join(work, 'worker.json');
+        await writeFile(config, JSON.stringify({ service: 'serena', work, site: paths.site('serena'), project, git: paths.git, clangd: paths.clangd, trace: !!this.options.paths }), { mode: 0o600 });
+        const { binary, launchArgs, env } = this.buildWorkerLaunch('serena', work, paths, config);
+        const newEntry: SerenaCacheEntry = {
+          key,
+          project,
+          work,
+          source,
+          client: undefined as unknown as PrivateMcpClient,
+          workerStderr: '',
+          queue: Promise.resolve(),
+          dirtyPaths: new Set(),
+          needsFullRefresh: false,
+          lastUsedAt: Date.now(),
+          idleTimer: setTimeout(() => { void this.evictSerenaEntry(newEntry).catch(() => {}); }, SERENA_IDLE_TTL_MS),
+        };
+        newEntry.idleTimer.unref?.();
+        const collectDiagnostic = (text: string) => {
+          newEntry.workerStderr = (newEntry.workerStderr + text).slice(-65536);
+          this.options.diagnostic?.(text);
+        };
+        const client = new PrivateMcpClient({ executable: binary, args: launchArgs, cwd: work, env, allowedTools: [...SERENA_TOOLS], timeout: 90000, diagnostic: collectDiagnostic });
+        newEntry.client = client;
+        this.clients.add(client);
+        this.serenaCache.set(key, newEntry);
+        entry = newEntry;
+      } catch (error) {
+        await rm(work, { recursive: true, force: true }).catch(() => {});
+        throw error;
+      }
+    }
+
+    const activeEntry = entry;
+    const runCall = async (): Promise<McpToolResult> => {
+      signal?.throwIfAborted();
+      if (this.stopped || activeEntry.closing) throw new Error('MCP 종료가 확인되지 않았거나 앱이 중지되었습니다. 새 실행을 차단합니다.');
+      await this.syncSerenaDirtyPaths(activeEntry);
+      await access(path.join(activeEntry.source, a.path));
+      const tool = { overview: 'get_symbols_overview', definition: 'find_symbol', references: 'find_referencing_symbols' }[a.operation];
+      const parameters = {
+        relative_path: a.path,
+        max_answer_chars: 50000,
+        ...(a.operation === 'overview' ? { depth: 1 } : a.operation === 'definition' ? { name_path_pattern: a.symbol, include_body: true } : { name_path: a.symbol }),
+      };
+      const note = `Actual Serena + clangd (${cacheReused ? 'warm session snapshot' : 'fresh snapshot'}). Snapshot limited to 4,000 files, 2 MiB/file, 256 MiB total. Only project-local include paths, macros and -std are retained; unavailable SDK/system headers and discarded compiler options can reduce accuracy. No compilation database means inferred flags. No text-search result is reported as semantic success.`;
+      const onAbort = () => { void this.evictSerenaEntry(activeEntry).catch(() => {}); };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        activeEntry.lastUsedAt = Date.now();
+        clearTimeout(activeEntry.idleTimer);
+        activeEntry.idleTimer = setTimeout(() => { void this.evictSerenaEntry(activeEntry).catch(() => {}); }, SERENA_IDLE_TTL_MS);
+        activeEntry.idleTimer.unref?.();
+        const result = await activeEntry.client.call(tool, parameters, signal);
+        const context = await readFile(path.join(activeEntry.work, 'analysis-context.json'), 'utf8').catch(() => '{}');
+        result.content.unshift({ type: 'text', text: 'Compilation context: ' + context });
+        result.content.unshift({ type: 'text', text: `Source: serena MCP\n${note}\n` });
+        return result;
+      } catch (callError) {
+        const markers = extractMcpDiagnosticMarkers(activeEntry.workerStderr);
+        await atomicJSON(path.join(this.root, 'diagnostics', 'mcp-extensions-status.json'), {
+          schemaVersion: 1,
+          component: 'mcp-extensions',
+          recordedAt: new Date().toISOString(),
+          tool: 'semantic_symbols',
+          service: 'serena',
+          failureCode: activeEntry.client.failureCode ?? 'call-failed',
+          markers,
+        }).catch(() => {});
+        await this.evictSerenaEntry(activeEntry).catch(() => {});
+        if (callError instanceof Error && callError.message === 'MCP 프로세스가 종료되었습니다.' && markers.length) {
+          throw new Error(`MCP 프로세스가 종료되었습니다. [${markers.join(', ')}]`);
+        }
+        throw callError;
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+      }
+    };
+
+    const queued = activeEntry.queue.then(runCall, runCall);
+    activeEntry.queue = queued.then(() => undefined, () => undefined);
+    return queued;
+  }
   async call(name: string, args: unknown, project: string, signal?: AbortSignal): Promise<McpToolResult> {
     if (this.stopped || this.uncertain || this.stopping.size || [...this.clients].some(c => c.stopping)) throw new Error('MCP 종료가 확인되지 않았거나 앱이 중지되었습니다. 새 실행을 차단합니다.');
     signal?.throwIfAborted();
@@ -100,6 +311,11 @@ export class McpExtensions {
       this.git ??= new GitTools(this.root, this.resources, this.options.approve, () => this.verify(), this.paths().git);
       const result = await this.git.inspect(project, a, signal);
       return { isError: result.status !== 'ok', content: [{ type: 'text', text: JSON.stringify(result) }] };
+    }
+    if (name === 'semantic_symbols') {
+      const a = z.object({ operation: z.enum(['overview', 'definition', 'references']), path: relative, symbol: z.string().min(1).max(512).optional() }).strict().parse(args);
+      if (a.operation !== 'overview' && !a.symbol) throw new Error('심볼 이름이 필요합니다.');
+      return this.callSerenaCached(a, project, signal);
     }
     await this.verify(); signal?.throwIfAborted();
     const base = path.join(this.root, 'mcp-work'); await mkdir(base, { recursive: true, mode: 0o700 });
@@ -113,14 +329,7 @@ export class McpExtensions {
     try {
       let service: string; let tool: string; let parameters: Record<string, unknown>; let note = ''; let screenshot = false;
       let extra: Record<string, unknown> = {};
-      if (name === 'semantic_symbols') {
-        const a = z.object({ operation: z.enum(['overview', 'definition', 'references']), path: relative, symbol: z.string().min(1).max(512).optional() }).strict().parse(args);
-        if (a.operation !== 'overview' && !a.symbol) throw new Error('심볼 이름이 필요합니다.');
-        await files.resolve(a.path); const source = await this.snapshot(project, work); await access(path.join(source, a.path));
-        service = 'serena'; tool = { overview: 'get_symbols_overview', definition: 'find_symbol', references: 'find_referencing_symbols' }[a.operation];
-        parameters = { relative_path: a.path, max_answer_chars: 50000, ...(a.operation === 'overview' ? { depth: 1 } : a.operation === 'definition' ? { name_path_pattern: a.symbol, include_body: true } : { name_path: a.symbol }) };
-        note = 'Actual Serena + clangd. Snapshot limited to 4,000 files, 2 MiB/file, 256 MiB total. Only project-local include paths, macros and -std are retained; unavailable SDK/system headers and discarded compiler options can reduce accuracy. No compilation database means inferred flags. No text-search result is reported as semantic success.';
-      } else if (name === 'data_query') {
+      if (name === 'data_query') {
         const a = z.object({ paths: z.array(relative).min(1).max(8), sql: z.string().min(1).max(32000) }).strict().parse(args);
         const inputs = []; const budget = { bytes: 0 };
         for (const [i, relative] of a.paths.entries()) {
@@ -146,29 +355,7 @@ export class McpExtensions {
       const config = path.join(work, 'worker.json');
       await writeFile(config, JSON.stringify({ service, work, site: paths.site(service), project, git: paths.git, clangd: paths.clangd, trace: !!this.options.paths, ...extra }), { mode: 0o600 });
       const node = service === 'playwright';
-      const executable = node ? process.execPath : paths.python(service);
-      const argv = node ? [paths.nodeWorker, config] : ['-I', '-B', paths.pythonWorker, config];
-      const binary = process.platform === 'win32' ? paths.python(service) : executable;
-      const launchArgs = process.platform === 'win32' ? ['-I', '-B', paths.supervisor, executable, ...argv] : argv;
-      const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows';
-      const pathEntries = [path.dirname(paths.git), ...(process.platform === 'win32' ? [path.join(systemRoot, 'System32')] : [])];
-      const env: NodeJS.ProcessEnv = {
-        HOME: work, USERPROFILE: work, APPDATA: work, LOCALAPPDATA: work,
-        PATH: pathEntries.join(path.delimiter),
-        ...(node ? { NODE_PATH: paths.node } : {}),
-        TEMP: work, TMP: work,
-        ELECTRON_RUN_AS_NODE: '1',
-        PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8',
-        DO_NOT_TRACK: '1',
-      };
-      for (const key of ['SystemRoot', 'SYSTEMROOT', 'WINDIR', 'SystemDrive', 'ComSpec', 'COMSPEC', 'PATHEXT', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'ProgramData']) {
-        if (process.env[key]) env[key] = process.env[key];
-      }
-      if (process.platform === 'win32') {
-        env.SystemRoot ??= systemRoot;
-        env.WINDIR ??= systemRoot;
-        env.ComSpec ??= path.join(systemRoot, 'System32/cmd.exe');
-      }
+      const { binary, launchArgs, env } = this.buildWorkerLaunch(service, work, paths, config);
       let workerStderr = '';
       const collectDiagnostic = (text: string) => {
         workerStderr = (workerStderr + text).slice(-65536);
@@ -180,10 +367,6 @@ export class McpExtensions {
       let result: McpToolResult;
       try {
         result = await client.call(tool, parameters, signal);
-        if (service === 'serena') {
-          const context = await readFile(path.join(work, 'analysis-context.json'), 'utf8').catch(() => '{}');
-          result.content.unshift({ type: 'text', text: 'Compilation context: ' + context });
-        }
         if (node && !result.isError) {
           const append = (next: McpToolResult) => { result.content.push(...next.content); if (next.isError) result.isError = true; };
           append(await client.call('browser_snapshot', {}, signal));
@@ -218,7 +401,12 @@ export class McpExtensions {
   }
   async close() {
     this.stopped = true;
-    const results = await Promise.allSettled([...this.clients].map(client => client.close()).concat(this.git?.close() ?? []));
+    const cachedStops = [...this.serenaCache.values()].map(entry => this.evictSerenaEntry(entry));
+    const results = await Promise.allSettled([
+      ...cachedStops,
+      ...[...this.clients].map(client => client.close()),
+      ...(this.git ? [this.git.close()] : []),
+    ]);
     if (results.some(r => r.status === 'rejected')) { this.uncertain = true; throw new Error('MCP 자식 프로세스 중지를 확인하지 못했습니다.'); }
   }
 }

@@ -55,6 +55,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "2782dfe49e056774ef15bfbb36a231514f38432d1dcebda7f72ddc9e55023be2",
+          "bundledSha256": "a7f93fb0344a34f077904ffc0d69e3734304c8e3ffb7a495e58a8f59c965ee79",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "d6518347af4648f9f2edf5ccdabc3bb9a30ac8ebe1557a2d29481d630ec0e066",
           "bundledSha256": "10a2b420e33070c4c00797de55d9ef9ee5c016952f194030bd1578d551363ec3",
@@ -109,6 +115,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "3d01b8a23c0718e0ec646b7cd8f7e9e4302200ebb609fbc988e64e5389dfa4dd",
+          "bundledSha256": "8e1ce23cd78e20722ea3551dfc2097e85de2ed4fa5b22dee75850eb838449e97",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "7ddc2c67e11670ef79f0b370fa8af403529009877a696c97257ede3905137abb",
@@ -391,7 +403,7 @@
       "description": "요구사항·설계·운영·검증 문서의 구조화",
       "directory": "developer-documents",
       "source": "Ned original MIT guidance",
-      "commit": "0.3.3",
+      "commit": "0.6.1",
       "license": "LICENSE",
       "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
       "files": [
@@ -411,7 +423,7 @@
       "description": "키보드·포커스·상태·반응형 동작 검토",
       "directory": "ui-accessibility",
       "source": "Ned original MIT guidance",
-      "commit": "0.3.3",
+      "commit": "0.6.1",
       "license": "LICENSE",
       "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
       "files": [
@@ -1002,6 +1014,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "e5a89707e8951e7ff48ba0d7b7cc50b57048466e3146e652ba27ea8b1618bc1f",
+          "bundledSha256": "ed2fada848f09a873b5c42d18bb13880f9090f1bb355f40849122d07114becce",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "8b8dad8673688aff30902bfb8f6f7df3c227927441f9ceeb81b1071e42dcff50",
           "bundledSha256": "cdfaff5db69197ce79ebbe7387ce4246ed5481e7668c673f6f75b467913f535c",
@@ -1040,6 +1058,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "646ed138eacc24f43650dc6b2681ee6f3d3f6ac1591ee8c13ec01bc4e478a922",
+          "bundledSha256": "e37c934ee1ec57b735c8439aef6b9c298388170d80c7e0e0e9d6def0343f7fd1",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "b05add94b78ef263a96cd9cb406fd88680511add407ffc9abd914b7dfd3757de",
@@ -1105,6 +1129,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "2a777dc29896a27e396ad40654c393a28a8527f97ba154354764b2cd44c820cb",
+          "bundledSha256": "eb393b1fe80c8d71bade677ab36538771149a6a8aa43fbdaea5e856e017ddbb9",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "8832528bb6c8c32ef068a04ec52d04479a8edef9127d0d79fd982a26b391cd5e",
           "bundledSha256": "589b8e3209b19503f8c41d1c97f28fce3a9538ca94911bb3d78b48e8feb64957",
@@ -1143,6 +1173,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "bf9413e3b0e1e0cc597754561024b530355f8189a477e7f9bfbfcdcf7207fb32",
+          "bundledSha256": "c8a8365d373196ac2a3021fdc72bc06a9bc9b4688ad797b0917cfc29b109e82a",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "957db18fffe1d866b38dabb145ec41cda0cfbf8f858290c52e6032123e4ddce5",
@@ -1183,6 +1219,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "eff3e5947c19195911624acd74dc8a326c563f5dfdfe885144316e80ecd8a09e",
+          "bundledSha256": "68f7f0f5b17f89dce0a690f5826395c95d4891aadc3f04f22c8a0f35652daabe",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "65302f1869b4732323931592f61e4a33c80792d99622eb39e4c4e69651c33d15",
           "bundledSha256": "a00d55edaed528ff16ac1172079a241840f4a02defd7eb58eb06e1334494e684",
@@ -1221,6 +1263,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "43fe01c2814c02511aefb3cb516dd97f07b796512c19ca30c05f18c29d287f71",
+          "bundledSha256": "446ac0009ed3912bb70648af5f424b76163c4ff27abcf6f8a2efb3e96e54f5d9",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "9a9218241fa1825ca1ddc2908163487b199a8408416ff144ebc85373317ee84b",
@@ -1264,6 +1312,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "1d4ee84e5c0a260a0d8c59407a89f79b47002c4eaf26d323c9003d37887f989b",
+          "bundledSha256": "9656b2bc2c1dd79162e968ea6efcd0d8780b55f4d435a067e68cfb0826411c8b",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "c0bd714f6068fb1445617516e1e26efc8b65c4f564ae6973f8acd95d60c028fd",
@@ -1311,6 +1365,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "78a74e68d9e54f37bd94365defa01588f583756c158191fd5e0310aa529c1554",
+          "bundledSha256": "6ad94455a5b2cb0c7422cc40fa0d489fc6bc2506b7fe47f6bd07dfaaf1aeac4b",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "3b593f966de40d7167432a4b32c9e65d0bebd920fb246bd515c23899d77e161f",
@@ -1372,6 +1432,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "c650caa3d620fb6c84f864403ff678414c0a86dea6b51cde716359cb55153bfe",
+          "bundledSha256": "803f50c05f942c39e07856a00a8adf308a90bffa8241ceae039d4438497fe091",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "f45d5c06090172618951afc231761672df6c558cc79f71b7a8dba53037ccd86c",
           "bundledSha256": "46c8831c6338dea90b7186c1e961566877a40ca5f0da4d7625f0cbbe3bfcce67",
@@ -1385,7 +1451,7 @@
       "description": "장기 작업의 사용자 결정·확인한 사실·변경·검증·미결 사항을 근거와 함께 인계",
       "directory": "session-handoff",
       "source": "Ned original MIT guidance",
-      "commit": "0.3.3",
+      "commit": "0.6.1",
       "license": "LICENSE",
       "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated. 작업 중 확인한 사실·사용자 결정·변경·검증·미결 사항을 근거와 함께 인계한다. 대화·지식 저장소·프로젝트 문서 사이의 자동 복사를 하지 않는다. 영속 문서가 필요하면 승인된 프로젝트 편집으로 제안한다.",
       "modifications": [
@@ -1398,7 +1464,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "c19da219bf7bc29f937c8145c862568df33f55c282da1105663cae6bc93ac243"
+          "sha256": "5d26f1f0783e8761ec29d35eb9071b1df7945214bb860acdc42c0410623b7c12"
         },
         {
           "path": "LICENSE",
@@ -1410,6 +1476,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "8e53150889936c22004508897651682344a021726f28d3ffaeebb99e01b2cc71",
+          "bundledSha256": "5d26f1f0783e8761ec29d35eb9071b1df7945214bb860acdc42c0410623b7c12",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "3bbcc1b3866d77709fe862a560810f7ca67fd0c6784216295ab076c8691fc3b2",
@@ -1450,6 +1522,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "56a6afc2725db80d0d4d16ca824e11ede6bd2251a9eab3f58dcae5a9bedd9058",
+          "bundledSha256": "d375f14c573e9bfc77a8c4bc64d8449a1c6506d20ca486be5c7281af952e4d70",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "ec3e3883a246ba0243d1b49d2f9ea6aec645ff1875ef4a1933b0102dc7b3f2dd",
           "bundledSha256": "e5a987476985af6e1a2d743626cfdbb7ff14c67d1c2ce5dcb9a34450b23157b3",
@@ -1488,6 +1566,12 @@
         }
       ],
       "adapterUpdates": [
+        {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "177e01a3c39a1f2f51de475b5dfbfad372c6ff2fa3a68c429460b70b8dd6c2b8",
+          "bundledSha256": "12bbbd7d73d88f56d7bcf8f5f2e23177471e9555b218c5b6d828e44ac4dff1d2",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
         {
           "path": "SKILL.md",
           "previousBundledSha256": "b91b81561869becde2f1c55e889ebc6cced145c3a368000c652be79b3b968f2d",
@@ -1528,6 +1612,12 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "e6a8ffa3ae986bb869cc49ae56a742896e11b24bdce714b7fad9dc04688349d3",
+          "bundledSha256": "7bf3088a8dc47828bdc87019cbd681568be1daee20176cb9e72954986e3ca207",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "cd4e9d4da1c86e76d0be1358333a7fe95a3dc89a46d6b82cf0b7e0e486dea07f",
           "bundledSha256": "b18d59c4818d75eb64a448f0b31e02145f80173776907f6996e8828bc2db58d0",
@@ -1567,10 +1657,156 @@
       ],
       "adapterUpdates": [
         {
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "972758989132689ae8f22952bdea6421a92baf3cedb41eba93b615cefb63f8b5",
+          "bundledSha256": "b4f2987c4c3d7937ea336a8e1019cfdc6a0bc185282822340c12335dc81bf5b9",
+          "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        },
+        {
           "path": "SKILL.md",
           "previousBundledSha256": "7d87c570977153563a5e468c5eb4cff3370773eb4556f9d1f362d3181d50c440",
           "bundledSha256": "fa38c6f7d59d920437a988ebba1c3156fe97171147667bc5050cd1372b773f68",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
+        }
+      ]
+    },
+    {
+      "id": "python-intranet-venv",
+      "name": "사내 PyPI .venv 및 패키지 API 역추적",
+      "description": "사내 PyPI 미러 라우팅으로 .venv를 구성하고 설치된 패키지의 실물 AST 시그니처와 독스트링을 오프라인 조회",
+      "directory": "python-intranet-venv",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "7778a3a258ca7872b7667a018eec89ef0de16ca232fd1db9d81c35ec836cfaea"
+        }
+      ]
+    },
+    {
+      "id": "data-app-builder",
+      "name": "대화형 데이터 앱 구축·프리뷰",
+      "description": "marimo·Streamlit·Uvicorn 로컬 데이터 앱을 작성하고 루프백 프리뷰와 브라우저 점검으로 자가 검증",
+      "directory": "data-app-builder",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "ff1186f6b4797e8dc663fd651f87cbfe7947f1f07ecd799671daee1e818d56ef"
+        }
+      ]
+    },
+    {
+      "id": "spec-driven-dev",
+      "name": "명세 주도 개발(SDD)",
+      "description": "specs/<feature>/ 아래 spec.md·plan.md·tasks.md를 체계적으로 관리하고 완료 전 정합성 검증",
+      "directory": "spec-driven-dev",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "540f6ec2414e7e3f92afda6a44a5b91d7f7c3273da06d755ac7ba9be3e9f6e40"
+        }
+      ]
+    },
+    {
+      "id": "architecture-diagramming",
+      "name": "오프라인 다이어그램 및 .drawio 설계도",
+      "description": "실제 코드 근거로 편집 가능한 .drawio XML 설계도와 오프라인 Mermaid SVG/PNG 이미지 생성",
+      "directory": "architecture-diagramming",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "759f1016f76b71a83350284035d28fecf2283da09404f37d2e095fb34438d6ad"
+        }
+      ]
+    },
+    {
+      "id": "spec-grounded-verification",
+      "name": "스펙 기반 독립 검증",
+      "description": "회귀 게이트·테스트 기대치 독립 유도, 실경로(wiring) 재판독, 케이스별 단언 및 조건부 전제·집계 대조",
+      "directory": "spec-grounded-verification",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "4c05ad55fe850e2e2af034fb099e3a989128f3422a7dd1dec36f5d44434fa1d6"
+        }
+      ]
+    },
+    {
+      "id": "primary-source-investigation",
+      "name": "원전 실측 조사",
+      "description": "의미론 결정 및 코드 리뷰 시 주석 재해석 금지, 테스터·구현·ICD·CSV 파일:줄 개봉 및 실행 경로 추적",
+      "directory": "primary-source-investigation",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "5538419778af50a631fa7b8367911e485368876cbec5da0c2e57b53f4b5df817"
+        }
+      ]
+    },
+    {
+      "id": "cpp-systems-invariants",
+      "name": "C/C++ 시스템 불변식·관례",
+      "description": "C/C++ 락 보유 중 I/O 금지, 기존 X-macro·테이블 관례 계승, UTF-8 경계 및 --selftest 실경로 게이트 규범",
+      "directory": "cpp-systems-invariants",
+      "source": "Ned original MIT guidance",
+      "commit": "0.6.1",
+      "license": "LICENSE",
+      "adapter": "Read/Grep/Glob→read_file/search_text/list_files; Write/Edit→propose_edit (approval). No online installs, downloads, deployment, hooks, automatic Q&A, or external agent spawning. Commands/browser runners require an approved bundled executor; if unavailable, report verification as not run. Project artifacts stay approval-gated.",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "5a52efb61379be6d2a254093bede43f68eb5067fe450eed3a84def747cec8f90"
         }
       ]
     },
@@ -1587,13 +1823,13 @@
         {
           "path": "SKILL.md",
           "upstreamSha256": "ccce44b6240e346e2d564a035f45abf01842cfc03f4c0253050b8304c505f709",
-          "bundledSha256": "8fdd13785a9f25203fd4e2120a10552b4d23a07d3dac87e83814fcf895566187"
+          "bundledSha256": "60ed9de0aa700f73298d7c4edb81034154b6b3a4a46e4a0e98c34f9b5a404f6b"
         }
       ],
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "4df3dcd76729c7cad3352f1b176692d3140587b271802ef022a5cbec50d4cadc"
+          "sha256": "e6e6eee441f359886108d3bbf801b77b9dc4551b8de8b755b69a3661586c3196"
         },
         {
           "path": "LICENSE",
@@ -1601,14 +1837,14 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "8fdd13785a9f25203fd4e2120a10552b4d23a07d3dac87e83814fcf895566187"
+          "sha256": "60ed9de0aa700f73298d7c4edb81034154b6b3a4a46e4a0e98c34f9b5a404f6b"
         }
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "fefdd4582f2c6efb0ee72460272223cf5f077dff500cfd597967cdb2317fecce",
-          "bundledSha256": "8fdd13785a9f25203fd4e2120a10552b4d23a07d3dac87e83814fcf895566187",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "7107d6b570ef80e20b5afbb0126ba24db768044cad3af0d1779a30273516c116",
+          "bundledSha256": "e6e6eee441f359886108d3bbf801b77b9dc4551b8de8b755b69a3661586c3196",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1632,7 +1868,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "516d07de5b09e07dd241de7aedf336b6f0182983da2f5f97da9a8d8a7f9ac78b"
+          "sha256": "604e30b074d1420d992d6091b7284929f31f406c988b78320c1afd6639b090fd"
         },
         {
           "path": "LICENSE",
@@ -1645,9 +1881,9 @@
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "2eafa932383794936dd98858ce984999f3652a89f5c9ea6e7fee83659b23db56",
-          "bundledSha256": "7c6717d25097cf5a587eeec8cf7e6d75747a8b188e09df0142f858a15d4d8dc8",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "6847dee497ec1488c0a12932bceb9a819287cce200d6f7eb221481fad4a65b42",
+          "bundledSha256": "604e30b074d1420d992d6091b7284929f31f406c988b78320c1afd6639b090fd",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1671,7 +1907,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "1826c2bc0af30618440ba4cf45ce7761b79d7a95b02496fbf1c019c9ddaeea5a"
+          "sha256": "049bbe89c69def113a78b0d7047996db33925558c345e5d3f624f72768afcfca"
         },
         {
           "path": "LICENSE",
@@ -1684,9 +1920,9 @@
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "a2ad8694b723df8c8dd45f9aeaca1b2ba2b9b9a71e937e3b3ee58e6274cf9562",
-          "bundledSha256": "29aed2e54e169cd128d478b514a02ae1e5e62311db73f45a42330f9dafa02990",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "181d4ac904ea4de4bd64cdbbe383c8e360b66029f8638f11bd5f3c4b055f39db",
+          "bundledSha256": "049bbe89c69def113a78b0d7047996db33925558c345e5d3f624f72768afcfca",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1710,7 +1946,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "03d5e432f41cc85b2c357f839586dba598cb953d6feef0dbfeb4200696f19522"
+          "sha256": "0d20dcf76916e763082da0c0f28b7287e1d037b62ec39daf2abf5fcb00ec5513"
         },
         {
           "path": "LICENSE",
@@ -1723,9 +1959,9 @@
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "b8184b97eaa3ec6b722e25b6697baed002f4a366bc319e18ab20ce33cd1136a5",
-          "bundledSha256": "d2e0ad530c46b43eda0259312274a598d9d810ea14cc66d42b0b100520166900",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "0505fda58882fe9ea8081b8fe00659ffddedf52e6648caf2367a6b211667850e",
+          "bundledSha256": "0d20dcf76916e763082da0c0f28b7287e1d037b62ec39daf2abf5fcb00ec5513",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1749,7 +1985,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "08182fde1c5a3c66d58f2969342927b6e2c848ea3f096493d588edbfd337a83f"
+          "sha256": "05ff7cb2b1ae22dde75124f8c9fe9c4b483fd2ceb11ac0fab42e68ae55927f1e"
         },
         {
           "path": "LICENSE",
@@ -1762,9 +1998,9 @@
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "a82fe973eb5d541e5001b306506f0f329d742e4183343ffd8c10f7b84fe29ea4",
-          "bundledSha256": "bc161b36a2af36f85f75c105533f33fe891ad2f060e1eb50db1d2ad74c0817e1",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "94747a4edebc39a63bed4905c1404d27616b893a36f1a8bfab61db2efaad42ab",
+          "bundledSha256": "05ff7cb2b1ae22dde75124f8c9fe9c4b483fd2ceb11ac0fab42e68ae55927f1e",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1782,13 +2018,13 @@
         {
           "path": "SKILL.md",
           "upstreamSha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
-          "bundledSha256": "a73a0f70bf1d8a846e39545a92f51fdf08f43dd9b4299975e104cf3039cc7dd4"
+          "bundledSha256": "4bb91e6c470cd8fdc0b32393d8b16794f677d674aa0e0394a1bbd1b005eb915c"
         }
       ],
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "e59ca5d6e9786073b4e02982bc7f8ad521f72a19c2fb54ab6cbbf13c19858e3e"
+          "sha256": "38b5299d77ea1e27061ef9c5b9fc8f083639c75b29e4be6b8f837b341908d834"
         },
         {
           "path": "LICENSE",
@@ -1796,14 +2032,14 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "a73a0f70bf1d8a846e39545a92f51fdf08f43dd9b4299975e104cf3039cc7dd4"
+          "sha256": "4bb91e6c470cd8fdc0b32393d8b16794f677d674aa0e0394a1bbd1b005eb915c"
         }
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "e7206ffd6b0142fe8153d61cf34d73e2b7d846063c8dcb75db088ec77e7e18ce",
-          "bundledSha256": "a73a0f70bf1d8a846e39545a92f51fdf08f43dd9b4299975e104cf3039cc7dd4",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "30c29990511f694b5f905509758a423d929f89e7776e6c3d44de439cf255b37d",
+          "bundledSha256": "38b5299d77ea1e27061ef9c5b9fc8f083639c75b29e4be6b8f837b341908d834",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1827,7 +2063,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "4cee73b4a640af1735c0089d3954bf6424955556ad99503e0c65faa905fe6bec"
+          "sha256": "185c6e0e9a19c68bb89dc4f3da55828878fd0aca69e0db6887af1d5b3b4f7598"
         },
         {
           "path": "LICENSE",
@@ -1840,9 +2076,9 @@
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "a94dfe72f279856748fb2190a91dd85f959e1bad4a795e40d7f21a2e7ca35923",
-          "bundledSha256": "5fedcd5c581199f8bec00e2bd92b7e070edd8b3ec97d1fea6d6ce376104fa850",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "7ced099369f0553a4b21cec5de9fb96b4b82d4bbc3fde689daeeac953539f8a7",
+          "bundledSha256": "185c6e0e9a19c68bb89dc4f3da55828878fd0aca69e0db6887af1d5b3b4f7598",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -1866,7 +2102,7 @@
       "files": [
         {
           "path": "ADAPTATION.md",
-          "sha256": "47d99bae03644a5e4a95a919e168bf89a3672a5c313aec41d52622270b7a90e8"
+          "sha256": "c6e95b5c803ba98b9061bfe52520e8d3965135c337ba32a80fe8c7a8a4c3fb9c"
         },
         {
           "path": "LICENSE",
@@ -1879,9 +2115,9 @@
       ],
       "adapterUpdates": [
         {
-          "path": "SKILL.md",
-          "previousBundledSha256": "94b244e58c1a88ab3d4d015ffdfc8ac34c15bd485a54a0a5586a2024946f6fce",
-          "bundledSha256": "15398324e9afe7c200ad539df8e697e487f755767379d118624f032df4c461ce",
+          "path": "ADAPTATION.md",
+          "previousBundledSha256": "8f65e9322defc78e3be97ccd6d2b84994037632d9ec4ae2de7ac68a9dd99a6e6",
+          "bundledSha256": "c6e95b5c803ba98b9061bfe52520e8d3965135c337ba32a80fe8c7a8a4c3fb9c",
           "change": "Ned host-owned subagents are supported; external agent installers/runners remain excluded."
         }
       ]
@@ -4911,86 +5147,6 @@
         {
           "path": "SKILL.md",
           "sha256": "7c189fb6c96539cc251a7b9214ed534dd99e98320e1b7c13d15615d2b165e222"
-        }
-      ]
-    },
-    {
-      "id": "python-intranet-venv",
-      "name": "사내 PyPI .venv 및 패키지 API 역추적",
-      "description": "사내 PyPI 미러 라우팅으로 .venv를 구성하고 설치된 패키지의 실물 AST 시그니처와 독스트링을 오프라인 조회",
-      "directory": "python-intranet-venv",
-      "source": "Ned original MIT guidance",
-      "commit": "0.4.0",
-      "license": "LICENSE",
-      "adapter": "Ned 0.4.0 native offline/intranet guidance. Does not grant execution permissions.",
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
-        },
-        {
-          "path": "SKILL.md",
-          "sha256": "7778a3a258ca7872b7667a018eec89ef0de16ca232fd1db9d81c35ec836cfaea"
-        }
-      ]
-    },
-    {
-      "id": "data-app-builder",
-      "name": "대화형 데이터 앱 구축·프리뷰",
-      "description": "marimo·Streamlit·Uvicorn 로컬 데이터 앱을 작성하고 루프백 프리뷰와 브라우저 점검으로 자가 검증",
-      "directory": "data-app-builder",
-      "source": "Ned original MIT guidance",
-      "commit": "0.4.0",
-      "license": "LICENSE",
-      "adapter": "Ned 0.4.0 native offline/intranet guidance. Does not grant execution permissions.",
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
-        },
-        {
-          "path": "SKILL.md",
-          "sha256": "ff1186f6b4797e8dc663fd651f87cbfe7947f1f07ecd799671daee1e818d56ef"
-        }
-      ]
-    },
-    {
-      "id": "spec-driven-dev",
-      "name": "명세 주도 개발(SDD)",
-      "description": "specs/<feature>/ 아래 spec.md·plan.md·tasks.md를 체계적으로 관리하고 완료 전 정합성 검증",
-      "directory": "spec-driven-dev",
-      "source": "Ned original MIT guidance",
-      "commit": "0.4.0",
-      "license": "LICENSE",
-      "adapter": "Ned 0.4.0 native offline/intranet guidance. Does not grant execution permissions.",
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
-        },
-        {
-          "path": "SKILL.md",
-          "sha256": "540f6ec2414e7e3f92afda6a44a5b91d7f7c3273da06d755ac7ba9be3e9f6e40"
-        }
-      ]
-    },
-    {
-      "id": "architecture-diagramming",
-      "name": "오프라인 다이어그램 및 .drawio 설계도",
-      "description": "실제 코드 근거로 편집 가능한 .drawio XML 설계도와 오프라인 Mermaid SVG/PNG 이미지 생성",
-      "directory": "architecture-diagramming",
-      "source": "Ned original MIT guidance",
-      "commit": "0.4.0",
-      "license": "LICENSE",
-      "adapter": "Ned 0.4.0 native offline/intranet guidance. Does not grant execution permissions.",
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "199d7205ecbe460bc14a005ea9f542050fd4bc855e7bae4f40b27c14f56b9c8c"
-        },
-        {
-          "path": "SKILL.md",
-          "sha256": "759f1016f76b71a83350284035d28fecf2283da09404f37d2e095fb34438d6ad"
         }
       ]
     }

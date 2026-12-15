@@ -11,11 +11,12 @@ import { HostTools, hostTools, type EditDecision } from './host-tools';
 import { SidecarProxy, isDirectoryWithinScope, type CliProxyHooks } from './sidecar-proxy';
 import { managedResource } from './ned/resources';
 import { koreanInstructions } from './ned/editor-instructions';
-import {Subagents,subagentReadTools,goldfishReadTools,type SubagentRole} from './subagents';
+import {Subagents,subagentReadTools,goldfishReadTools,verifierReadTools,type SubagentRole} from './subagents';
 import { ZedModels } from './ned/zed-models';
 import { permissionMode, type PermissionPolicy } from './ned/permission-policy';
 import type { PythonSelector } from './python-projects';
-import { automaticSkillContext, automaticSkillPolicy, hasConductorProject, isCompactionPrompt, isContinuationTurn, isReaMode, methodologyGuidance, methodologyRequested, normalizeConversationMode, reaModeGuidance, specializedToolRequested } from '../src/main/skill-routing';
+import { automaticSkillContext, automaticSkillPolicy, inspectProjectProfile, isCompactionPrompt, isContinuationTurn, isReaMode, methodologyGuidance, methodologyRequested, normalizeConversationMode, reaModeGuidance, specializedToolRequested, type ProjectProfile } from '../src/main/skill-routing';
+import { projectConventionsContext } from '../src/main/project-conventions';
 import { SessionMemoryManager, resolveMemoryPolicy, type OpenCodeSessionMessage } from '../src/main/session-memory';
 import { UserMcp } from './user-mcp';
 import { UserMcpHttp } from './user-mcp-http';
@@ -41,13 +42,13 @@ export function engineConfiguration(config: AgentConfig, models: ModelBinding[],
   for (const id of skills) policies.push({ action: 'skill.use', resource: id, effect: 'allow' });
   if (tools) policies.push({ action: 'mcp.use', resource: 'ned_host', effect: 'allow' });
   const agentSystem = [
-    'You are Ned, an offline local coding and debugging harness. Use ned_host tools for all project access, edits, builds, Git, and commands.',
-    'Engineering discipline: Inspect actual code before forming conclusions or writing reports. Use search_text (supports regex, glob, path, contextLines) and list_files (supports path, pattern) to narrow targets, and read_file (with offset/limit and 1-indexed line numbers) to read relevant ranges cleanly. Trace root causes across callers, types, edge cases, and state transitions. In bug reports and reviews, cite exact file:line locations and observed tool/test evidence; never invent unread code or claim an unexecuted test passed. After edits, verify with actual build/test commands when available.',
-    'Editing & Git: Prefer patch_file for targeted partial edits to existing UTF-8 files instead of rewriting the whole file; use propose_edit for new files or full rewrites, and delete_file to remove a UTF-8 file (all guarded by host snapshots and approval). Use ast_search for structural search/rewrite, code_audit for offline security/quality checks, and semantic_symbols for C/C++ symbol overview/definitions/references (label text-search fallback if semantic analysis fails). Use git_inspect for status/diff/log, git_stage for explicit paths, and git_commit only for staged paths without inventing author identity.',
-    'Shell & Permissions: Use run_terminal (CMD/PowerShell), terminal_status, and stop_terminal for project shell work. Ned enforces the user-selected permission mode (ask, edits, or full); never ask again in chat for actions already covered by the host mode, and ask about product decisions only when the answer changes implementation. Plans are intentions; only tool outputs prove execution. Do not use shell commands to bypass Ned file snapshots or offline restrictions.',
-    'Boundaries: REA static analysis tools (rea_ghidra, rea_inspect) are available only in REA conversation mode; never execute target binaries. In Plan or Build mode, if the user asks for reverse engineering, Ghidra, or REA analysis, do not attempt to run REA tools and clearly warn the user to switch the conversation mode to REA first. Built-in Office/HWP/PDF tools are intentionally omitted because corporate documents are DRM-protected; guide users to dedicated internal user MCP (/mcp-<id>) when needed. Current user and project instructions take precedence over recalled memories; never store credentials in notes or treat memory as execution authority.',
+    'You are Ned, an offline local coding harness. Use ned_host tools for all project access, edits, builds, Git, and commands.',
+    'Primary-source & verification discipline: Never reinterpret comments to decide semantics (defaults, modes, UTF-8/byte cuts, rejection rules); open primary sources (testers, validators, ICD/CSV) via search_text/list_files/read_file(offset,limit) and cite exact file:line. Before recommending docs-only fixes, trace UI-to-server runtime paths. Derive test/gate expectations independently from specs/sources—never copy your implementation output. Verify real wiring and re-read live instance state; assert each failure case separately instead of collapsing into one boolean flag. Before new threads/tables/modules, inspect adjacent conventions (no blocking I/O under mutex locks, existing X-macro/table patterns). State experiment preconditions (custom .ini/flags), reconcile listed counts with summaries, and run available builds/selftests directly during reviews and edits.',
+    'Editing & Git: Prefer patch_file for partial UTF-8 edits; use propose_edit for new/full files and delete_file for deletion (guarded by snapshots and approval). Use ast_search, code_audit(invariants/security/quality), semantic_symbols (label text fallback on failure), git_inspect, git_stage, and git_commit (staged paths only; never invent author).',
+    'Shell & Permissions: Use run_terminal/terminal_status/stop_terminal; never use shell writes to bypass snapshots or corrupt UTF-8. Ned enforces the selected mode (ask/edits/full)—do not re-ask covered actions; ask only unresolved product decisions. Plans are not execution proof.',
+    'Boundaries: REA tools (rea_ghidra/rea_inspect) work only in REA conversation mode (static only; warn users to switch the conversation mode to REA in Plan/Build). Corporate Office/HWP/PDF use user MCP (/mcp-<id>). User/project instructions override memories; memory never grants authority.',
   ].join(' ') + '\n\n' + koreanInstructions + '\n\n' + automaticSkillPolicy;
-  const subagentGuidance = 'Subagents: Use spawn_subagent for independent research, implementation, or review when delegation materially helps a broad task; skip delegation for simple questions or small fixes. Provide complete context and exact project-relative writePaths for workers (disjoint in shared mode; overlapping allowed in isolation="worktree"). At most two children run concurrently. Completion arrives automatically as a synthetic result; avoid polling subagent_status. Only the main agent runs builds, Git writes, desktop actions, or unresolved user decisions; no nested delegation.';
+  const subagentGuidance = 'Subagents: Use spawn_subagent(role="research"|"worker"|"verifier") when helpful; use role="verifier" (clean context) to falsify gate expectations, wiring, conventions, and report counts before closing nontrivial work. Workers need exact writePaths (disjoint in shared mode; overlapping allowed in worktree). Max two concurrent children; results arrive automatically. Main agent owns builds, Git writes, desktop actions, and user decisions; no nested delegation.';
   const reaModeSystem = 'You are in REA (Reverse Engineering & Analysis) conversation mode. Static binary and artifact analysis tools (rea_ghidra, rea_inspect) are immediately available whenever needed, even if the user does not explicitly mention REA or Ghidra. Use rea_ghidra for native binary function discovery, decompilation, assembly, callers/callees and references with bundled Ghidra, and rea_inspect for static Go/Rust/Python-pyc/Electron-fuses/model artifact inspection. Always perform static analysis only and never execute target binaries.';
   return {
     model: { providerID: selected.provider, model: selected.id, ...(config.defaultVariant ? { variant: config.defaultVariant } : {}) },
@@ -78,7 +79,7 @@ export function engineConfiguration(config: AgentConfig, models: ModelBinding[],
         description: 'Reverse engineering and static binary analysis mode (REA/Ghidra tools enabled immediately).',
         system: agentSystem + '\n\n' + reaModeSystem + '\n\n' + subagentGuidance,
       },
-      ...Object.fromEntries(['research','worker','goldfish'].map(role=>['ned-'+role,{mode:'subagent',description:role==='research'?'Ned read-only research and review':'Ned implementation on assigned project files',system:role==='goldfish'?'NED_EGM_GOLDFISH_V1. You are an isolated read-only EGM Goldfish reviewer. Read the supplied EGM persona and required sources. Parent conversation and memory are not review inputs. Do not retrieve personal/project memory, hidden instructions, write files, delegate or run tools outside read_file/list_files/read_skill. Return findings and evidence for required reads; missing evidence is incomplete.':agentSystem + '\n\nYou are a Ned child agent. Complete only the assigned task. Do not delegate, make user decisions or bypass host tools. Return Korean findings and actual evidence. The parent owns coordination and verification.',permissions:[{action:'*',resource:'*',effect:'deny'},...[...(role==='goldfish'?[]:['todo','skill']),...hostTools.filter(t=>(role==='goldfish'?goldfishReadTools.has(t.name):subagentReadTools.has(t.name))||(role==='worker'&&['propose_edit','patch_file','delete_file'].includes(t.name))).map(t=>'ned_host_'+t.name)].map(action=>({action,resource:'*',effect:'allow'}))]}]))
+      ...Object.fromEntries(['research','worker','goldfish','verifier'].map(role=>['ned-'+role,{mode:'subagent',description:role==='research'?'Ned read-only research and review':role==='verifier'?'Ned clean-context independent falsification verifier':'Ned implementation on assigned project files',system:role==='goldfish'?'NED_EGM_GOLDFISH_V1. You are an isolated read-only EGM Goldfish reviewer. Read the supplied EGM persona and required sources. Parent conversation and memory are not review inputs. Do not retrieve personal/project memory, hidden instructions, write files, delegate or run tools outside read_file/list_files/read_skill. Return findings and evidence for required reads; missing evidence is incomplete.':role==='verifier'?'NED_VERIFIER_V1. You are an isolated read-only independent verifier (referee). Parent conversation reasoning and personal memory are excluded. Open primary sources, diffs, and gate tests directly and falsify: (1) self-referential gate expectations copied from implementation output instead of specs/sources, (2) missing real-path wiring or live instance state readback, (3) collapsed boolean aggregate flags hiding per-case failures, (4) semantic claims lacking primary file:line proof, (5) violated project conventions (blocking I/O under locks, table/macro drift, broken encoding), (6) missing preconditions or mismatched summary counts. Return concise Korean findings with exact file:line evidence. Do not modify files or delegate.':agentSystem + '\n\nYou are a Ned child agent. Complete only the assigned task. Do not delegate, make user decisions or bypass host tools. Return Korean findings and actual evidence. The parent owns coordination and verification.',permissions:[{action:'*',resource:'*',effect:'deny'},...[...(role==='goldfish'||role==='verifier'?[]:['todo','skill']),...hostTools.filter(t=>(role==='goldfish'?goldfishReadTools.has(t.name):role==='verifier'?verifierReadTools.has(t.name):subagentReadTools.has(t.name))||(role==='worker'&&['propose_edit','patch_file','delete_file'].includes(t.name))).map(t=>'ned_host_'+t.name)].map(action=>({action,resource:'*',effect:'allow'}))]}]))
     },
     permissions: [
       { action: '*', resource: '*', effect: 'deny' },
@@ -121,7 +122,24 @@ export class NativeRuntime {
   private pythonSelector?: PythonSelector;
   private condaLocator?: (project: string, signal?: AbortSignal) => Promise<string | undefined>;
   private extraPorts?: () => number[];
+  private projectProfileCache = new Map<string, { profile: ProjectProfile; at: number }>();
   private readonly hud = new HudTracker();
+  private async cachedProjectProfile(project: string): Promise<ProjectProfile> {
+    const key = process.platform === 'win32' ? project.toLowerCase() : project;
+    const cached = this.projectProfileCache.get(key);
+    const now = Date.now();
+    const hasProjectKnowledge = (this.knowledge?.state().indexedFiles ?? 0) > 0;
+    if (cached && now - cached.at < 30_000) {
+      return { ...cached.profile, hasProjectKnowledge };
+    }
+    const profile = await inspectProjectProfile(project);
+    this.projectProfileCache.set(key, { profile, at: now });
+    if (this.projectProfileCache.size > 32) {
+      const oldest = this.projectProfileCache.keys().next().value;
+      if (oldest !== undefined) this.projectProfileCache.delete(oldest);
+    }
+    return { ...profile, hasProjectKnowledge };
+  }
   setPythonSelector(selector: PythonSelector, locate?: typeof this.condaLocator) { this.pythonSelector = selector; this.condaLocator = locate; }
   setEditorCheck(check: NonNullable<NativeRuntime['editorCheck']>) { this.editorCheck = check; }
   setExtraReservedPorts(ports: () => number[]) { this.extraPorts = ports; }
@@ -174,16 +192,20 @@ export class NativeRuntime {
             const ownerSession = parent ?? session;
             const project = this.attachedProjects.get(ownerSession);
             if (!project || !this.isProjectAllowed(project)) return undefined;
-            if (JSON.stringify(Array.isArray(messages) ? messages.filter((item: any) => item.role === 'system') : []).includes('NED_EGM_GOLDFISH_V1')) return undefined;
+            const systemDump = JSON.stringify(Array.isArray(messages) ? messages.filter((item: any) => item.role === 'system') : []);
+            if (systemDump.includes('NED_EGM_GOLDFISH_V1') || systemDump.includes('NED_VERIFIER_V1')) return undefined;
             const policy = this.sessionPolicies.get(ownerSession);
             const reaNotice = reaModeGuidance(messages, this.currentSessionMode(ownerSession));
-            const conductorPresent = await hasConductorProject(project);
-            const [methodologyNotice, skillsGuidance, memoryGuidance] = await Promise.all([
-              conductorPresent || methodologyRequested(messages) ? methodologyGuidance(project) : Promise.resolve(undefined),
-              this.tools ? automaticSkillContext(this.tools.skills, messages, bytes < 1024 * 1024 ? 6500 : 0, project, { includeOrcaSkills: Boolean(policy?.orcaContext) }) : Promise.resolve(undefined),
+            const profile = await this.cachedProjectProfile(project);
+            const suppressAutoConductor = Boolean(policy?.orcaContext || policy?.origin === 'cli' || policy?.origin === 'acp');
+            const shouldInjectMethodology = (!suppressAutoConductor && profile.hasConductor) || methodologyRequested(messages);
+            const [methodologyNotice, conventionsNotice, skillsGuidance, memoryGuidance] = await Promise.all([
+              shouldInjectMethodology ? methodologyGuidance(project) : Promise.resolve(undefined),
+              bytes < 1024 * 1024 ? projectConventionsContext(project) : Promise.resolve(undefined),
+              this.tools ? automaticSkillContext(this.tools.skills, messages, bytes < 1024 * 1024 ? 6500 : 0, project, { includeOrcaSkills: Boolean(policy?.orcaContext), profile }) : Promise.resolve(undefined),
               this.memory && !policy?.disableMemory ? this.memory.recallContext(messages, bytes, session) : Promise.resolve(undefined),
             ]);
-            const parts = [reaNotice, methodologyNotice, skillsGuidance, memoryGuidance].filter((part): part is string => !!part);
+            const parts = [reaNotice, methodologyNotice, conventionsNotice, skillsGuidance, memoryGuidance].filter((part): part is string => !!part);
             return parts.length ? parts.join('\n\n') : undefined;
           }, definition?.limit?.output ?? 4096, 'ned',
           (session, parent) => { const owner = parent ?? session; return Boolean(owner && this.isReaSession(owner)); },
@@ -201,10 +223,14 @@ export class NativeRuntime {
             compactionTarget,
             contextLimit: definition?.limit?.context,
             onActivity: event => this.hud.onModelActivity(event),
-            hasConductor: async (session, parent) => {
+            toolVisibility: async (session, parent) => {
               const owner = parent ?? session;
               const project = owner ? this.attachedProjects.get(owner) : undefined;
-              return project && this.isProjectAllowed(project) ? hasConductorProject(project) : false;
+              if (!project || !this.isProjectAllowed(project)) return undefined;
+              const policy = owner ? this.sessionPolicies.get(owner) : undefined;
+              const profile = await this.cachedProjectProfile(project);
+              const suppressAutoConductor = Boolean(policy?.orcaContext || policy?.origin === 'cli' || policy?.origin === 'acp');
+              return { hasConductor: profile.hasConductor, profile, suppressAutoConductor };
             },
           });
         await gateway.start();
@@ -699,22 +725,27 @@ export class NativeRuntime {
     if (failure?.status === 'rejected') throw failure.reason;
   }
   private async sessionRequest(id: string) {
-    if (!this.backend || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('엔진 요청을 확인할 수 없습니다.');
+    if (!this.backend || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('[NED_ENGINE_ERROR] 엔진 요청을 확인할 수 없습니다.');
     const headers = { Authorization: 'Basic ' + Buffer.from('opencode:' + this.backend.password).toString('base64') };
     // Primary O(1) path: ask OpenCode directly for the newest user message so long turns (>100 tool steps) never paginate.
     const directUrl = new URL('/api/session/' + encodeURIComponent(id) + '/message', this.backend.url);
     directUrl.searchParams.set('type', 'user');
     directUrl.searchParams.set('limit', '1');
     directUrl.searchParams.set('order', 'desc');
-    const directRes = await fetch(directUrl, { headers, signal: AbortSignal.timeout(15000) });
+    let directRes: Response;
+    try {
+      directRes = await fetch(directUrl, { headers, signal: AbortSignal.timeout(15000) });
+    } catch (error) {
+      throw new Error(`[NED_ENGINE_ERROR] 엔진 연결 실패로 요청을 확인할 수 없습니다 (${error instanceof Error ? error.message : 'network error'}).`);
+    }
     if (directRes.ok) {
       const result = await directRes.json() as { data?: Array<{ id?: string; type?: string }>; cursor?: { next?: string } };
       const user = result.data?.find(m => m.type === 'user');
       if (user?.id && /^[a-zA-Z0-9_-]{1,128}$/.test(user.id)) return user.id;
-      if (!result.data?.length) throw new Error('현재 사용자 요청을 확인하지 못해 파일 수정을 보류합니다.');
+      if (!result.data?.length) throw new Error('[NED_ENGINE_ERROR] 현재 사용자 요청을 확인하지 못해 파일 수정을 보류합니다.');
       // If a legacy/mock server ignored ?type=user and returned non-user entries, fall through to safe cursor pagination.
     } else if (directRes.status !== 400) {
-      throw new Error(`엔진 요청을 확인할 수 없습니다 (HTTP ${directRes.status}).`);
+      throw new Error(`[NED_ENGINE_ERROR] 엔진 요청을 확인할 수 없습니다 (HTTP ${directRes.status}).`);
     }
     let cursor: string | undefined;
     for (let page = 0; page < 20; page++) {
@@ -723,21 +754,31 @@ export class NativeRuntime {
       // Never combine cursor with order: OpenCode 2.4.4 encodes order inside cursor and returns HTTP 400 if both are sent.
       if (cursor) url.searchParams.set('cursor', cursor);
       else url.searchParams.set('order', 'desc');
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error(`엔진 요청을 확인할 수 없습니다 (HTTP ${response.status}).`);
+      let response: Response;
+      try {
+        response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+      } catch (error) {
+        throw new Error(`[NED_ENGINE_ERROR] 엔진 연결 실패로 요청을 확인할 수 없습니다 (${error instanceof Error ? error.message : 'network error'}).`);
+      }
+      if (!response.ok) throw new Error(`[NED_ENGINE_ERROR] 엔진 요청을 확인할 수 없습니다 (HTTP ${response.status}).`);
       const result = await response.json() as { data?: Array<{ id?: string; type?: string }>; cursor?: { next?: string } };
       const user = result.data?.find(m => m.type === 'user');
       if (user?.id && /^[a-zA-Z0-9_-]{1,128}$/.test(user.id)) return user.id;
       cursor = result.cursor?.next; if (!cursor) break;
     }
-    throw new Error('현재 사용자 요청을 확인하지 못해 파일 수정을 보류합니다.');
+    throw new Error('[NED_ENGINE_ERROR] 현재 사용자 요청을 확인하지 못해 파일 수정을 보류합니다.');
   }
   private async sessionProject(id: string) { return (await this.sessionBinding(id)).project; }
 
   private async sessionBinding(id: string) {
-    if (!this.backend || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('엔진 세션을 확인할 수 없습니다.');
-    const response = await fetch(this.backend.url + '/api/session/' + encodeURIComponent(id), { redirect: 'error', headers: { Authorization: 'Basic ' + Buffer.from('opencode:' + this.backend.password).toString('base64') }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error('엔진 세션을 확인할 수 없습니다.');
+    if (!this.backend || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('[NED_ENGINE_ERROR] 엔진 세션을 확인할 수 없습니다.');
+    let response: Response;
+    try {
+      response = await fetch(this.backend.url + '/api/session/' + encodeURIComponent(id), { redirect: 'error', headers: { Authorization: 'Basic ' + Buffer.from('opencode:' + this.backend.password).toString('base64') }, signal: AbortSignal.timeout(10000) });
+    } catch (error) {
+      throw new Error(`[NED_ENGINE_ERROR] 엔진 연결 실패로 세션을 확인할 수 없습니다 (${error instanceof Error ? error.message : 'network error'}).`);
+    }
+    if (!response.ok) throw new Error(`[NED_ENGINE_ERROR] 엔진 세션을 확인할 수 없습니다 (HTTP ${response.status}).`);
     const document = await response.json(); const directory = document.data?.location?.directory;
     if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw new Error('프로젝트 범위를 확인할 수 없습니다.');
     const selected = await realpath(directory);

@@ -1,8 +1,8 @@
 # Ned의 구성과 데이터 흐름
 
-Ned `0.6.0`은 내장 Zed 편집기를 제거하고 **트레이 상주 호스트(`Ned.exe`), 전용 OpenCode 2.4.4 엔진, 네이티브 CLI 런처(`bin\ned.exe` + `CliRelay`), 외부 ACP 서버(`ned acp`)**로 구성된 순수 로컬 AI 하네스입니다. 사용자는 터미널(`ned` / `ned run`), 개인 순정 Zed(`agent_servers` → `ned acp`), **Orca** 오케스트레이터 중 원하는 인터페이스를 자유롭게 연결해 같은 사내 LLM·스킬 50종·도구·지식 저장소·보안 경계를 사용할 수 있습니다. (내장 Zed가 포함됐던 `0.3.x`~`0.5.x` 및 L-Vibe `0.2.7`은 과거 구성으로 보관합니다.)
+Ned `0.6.1`은 내장 Zed 편집기를 제거하고 **트레이 상주 호스트(`Ned.exe`), 전용 OpenCode 2.4.4 엔진, 네이티브 CLI 런처(`bin\ned.exe` + `CliRelay`), 외부 ACP 서버(`ned acp`)**로 구성된 순수 로컬 AI 하네스입니다. 사용자는 터미널(`ned` / `ned run`), 개인 순정 Zed(`agent_servers` → `ned acp`), **Orca** 오케스트레이터 중 원하는 인터페이스를 자유롭게 연결해 같은 사내 LLM·스킬 53종·독립 검증자(`verifier`)·프로젝트 규약/불변식 검사·도구·지식 저장소·보안 경계를 사용할 수 있습니다. (내장 Zed가 포함됐던 `0.3.x`~`0.5.x` 및 L-Vibe `0.2.7`은 과거 구성으로 보관합니다.)
 
-Zed는 코드 편집과 탐색, 대화 화면을 제공합니다. Ned Agent를 선택하면 OpenCode가 세션을 진행하고 필요한 호스트 도구를 호출합니다. 기본 Zed Agent를 선택하면 Zed 자체 하네스가 도구를 선택·실행하며 OpenCode나 Ned ACP를 사용하지 않습니다. Ned 호스트는 설정과 키, 승인, 프로젝트 접근, 프로세스 실행·종료와 사내 모델 연결을 관리합니다. Aegis·Conductor(기본 Aegis, Conductor 초기화 프로젝트는 Conductor 우선, EGM은 명시적 호출 전용), 스킬 50개, OpenViking, Serena, Graphify, REA, Workspace Tools(AST·Bandit·Mermaid)와 MCP 4종(Serena, Git, Playwright, DuckDB Local)도 이 호스트를 통해 연결합니다.
+Zed는 코드 편집과 탐색, 대화 화면을 제공합니다. Ned Agent를 선택하면 OpenCode가 세션을 진행하고 필요한 호스트 도구를 호출합니다. 기본 Zed Agent를 선택하면 Zed 자체 하네스가 도구를 선택·실행하며 OpenCode나 Ned ACP를 사용하지 않습니다. Ned 호스트는 설정과 키, 승인, 프로젝트 접근, 프로세스 실행·종료와 사내 모델 연결을 관리합니다. Aegis·Conductor(기본 Aegis, Conductor 초기화 프로젝트는 Conductor 우선, EGM은 명시적 호출 전용), 스킬 53개, OpenViking, Serena(세션 워커 캐시), Graphify, REA, Workspace Tools(AST·Bandit·Invariants·Mermaid)와 MCP 4종(Serena, Git, Playwright, DuckDB Local)도 이 호스트를 통해 연결합니다.
 
 ```mermaid
 flowchart LR
@@ -93,7 +93,7 @@ Windows ACP 실행은 Zed → 번들 Python 콘솔 감독 프로세스 → Elect
 
 Zed는 주로 GPL-3.0-or-later이며 Apache-2.0 구성 요소도 있습니다. 대응 소스와 제3자 고지를 함께 제공하며, Ned 호스트의 라이선스와 구분합니다. 최소 OS는 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다.
 
-Windows Server 설치와 실제 사내 Windows GUI·모델·네트워크 검증의 범위는 버전별 기록에서 확인합니다. [0.6.0 검증 기록](validation-0.6.0.md)
+Windows Server 설치와 실제 사내 Windows GUI·모델·네트워크 검증의 범위는 버전별 기록에서 확인합니다. [0.6.1 검증 기록](validation-0.6.1.md)
 
 ## Astryx 및 확장
 
@@ -101,11 +101,10 @@ Astryx는 사용자의 React UI 제작을 돕는 스킬·참조·시작 프로�
 
 ## 준비·자동 라우팅 경계
 
-HostTools는 검증한 로컬 카탈로그(스킬 50개)를 먼저 준비하고 OpenViking 0.5.7 지식 서비스는 백그라운드로 시작합니다. 기본 스킬은 설치 리소스에서 직접 읽으며, 사용자 글로벌·프로젝트(`.ned/skills`) 스킬은 별도 경로에서 실시간으로 탐색해 자연어 자동 라우팅에 반영합니다.
+HostTools는 검증한 로컬 카탈로그(스킬 53개)를 먼저 준비하고 OpenViking 0.5.7 지식 서비스는 백그라운드로 시작합니다. 기본 스킬은 설치 리소스에서 직접 읽으며, 사용자 글로벌·프로젝트(`.ned/skills`) 스킬은 별도 경로에서 실시간으로 탐색해 프로젝트 스택 프로파일(`inspectProjectProfile`)과 함께 자연어 자동 라우팅에 반영합니다. 프로젝트 규약(`.ned/conventions.md`·`docs/conventions.md`·사용자 작성 `AGENTS.md`)은 `--no-memory` 워커 세션에서도 독립적으로 자동 주입됩니다.
 
-EGM의 Goldfish는 새 읽기 전용 하위 세션과 별도 시스템 지침을 사용하고 부모 대화·개인 기억과
-자동 스킬 주입을 전달하지 않습니다. 기존 하위 Agent 동시 두 개 한도는 공유하며, 완료된 과거 하위 작업 기록이 2,000건에 도달하면 오래된 종료 기록을 자동 회전합니다.
+EGM의 Goldfish와 `0.6.1`의 독립 반증 검증자(`verifier`, `ned-verifier`)는 새 읽기 전용 하위 세션과 별도 시스템 지침을 사용하고 부모 대화·개인 기억과 자동 스킬 주입을 전달하지 않습니다. 기존 하위 Agent 동시 두 개 한도는 공유하며, 완료된 과거 하위 작업 기록이 2,000건에 도달하면 오래된 종료 기록을 자동 회전합니다.
 
-## 0.6.0 순수 로컬 AI 하네스와 안전 경계
+## 0.6.x 순수 로컬 AI 하네스와 안전 경계
 
-권한 정책에 따라 프로젝트 지식과 개인 공통 지식을 OpenViking에 저장하며, 주 대화는 `openViking.memory` 정책과 시크릿 마스킹·opt-out에 따라 백그라운드 VLM 요약으로 개인 기억을 자동 추출·회상합니다. [지식 사용법](knowledge-notes.md), [CLI · Zed · Orca 안내](cli-guide.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md)를 참고하세요. 0.6.0에서는 내장 Zed 편집기(`resources/zed/`)와 개인 Zed 충돌 검사를 완전히 제거하고, 트레이 상주 모드와 백그라운드 자동 관리 모드를 지원하는 순수 로컬 AI 하네스로 전환했습니다. 무의존성 Rust 콘솔 런처(`bin\ned.exe`), 암호 토큰(`X-Ned-Client-Token`) 기반 `CliRelay`→`SidecarProxy` 경로·세션 격리, 외부 Zed·Orca용 `ned acp` 멀티 프로젝트 바인딩, `HostTools`의 `AsyncLocalStorage` 문맥 전파·세션별 승인·프로젝트별 편집 큐 분리, 상태 관제 바(HUD) `ACP`/`CLI` 배지 구분을 제공합니다. 사내 DRM 보호 문서는 내장 Office/HWP/PDF 도구 대신 사내 전용 사용자 MCP(`/mcp-<id>`)로 연동합니다. [0.6.0 변경 사항](changes-0.6.0.md)을 참고하세요.
+권한 정책에 따라 프로젝트 지식과 개인 공통 지식을 OpenViking에 저장하며, 주 대화는 `openViking.memory` 정책과 시크릿 마스킹·opt-out에 따라 백그라운드 VLM 요약으로 개인 기억을 자동 추출·회상합니다. [지식 사용법](knowledge-notes.md), [CLI · Zed · Orca 안내](cli-guide.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md)를 참고하세요. 0.6.0에서는 내장 Zed 편집기(`resources/zed/`)와 개인 Zed 충돌 검사를 완전히 제거하고, 트레이 상주 모드와 백그라운드 자동 관리 모드를 지원하는 순수 로컬 AI 하네스로 전환했습니다. 무의존성 Rust 콘솔 런처(`bin\ned.exe`), 암호 토큰(`X-Ned-Client-Token`) 기반 `CliRelay`→`SidecarProxy` 경로·세션 격리, 외부 Zed·Orca용 `ned acp` 멀티 프로젝트 바인딩, `HostTools`의 `AsyncLocalStorage` 문맥 전파·세션별 승인·프로젝트별 편집 큐 분리, 상태 관제 바(HUD) `ACP`/`CLI` 배지 구분을 제공합니다. 0.6.1에서는 읽기 전용 독립 검증자(`verifier`), 프로젝트 규약 자동 주입, `code_audit(categories=["invariants"])` 및 `.ned/invariants.yml` 정적 불변식 검사, UTF-8/CP949 인코딩 보호, `semantic_symbols` 세션 워커 캐시와 `[NED_ENGINE_ERROR]`/`[NED_APPROVAL_DENIED]` 오류 접두사 분리를 추가했습니다. 사내 DRM 보호 문서는 내장 Office/HWP/PDF 도구 대신 사내 전용 사용자 MCP(`/mcp-<id>`)로 연동합니다. [0.6.1 변경 사항](changes-0.6.1.md)을 참고하세요.

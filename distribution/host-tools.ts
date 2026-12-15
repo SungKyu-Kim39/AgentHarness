@@ -291,7 +291,7 @@ export const hostTools: ToolSpec[] = [
   { name: 'run_python', description: 'Activate the user-selected Conda environment and start a project Python task under native command permission. Returns a job ID; use python_run_status to verify completion and exit code. Actions: run .py script, compile .py, test with installed pytest, wheel with installed build --no-isolation, or package a .py with installed PyInstaller. No dependency installation, arbitrary interpreter, shell or environment override. Args are JSON data, never inserted into a shell command.', inputSchema: object({ action: { type: 'string', enum: ['run', 'compile', 'test', 'wheel', 'pyinstaller'] }, script: string, args: { type: 'array', items: string, maxItems: 100 }, waitMs: { type: 'integer', minimum: 0, maximum: 30000 } }, ['action']) },
   { name: 'python_run_status', description: 'Read a Python job owned by this conversation/project; omit id to recover this session/project’s job list. Optionally wait up to 30 seconds. running is not success. Returns confirmed exit code and bounded output when finished.', inputSchema: object({ id: string, waitMs: { type: 'integer', minimum: 0, maximum: 30000 } }) },
   { name: 'stop_python_run', description: 'Stop one Python job owned by this conversation/project and confirm child process termination. Does not stop unrelated Python, Conda or OpenViking processes.', inputSchema: object({ id: string }, ['id']) },
-  {name:'spawn_subagent',description:'Delegate a self-contained research or implementation task to a real child agent. Uses the parent model/project and current native permissions. At most two child agents run across Ned; further tasks queue. Research is read-only. Workers always require exact project-relative writePaths (disjoint in shared mode; overlapping paths are allowed across separate isolation="worktree" sandboxes). No nested delegation, shell/build/Git writes/environment choices/desktop actions in children. Completion is reported back to this conversation automatically. Include all context; children do not see the parent transcript.',inputSchema:object({role:{type:'string',enum:['research','worker','goldfish']},title:{type:'string',maxLength:200},prompt:{type:'string',maxLength:32000},reviewer:{type:'string',enum:['codebase_details','comprehension','design_critic','implementation_readiness','inventive_catalyst','structural','style','zoom_out']},writePaths:{type:'array',items:string,maxItems:100},isolation:{type:'string',enum:['shared','worktree']}},['role','title','prompt'])},
+  {name:'spawn_subagent',description:'Delegate a self-contained research, implementation, or independent verification task to a real child agent. Uses the parent model/project and current native permissions. At most two child agents run across Ned; further tasks queue. Research and verifier are read-only; verifier runs in clean context to falsify gate expectations, wiring, conventions, and report counts. Workers always require exact project-relative writePaths (disjoint in shared mode; overlapping paths are allowed across separate isolation="worktree" sandboxes). No nested delegation, shell/build/Git writes/environment choices/desktop actions in children. Completion is reported back to this conversation automatically. Include all context; children do not see the parent transcript.',inputSchema:object({role:{type:'string',enum:['research','worker','goldfish','verifier']},title:{type:'string',maxLength:200},prompt:{type:'string',maxLength:32000},reviewer:{type:'string',enum:['codebase_details','comprehension','design_critic','implementation_readiness','inventive_catalyst','structural','style','zoom_out']},writePaths:{type:'array',items:string,maxItems:100},isolation:{type:'string',enum:['shared','worktree']}},['role','title','prompt'])},
   {name:'subagent_status',description:'Inspect this conversation’s real child-agent states and confirmed results. Omit id for the latest 50 task metadata records. Supply id for a result page of up to 32000 characters; follow nextOffset using offset. Completion notifications arrive automatically; avoid polling. waitMs may wait up to 30 seconds without limiting child model generation.',inputSchema:object({id:string,waitMs:{type:'integer',minimum:0,maximum:30000},offset:{type:'integer',minimum:0,maximum:10000000}})},
   {name:'stop_subagent',description:'Stop an owned child task and confirm its engine loop is idle. Never stops another conversation’s tasks. An unconfirmed stop prevents further work.',inputSchema:object({id:string},['id'])},
   {name:'manage_python_venv',description:'Manage a project-local Python .venv sandbox. Operations: status, create, install (pinned name==version wheels from a single configured HTTPS mirror when python.allowPackageInstall is true), uninstall, freeze, run (.py script offline), test (pytest offline). Follows native host permission policy for mutations/execution.',inputSchema:object({operation:{type:'string',enum:['status','create','install','uninstall','freeze','run','test']},packages:{type:'array',items:string,maxItems:100},requirementsPath:string,script:string,args:{type:'array',items:string,maxItems:100}},['operation'])},
@@ -301,7 +301,7 @@ export const hostTools: ToolSpec[] = [
   {name:'worktree_sandbox',description:'Manage isolated git worktree sandboxes for parallel experiments or worktree-isolated subagents: list, create, diff, apply (through host approval and snapshots), or discard.',inputSchema:object({operation:{type:'string',enum:['list','create','diff','apply','discard']},id:string,label:string},['operation'])},
   {name:'spec_workflow',description:'Spec-Driven Development workflow under project specs/<feature>/ (spec.md, plan.md, tasks.md). Operations: init, list, status, verify (checks REQ coverage, unchecked tasks and referenced files).',inputSchema:object({operation:{type:'string',enum:['init','list','status','verify']},feature:string,title:string,goal:string},['operation'])},
   {name:'ast_search',description:'Multilingual AST structural search and optional rewrite across project files (Python, TS/JS, C/C++, C#, Java, Go, Rust, HTML, CSS). Defaults to read-only preview; apply=true applies rewrites via host approval, buffer check and snapshots.',inputSchema:object({language:{type:'string',enum:['python','typescript','tsx','javascript','c','cpp','csharp','java','go','rust','html','css','json']},pattern:string,paths:{type:'array',items:string,maxItems:100},rewrite:string,apply:{type:'boolean'}},['language','pattern'])},
-  {name:'code_audit',description:'Offline local static security, secret leak, and code quality audit over a project snapshot (multilingual AST/pattern SAST, Python AST + Bandit; explicit venv-ruff category runs project Ruff only after host approval).',inputSchema:object({paths:{type:'array',items:string,maxItems:200},categories:{type:'array',items:{type:'string',enum:['security','secrets','quality','venv-ruff']},maxItems:4}})},
+  {name:'code_audit',description:'Offline local static security, secret leak, code quality, and project invariant audit over a project snapshot (multilingual AST/pattern SAST, C++ lock-IO & gate invariants, optional .ned/invariants.yml rules, Python AST + Bandit; explicit venv-ruff category runs project Ruff only after host approval).',inputSchema:object({paths:{type:'array',items:string,maxItems:200},categories:{type:'array',items:{type:'string',enum:['security','secrets','quality','invariants','venv-ruff']},maxItems:5}})},
   {name:'diagram_generate',description:'Generate editable Draw.io (.drawio mxGraph XML) diagrams from structured spec or Mermaid flowchart, or render Mermaid offline to crisp SVG/PNG via isolated headless Chromium.',inputSchema:object({format:{type:'string',enum:['drawio','mermaid-svg','mermaid-png']},outputPath:string,source:{oneOf:[string,{type:'object',additionalProperties:true}]}},['format','outputPath','source'])},
   {name:'api_mock_server',description:'Start, inspect or stop a local loopback-only (127.0.0.1) OpenAPI/Swagger mock server generated from a project spec file for offline frontend/client development.',inputSchema:object({operation:{type:'string',enum:['start','status','stop']},id:string,specPath:string},['operation'])},
   {name:'api_contract_test',description:'Validate a local or intranet API server against an OpenAPI/Swagger spec (response status codes and JSON schemas within the approved origin/path; loopback/RFC1918/ULA destinations only). Read-only checks and owned mock servers follow native host permission policy; mutating HTTP methods (POST/PUT/PATCH/DELETE) against real non-mock servers always require explicit approval.',inputSchema:object({specPath:string,baseUrl:string,methods:{type:'array',items:{type:'string',enum:['GET','HEAD','POST','PUT','PATCH','DELETE']},maxItems:6},maxRequests:{type:'integer',minimum:1,maximum:50},headers:{type:'object',additionalProperties:string},useSchemathesis:{type:'boolean'}},['specPath','baseUrl'])},
@@ -350,7 +350,7 @@ export class HostTools {
     project: (session: string) => Promise<string>;
     sessionScope?: (session:string,tool:string,args:unknown)=>Promise<{session:string;signal?:AbortSignal;contextText?:string;projectOverride?:string}>;
     sessionPolicy?: (session: string) => SessionExecutionPolicy | undefined;
-    subagents?: {reserveBatchWrites?(project:string,paths:string[]):()=>void;spawn(parent:string,input:{role:'research'|'worker'|'goldfish';reviewer?:string;title:string;prompt:string;writePaths:string[];isolation?:'shared'|'worktree'},signal?:AbortSignal):Promise<unknown>;status(parent:string,id?:string,waitMs?:number,offset?:number):Promise<unknown>;stop(parent:string,id:string):Promise<unknown>};
+    subagents?: {reserveBatchWrites?(project:string,paths:string[]):()=>void;spawn(parent:string,input:{role:'research'|'worker'|'goldfish'|'verifier';reviewer?:string;title:string;prompt:string;writePaths:string[];isolation?:'shared'|'worktree'},signal?:AbortSignal):Promise<unknown>;status(parent:string,id?:string,waitMs?:number,offset?:number):Promise<unknown>;stop(parent:string,id:string):Promise<unknown>};
     request?: (session: string) => Promise<string>;
     permissionSignal?: () => AbortSignal | undefined;
     fullAccess?: () => boolean;
@@ -542,7 +542,9 @@ export class HostTools {
       if (a.operation === 'create') return JSON.stringify(await this.checkpoints.create(project, a.label ?? 'manual', signal));
       if (!a.checkpointId) throw new Error('checkpointId가 필요합니다.');
       if (a.operation === 'diff') return JSON.stringify(await this.checkpoints.diff(project, a.checkpointId, signal));
-      return JSON.stringify(await this.withEditQueue(project, () => this.checkpoints.restore(session, project, a.checkpointId!, batchHooks, signal)));
+      const restored = await this.withEditQueue(project, () => this.checkpoints.restore(session, project, a.checkpointId!, batchHooks, signal));
+      this.extensions.notifyProjectEdited(project);
+      return JSON.stringify(restored);
     }
     if (name === 'worktree_sandbox') {
       const a = z.object({ operation: z.enum(['list', 'create', 'diff', 'apply', 'discard']), id: z.string().min(1).max(64).optional(), label: z.string().max(120).optional() }).strict().parse(args);
@@ -556,7 +558,10 @@ export class HostTools {
       if (a.operation === 'apply') {
         const applied = await this.withEditQueue(project, () => this.worktrees.apply(session, project, a.id!, batchHooks, signal));
         if (applied.status === 'applied' && Array.isArray(applied.paths)) {
-          for (const filePath of applied.paths) this.options.onFileEdited?.(session, project, filePath);
+          for (const filePath of applied.paths) {
+            this.extensions.notifyProjectEdited(project, filePath);
+            this.options.onFileEdited?.(session, project, filePath);
+          }
         }
         return JSON.stringify(applied);
       }
@@ -583,12 +588,15 @@ export class HostTools {
       }, signal);
       const result = a.apply ? await this.withEditQueue(project, runAst) : await runAst();
       if (result.status === 'applied' && 'paths' in result && Array.isArray(result.paths)) {
-        for (const filePath of result.paths) this.options.onFileEdited?.(session, project, filePath);
+        for (const filePath of result.paths) {
+          this.extensions.notifyProjectEdited(project, filePath);
+          this.options.onFileEdited?.(session, project, filePath);
+        }
       }
       return JSON.stringify(result);
     }
     if (name === 'code_audit') {
-      const a = z.object({ paths: z.array(pathArg).max(200).optional(), categories: z.array(z.enum(['security', 'secrets', 'quality', 'venv-ruff'])).max(4).optional() }).strict().parse(args);
+      const a = z.object({ paths: z.array(pathArg).max(200).optional(), categories: z.array(z.enum(['security', 'secrets', 'quality', 'invariants', 'venv-ruff'])).max(5).optional() }).strict().parse(args);
       return JSON.stringify(await this.astAudit.audit(project, a, signal));
     }
     if (name === 'diagram_generate') {
@@ -609,7 +617,7 @@ export class HostTools {
     }
     if(['spawn_subagent','subagent_status','stop_subagent'].includes(name)){
       const agents=this.options.subagents;if(!agents)throw Error('하위 Agent 실행기가 준비되지 않았습니다.');
-      if(name==='spawn_subagent'){const a=z.object({role:z.enum(['research','worker','goldfish']),reviewer:z.enum(['codebase_details','comprehension','design_critic','implementation_readiness','inventive_catalyst','structural','style','zoom_out']).optional(),title:z.string().trim().min(1).max(200),prompt:z.string().trim().min(1).max(32000),writePaths:z.array(pathArg).max(100).default([]),isolation:z.enum(['shared','worktree']).optional()}).strict().parse(args);return JSON.stringify(await agents.spawn(session,a,signal));}
+      if(name==='spawn_subagent'){const a=z.object({role:z.enum(['research','worker','goldfish','verifier']),reviewer:z.enum(['codebase_details','comprehension','design_critic','implementation_readiness','inventive_catalyst','structural','style','zoom_out']).optional(),title:z.string().trim().min(1).max(200),prompt:z.string().trim().min(1).max(32000),writePaths:z.array(pathArg).max(100).default([]),isolation:z.enum(['shared','worktree']).optional()}).strict().parse(args);return JSON.stringify(await agents.spawn(session,a,signal));}
       if(name==='subagent_status'){const a=z.object({id:z.string().max(128).optional(),waitMs:z.number().int().min(0).max(30000).default(0),offset:z.number().int().min(0).max(10000000).default(0)}).strict().parse(args);return JSON.stringify(await agents.status(session,a.id,a.waitMs,a.offset));}
       const a=z.object({id:z.string().max(128)}).strict().parse(args);return JSON.stringify(await agents.stop(session,a.id));
     }
@@ -619,7 +627,7 @@ export class HostTools {
       const request = await this.options.request?.(session);
       const highRisk = await isHighRiskShellCommand(files, input.shell, input.command);
       const approve = highRisk ? this.options.approveExplicit ?? this.options.approve : this.options.approve;
-      if (!await approve('Ned 터미널 명령 실행 · ' + input.shell, project + '\n\n' + input.command + '\n\nWindows 사용자 권한으로 실행하며 Ned 파일 스냅샷이 적용되지 않습니다.' + (highRisk ? '\n\n[주의] 고위험 명령 가드에 의해 전체 권한 모드에서도 명시적 승인이 필요합니다.' : ''), signal)) throw new Error('터미널 실행이 승인되지 않았습니다.');
+      if (!await approve('Ned 터미널 명령 실행 · ' + input.shell, project + '\n\n' + input.command + '\n\nWindows 사용자 권한으로 실행하며 Ned 파일 스냅샷이 적용되지 않습니다.' + (highRisk ? '\n\n[주의] 고위험 명령 가드에 의해 전체 권한 모드에서도 명시적 승인이 필요합니다.' : ''), signal)) throw new Error('[NED_APPROVAL_DENIED] 터미널 실행이 승인되지 않았습니다.');
       signal?.throwIfAborted();
       if (!this.accepting || this.cancelled.has(session) || this.runs.get(session) !== run ||
           await this.options.project(session) !== project || (this.options.request && await this.options.request(session) !== request))
@@ -708,11 +716,19 @@ export class HostTools {
         limit: z.number().int().min(1).max(2000).optional(),
         lineNumbers: z.boolean().optional(),
       }).strict().parse(args);
-      return formatNumberedRead(await files.read(a.path), {
+      const loaded = await files.readWithEncoding(a.path);
+      const formatted = formatNumberedRead(loaded.text, {
         offset: a.offset,
         limit: a.limit,
         lineNumbers: a.lineNumbers,
       });
+      if (loaded.encoding === 'cp949') {
+        return `[인코딩 알림: CP949/EUC-KR 비-UTF-8 파일 — 읽기 전용 디코딩으로 표시합니다. 수정 전 UTF-8로 변환이 필요합니다.]\n${formatted}`;
+      }
+      if (loaded.encoding === 'non-utf8') {
+        return `[인코딩 알림: 비-UTF-8 바이트가 포함된 파일입니다. 수정 전 UTF-8로 변환이 필요합니다.]\n${formatted}`;
+      }
+      return formatted;
     }
     if (name === 'read_external_file' || name === 'list_external_directory') {
       const a = z.object({ path: pathArg }).strict().parse(args);
@@ -879,7 +895,7 @@ export class HostTools {
           ? await this.options.approveEdit(`${label} 승인: ${parsed.path}`, detail, editSignal)
           : { approved: await this.options.approve(`${label} 승인: ${parsed.path}`, detail, editSignal), autoApproveRequest: false };
         const unchanged = !this.options.request || await this.options.request(session) === request;
-        if (this.sessionEditEpoch(session) !== policyEpoch || !unchanged || !decision.approved || !this.accepting || editSignal.aborted || this.cancelled.has(session) || this.runs.get(session) !== run) throw new Error('수정이 거절되었거나 작업이 중지되었습니다. 파일을 변경하지 않았습니다.');
+        if (this.sessionEditEpoch(session) !== policyEpoch || !unchanged || !decision.approved || !this.accepting || editSignal.aborted || this.cancelled.has(session) || this.runs.get(session) !== run) throw new Error('[NED_APPROVAL_DENIED] 수정이 거절되었거나 작업이 중지되었습니다. 파일을 변경하지 않았습니다.');
         if (decision.autoApproveSession) this.sessionEditGrants.set(session, { session, project });
         if (decision.autoApproveRequest) this.editGrants.set(session, { session, project, run, request });
         await this.options.validateEdit?.(session, project, proposal, editSignal);
@@ -927,11 +943,20 @@ export class HostTools {
           },
         };
       });
+      this.extensions.notifyProjectEdited(project, applied.path);
       this.options.onFileEdited?.(session, project, applied.path);
-      const hookResults = (this.accepting && !signal?.aborted && !this.cancelled.has(session) && this.runs.get(session) === run)
-        ? await this.postEditHooks.runForEdit(session, project, applied.path, signal)
-        : undefined;
-      return JSON.stringify(hookResults?.length ? { ...applied.payload, hooks: hookResults } : applied.payload);
+      const canFollowUp = this.accepting && !signal?.aborted && !this.cancelled.has(session) && this.runs.get(session) === run;
+      const [hookResults, invariantFindings] = canFollowUp
+        ? await Promise.all([
+            this.postEditHooks.runForEdit(session, project, applied.path, signal),
+            !deleting ? this.astAudit.checkEditedFileInvariants(project, applied.path, signal) : Promise.resolve(undefined),
+          ])
+        : [undefined, undefined];
+      return JSON.stringify({
+        ...applied.payload,
+        ...(hookResults?.length ? { hooks: hookResults } : {}),
+        ...(invariantFindings?.length ? { invariants: invariantFindings } : {}),
+      });
     }
     if (name === 'read_methodology') {
       const a = z.object({ name: z.enum(['aegis', 'conductor']) }).strict().parse(args);

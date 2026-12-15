@@ -1,4 +1,4 @@
-# Ned 기본 스킬 50종
+# Ned 기본 스킬 53종
 
 기본 스킬은 폐쇄망에 반입한 핵심 로컬 지침입니다. Ned Agent가 작업과 문맥에 맞춰 읽으며, 문서 자체가 실행 권한이나 외부 설치 권한을 부여하지 않습니다.
 
@@ -9,7 +9,7 @@
 
 빌드 때 OpenViking 0.5.7용 준비 자료를 만들고 실행 시 변경분만 확인합니다. 이전 등록 개수와 이번 확인·재사용·신규·갱신은 별개입니다. 사용자 수정본과 추가 파일은 보존합니다. 지식 서비스는 대화 시작을 막지 않습니다. 로컬 준비와 검색 벡터 완료를 같은 상태로 표시하지 않습니다.
 
-전체 요청 예시는 [상세 사용 안내서](ned-user-guide.md#skill-catalog), 설계·검토 절차는 [EGM](egm.md), 버전 동작은 [변경 사항](changes-0.4.6-rebuild1.md)에서 확인합니다.
+전체 요청 예시는 [상세 사용 안내서](ned-user-guide.md#skill-catalog), 설계·검토 절차는 [EGM](egm.md), 버전 동작은 [변경 사항](changes-0.6.1.md)에서 확인합니다.
 
 | ID | 용도 |
 | --- | --- |
@@ -63,3 +63,6 @@
 | data-app-builder | marimo·Streamlit·Uvicorn 로컬 데이터 앱을 작성하고 루프백 프리뷰와 브라우저 점검으로 자가 검증 |
 | spec-driven-dev | specs/<feature>/ 아래 spec.md·plan.md·tasks.md를 체계적으로 관리하고 완료 전 정합성 검증 |
 | architecture-diagramming | 실제 코드 근거로 편집 가능한 .drawio XML 설계도와 오프라인 Mermaid SVG/PNG 이미지 생성 |
+| spec-grounded-verification | 회귀 게이트·테스트 기대치 독립 유도, 실경로(wiring) 재판독, 케이스별 단언 및 조건부 전제·집계 대조 |
+| primary-source-investigation | 의미론 결정 및 코드 리뷰 시 주석 재해석 금지, 테스터·구현·ICD·CSV 파일:줄 개봉 및 실행 경로 추적 |
+| cpp-systems-invariants | C/C++ 락 보유 중 I/O 금지, 기존 X-macro·테이블 관례 계승, UTF-8 경계 및 --selftest 실경로 게이트 규범 |

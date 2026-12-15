@@ -11,7 +11,7 @@ License: MIT; see LICENSE. Preserve attribution and source links. Modifications 
 This is a selective static host adapter, not an installation of the upstream executable plugin, CLI, agents or validators. The method was condensed for Korean/offline use. Online installation, telemetry, cloud services, automatic update, mandatory Q&A, external issue trackers and parallel-agent procedures were omitted. Tools map to Ned host reads/search, approved project edits and available reviewed runtimes. Missing executors and image generation remain explicitly unavailable.
 
 Original main document SHA-256: 2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2
-Bundled main document SHA-256: b8184b97eaa3ec6b722e25b6697baed002f4a366bc319e18ab20ce33cd1136a5
+Bundled main document SHA-256: d2e0ad530c46b43eda0259312274a598d9d810ea14cc66d42b0b100520166900
 
 
 ## Ned controlled subagents

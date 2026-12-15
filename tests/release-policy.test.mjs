@@ -111,5 +111,9 @@ test('release-policy covers historical 0.3.x versions and generalizes cleanly to
   assert.equal(isStableRelease('0.6.0', 'rebuild1'), false);
   assert.equal(previousReleaseVersion('0.6.0', ''), '0.5.0-rebuild4');
   assert.equal(previousReleaseVersion('0.6.0', 'rebuild1'), '0.6.0');
-  assert.equal(previousReleaseVersion('0.6.1', ''), '0.6.0');
+  assert.equal(isStableRelease('0.6.1'), true);
+  assert.equal(isStableRelease('0.6.1', 'rebuild1'), false);
+  assert.equal(previousReleaseVersion('0.6.1', ''), '0.6.0-rebuild1');
+  assert.equal(previousReleaseVersion('0.6.1', 'rebuild1'), '0.6.1');
+  assert.equal(previousReleaseVersion('0.6.2', ''), '0.6.1');
 });

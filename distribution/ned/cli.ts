@@ -17,7 +17,7 @@ declare const NED_CLI_ENTRY: boolean | undefined;
 const SPEC_PREFIX = 'NED_CLI_SPEC:';
 
 function currentVersion(): string {
-  return typeof NED_VERSION === 'string' ? NED_VERSION : '0.6.0';
+  return typeof NED_VERSION === 'string' ? NED_VERSION : '0.6.1';
 }
 
 function currentEngineVersion(): string {

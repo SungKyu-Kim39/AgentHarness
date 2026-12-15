@@ -8,7 +8,7 @@
     ],
     "local": [
       "Ned",
-      "0.3.3",
+      "0.6.1",
       "."
     ],
     "aegis": [
@@ -75,8 +75,8 @@
     "trailofbits": "ef7634604172b06f8fec967c726d0402f8f616d2dff9eae7eb1156e1c6e3ae4b",
     "anthropicWork": "45429c6ef7dba465cba93eec02d4cf09822b9c783630e94c7c5312d7d5fc3fe9"
   },
-  "manifestSha256": "9f0f055fe7195034c932817da1fd09479d7f5c09937e7f41d2a48d3375539670",
-  "count": 50,
+  "manifestSha256": "9cdcd724de03352dbf8139e2c78fb0eafc0c29100b18ddf14931c402617e11a0",
+  "count": 53,
   "reviewedSources": {
     "ecc": {
       "repository": "affaan-m/ECC",
@@ -126,5 +126,5 @@
       }
     }
   },
-  "reviewedSpecSha256": "498e709fee9802cde4eb9be444a8704f95231d7eefb69f666b8d0a96490334d4"
+  "reviewedSpecSha256": "ea96f3a09acedab9efcfe8c96ca762a2f982fb3fc6bea9a4869f0d7e5108cf77"
 }

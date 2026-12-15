@@ -1,12 +1,12 @@
-# Ned 상세 사용 안내서: 순수 로컬 AI 하네스부터 기본 스킬 50종까지
+# Ned 상세 사용 안내서: 순수 로컬 AI 하네스부터 기본 스킬 53종까지
 
-이 문서는 AI Agent를 처음 사용하는 분을 위한 안내서입니다. **Ned 0.6.0** 순수 로컬 AI 하네스 기본 배포 구성을 기준으로, 자연어 요청에 맞는 자동 스킬·도구 연결, 각 구성 요소가 하는 일과 실제로 요청하는 방법을 설명합니다. 예시에 있는 함수명과 파일명은 이해를 돕기 위한 것이므로 자신의 프로젝트에 맞게 바꾸면 됩니다. 예시의 기대 결과는 사용 방법을 설명한 것이며, 해당 작업을 이미 실행해 성공했다는 기록은 아닙니다.
+이 문서는 AI Agent를 처음 사용하는 분을 위한 안내서입니다. **Ned 0.6.1** 순수 로컬 AI 하네스 기본 배포 구성을 기준으로, 자연어 요청에 맞는 자동 스킬·도구 연결, 각 구성 요소가 하는 일과 실제로 요청하는 방법을 설명합니다. 예시에 있는 함수명과 파일명은 이해를 돕기 위한 것이므로 자신의 프로젝트에 맞게 바꾸면 됩니다. 예시의 기대 결과는 사용 방법을 설명한 것이며, 해당 작업을 이미 실행해 성공했다는 기록은 아닙니다.
 
 처음부터 모든 도구 이름을 외울 필요는 없습니다. Ned가 자연어 요청을 분석해 적정한 스킬과 도구를 자동으로 붙여 주므로, 먼저 익숙한 코드나 문서 하나를 골라 읽고 설명하는 일을 맡겨 보세요. 결과를 확인할 수 있게 되면 파일 부분 수정(`patch_file`), 여러 단계의 작업, 지식·개인 기억 활용으로 범위를 넓히면 됩니다.
 
-Ned는 핵심 기본 스킬 50종(및 사용자 글로벌·프로젝트 `.ned/skills`)을 로컬에서 읽고, OpenViking 0.5.7 지식·개인화 대화 기억 서비스를 백그라운드에서 실행합니다.
+Ned는 핵심 기본 스킬 53종(및 사용자 글로벌·프로젝트 `.ned/skills`)을 로컬에서 읽고, OpenViking 0.5.7 지식·개인화 대화 기억 서비스를 백그라운드에서 실행합니다.
 [자연어 자동 도구 연결 소개·안내(무링크)](ned-auto-routing-guide.md),
-[0.6.0 변경 사항](changes-0.6.0.md),
+[0.6.1 변경 사항](changes-0.6.1.md),
 [CLI · Zed · Orca 연결 안내](cli-guide.md),
 [지식 저장·자동 기억 안내](knowledge-notes.md),
 [설치와 첫 실행](offline-setup.md),
@@ -25,7 +25,7 @@ Ned는 핵심 기본 스킬 50종(및 사용자 글로벌·프로젝트 `.ned/sk
 - [주요 구성 요소 7종](#components): Aegis, Conductor, Serena, Graphify, REA, OpenViking, agent-desktop을 설명합니다.
 - [함께 들어 있는 개발 도구](#development-tools): Git, 데이터 조회, Playwright 브라우저 관찰과 빌드를 다룹니다.
 - [스킬 선택 방법](#using-skills): 자동 선택과 직접 지정을 설명합니다.
-- [기본 스킬 50종 상세 사전](#skill-catalog): 핵심 기본 스킬의 용도, 요청 예시와 확인할 결과를 찾습니다.
+- [기본 스킬 53종 상세 사전](#skill-catalog): 핵심 기본 스킬의 용도, 요청 예시와 확인할 결과를 찾습니다.
 - [업무별 요청 예제](#workflows): 여러 도구와 스킬을 실제 작업 흐름으로 연결합니다.
 - [권한과 결과 확인](#permissions-and-results): 승인 모드를 고르고, 완료 여부를 판단합니다.
 - [자주 묻는 질문](#faq): 대기열, 지식 등록, 테스트 실행 등에 관한 혼동을 정리합니다.
@@ -51,7 +51,7 @@ Ned는 Zed, 전용 OpenCode 엔진, 개발 도구, Workspace Tools, 스킬과 Op
 | 편집 화면 | Zed | Zed |
 | AI 작업 실행 | Zed 자체 기능이나 별도로 연결한 에이전트의 구성에 따름 | Ned 전용 OpenCode 엔진 |
 | 질문에 참고할 자료 | 열린 파일·대화·사용자가 연결한 도구 등에 따름 | 프로젝트 읽기·검색, 심볼 분석, 정적 구조 분석, 등록한 지식 검색 도구를 함께 제공 |
-| 작업 절차 | 요청과 개인 지침에 따름 | Aegis·Conductor 어댑터, Spec-Driven 워크플로와 기본 스킬 50종 제공 |
+| 작업 절차 | 요청과 개인 지침에 따름 | Aegis·Conductor 어댑터, Spec-Driven 워크플로와 기본 스킬 53종 제공 |
 | 코드·분석 도구 | 필요한 도구를 선정해 연결 | Serena·clangd, Graphify, REA, Workspace Tools(AST·Bandit·OpenAPI·Mermaid/Draw.io·Shadow Git·worktree), 개발 MCP 4종(Serena·Git·Playwright·DuckDB Local)을 미리 구성 |
 | 개인 지식 | 별도 서비스를 연결·운영 | OpenViking 프로젝트 문서 색인과 기존 개인 지식 조회 |
 | Windows 앱 조작 | 별도 도구 구성 필요 | agent-desktop의 지원 동작을 호스트 도구로 제공 |
@@ -391,9 +391,9 @@ MSBuild는 프로젝트의 빌드 이벤트 등 코드를 실행할 수 있으�
 
 > 실행 직후 설정 화면이 닫힙니다. 오류가 발생한 단계를 조사하고 원인을 확인한 뒤 수정해 주세요.
 
-이처럼 목적과 증상을 설명하면 Ned가 현재 요청, 최근 사용자 문맥과 관련 도구 활동을 참고해 스킬 후보를 고릅니다. 호스트는 최대 3개의 후보 지침을 요청에 넣고, 모델은 프로젝트와 실제 결과를 보며 관련성을 다시 판단합니다. 규칙에 따른 후보 선정이므로 늘 가장 적합한 조합이 정해지는 것은 아니며, 작업이 바뀌면 다시 고를 수 있습니다.
+이처럼 목적과 증상을 설명하면 Ned가 현재 요청, 최근 사용자 문맥, 프로젝트 스택과 관련 도구 활동을 참고해 스킬 후보를 고릅니다. 호스트는 최대 2개의 후보 지침을 요청에 넣고, 모델은 프로젝트와 실제 결과를 보며 관련성을 다시 판단합니다. 규칙에 따른 후보 선정이므로 늘 가장 적합한 조합이 정해지는 것은 아니며, 작업이 바뀌면 다시 고를 수 있습니다.
 
-50개는 50개의 AI 모델이나 동시에 실행되는 에이전트를 뜻하지 않습니다. 실무 핵심 위주로 정리한 작업 지침 문서 모음입니다. 별도의 분류 모델을 호출하거나 매번 모든 스킬을 읽지는 않습니다. 문맥 공간이 부족하면 본문을 더 넣는 대신 필요한 문서를 도구로 나눠 읽습니다. 방법론은 기본적으로 **Aegis**를 사용하며, 프로젝트에 `conductor/index.md` 또는 `conductor/tracks.md`가 초기화된 경우 Aegis 대신 **Conductor**를 기본 방법론으로 적용합니다. **EGM(`egm-*`)**은 사용자가 명시적으로 호출한 경우에만 사용합니다.
+53개는 53개의 AI 모델이나 동시에 실행되는 에이전트를 뜻하지 않습니다. 실무 핵심 위주로 정리한 작업 지침 문서 모음입니다. 별도의 분류 모델을 호출하거나 매번 모든 스킬을 읽지는 않습니다. 문맥 공간이 부족하면 본문을 더 넣는 대신 필요한 문서를 도구로 나눠 읽습니다. 방법론은 기본적으로 **Aegis**를 사용하며, 프로젝트에 `conductor/index.md` 또는 `conductor/tracks.md`가 초기화된 경우 Aegis 대신 **Conductor**를 기본 방법론으로 적용합니다. **EGM(`egm-*`)**은 사용자가 명시적으로 호출한 경우에만 사용합니다.
 
 ### 특정 관점이 필요하면 이름을 지정합니다
 
@@ -408,19 +408,19 @@ MSBuild는 프로젝트의 빌드 이벤트 등 코드를 실행할 수 있으�
 | 고민 | 먼저 떠올릴 스킬 | 구분 방법 |
 | --- | --- | --- |
 | 요구사항과 작업 순서를 구조화하고 싶음 | `spec-driven-dev`, `writing-plans` | `spec-driven-dev`는 `specs/<feature>/` 명세·계획·작업 체크리스트 관리, `writing-plans`는 단계별 검증 계획 수립에 초점을 둡니다. |
-| 오류 원인이 모호함 | `diagnosing-bugs` | 정확한 증상 재현과 가설별 관찰로 최소 수정과 회귀 근거를 만듭니다. |
-| 테스트를 먼저 작성하고 싶음 | `test-driven-development` | 실패하는 테스트를 먼저 확인하고 최소 구현 후 정리합니다. |
+| 오류 원인이 모호함 | `diagnosing-bugs`, `primary-source-investigation` | `diagnosing-bugs`는 정확한 증상 재현과 가설별 관찰, `primary-source-investigation`은 주석 재해석 없이 원전 `파일:줄` 개봉과 UI→서버 경로 추적에 초점을 둡니다. |
+| 회귀 게이트·테스트 기대치를 검증하고 싶음 | `spec-grounded-verification`, `test-driven-development` | `spec-grounded-verification`은 스펙·원전 기반 기대치 독립 유도와 실경로 재판독, `test-driven-development`는 실패 테스트 선작성 절차에 초점을 둡니다. |
 | 요구사항 누락과 코드 품질을 리뷰함 | `code-review` | 요청 충족과 코드·안전·검증 품질을 나누어 검토합니다. |
 | 보안에 영향을 주는 변경임 | `differential-review` | 인증·권한·입력 경계 등 보안 회귀를 중심으로 봅니다. |
 | 처음 보는 코드 구조를 익힘 | `codebase-onboarding` | 개발자가 저장소를 이해하도록 진입점·흐름·규칙을 설명합니다. |
-| 기존 코드의 작성 관례를 유지함 | `inherit-legacy-style` | 이름·형식·오류 처리 등 기존 관례를 조사합니다. |
+| 기존 코드의 작성 관례를 유지함 | `inherit-legacy-style`, `cpp-systems-invariants` | 이름·형식·오류 처리·락 내 I/O 금지·X-macro 테이블 등 기존 관례를 조사합니다. |
 | 낡은 구조를 점진적으로 바꿈 | `legacy-modernizer` | 기존 동작을 보존하며 이행·복구를 계획합니다. |
 
 <a id="skill-catalog"></a>
 
-## 7. 기본 스킬 50종 상세 사전
+## 7. 기본 스킬 53종 상세 사전
 
-아래 목록은 Ned의 핵심 기본 스킬과 활용 예시를 정리했습니다. 최신 기본 스킬 50종의 정확한 전체 목록은 [기본 스킬 50종 안내](bundled-skills.md)와 [manifest](../vendor/skills/manifest.json)를 기준으로 합니다. 호출할 때는 각 영문 ID를 사용합니다. 각 항목의 요청 예시는 대화에 그대로 옮겨 자신의 대상과 조건으로 바꾸어 사용할 수 있습니다. “확인할 결과”는 답변을 읽을 때 살펴볼 항목입니다. 특정 프로그램·프레임워크·SDK가 필요한 경우에는 미리 반입된 프로젝트와 환경이 있어야 합니다.
+아래 목록은 Ned의 핵심 기본 스킬과 활용 예시를 정리했습니다. 최신 기본 스킬 53종의 정확한 전체 목록은 [기본 스킬 53종 안내](bundled-skills.md)와 [manifest](../vendor/skills/manifest.json)를 기준으로 합니다. 호출할 때는 각 영문 ID를 사용합니다. 각 항목의 요청 예시는 대화에 그대로 옮겨 자신의 대상과 조건으로 바꾸어 사용할 수 있습니다. “확인할 결과”는 답변을 읽을 때 살펴볼 항목입니다. 특정 프로그램·프레임워크·SDK가 필요한 경우에는 미리 반입된 프로젝트와 환경이 있어야 합니다.
 
 필요한 항목만 먼저 읽어도 됩니다.
 
@@ -428,8 +428,8 @@ MSBuild는 프로젝트의 빌드 이벤트 등 코드를 실행할 수 있으�
 | --- | --- |
 | 코드를 처음 이해하기 | [20. 기존 코드 파악](#skill-codebase-onboarding), [12. 개발 문서](#skill-developer-documents) |
 | 큰 작업의 명세·계획 세우기 | [49. 명세 우선 개발](#skill-spec-driven-dev), [03. 구현 계획](#skill-writing-plans), [34. 모듈·인터페이스 설계](#skill-codebase-design) |
-| C++ 수정·포팅 | [17. C++ 구현·성능](#skill-cpp-pro), [18. C++ 테스트](#skill-cpp-testing), [19. 레거시 개선](#skill-legacy-modernizer), [31. 기존 코드 관례 유지](#skill-inherit-legacy-style) |
-| 오류 조사·TDD | [35. 재현 중심 디버깅](#skill-diagnosing-bugs), [04. 테스트 주도 개발](#skill-test-driven-development) |
+| C++ 수정·포팅·불변식 | [53. C++ 시스템 불변식](#skill-cpp-systems-invariants), [17. C++ 구현·성능](#skill-cpp-pro), [18. C++ 테스트](#skill-cpp-testing), [19. 레거시 개선](#skill-legacy-modernizer), [31. 기존 코드 관례 유지](#skill-inherit-legacy-style) |
+| 오류 조사·원전 확인·회귀 게이트 | [52. 원전 기반 의미론 조사](#skill-primary-source-investigation), [51. 스펙 기반 독립 검증](#skill-spec-grounded-verification), [35. 재현 중심 디버깅](#skill-diagnosing-bugs), [04. 테스트 주도 개발](#skill-test-driven-development) |
 | 변경 검토·완료 확인 | [32. 변경 영향](#skill-change-impact), [36. 코드 리뷰](#skill-code-review), [25. 보안 변경 리뷰](#skill-differential-review), [05. 완료 전 검증](#skill-verification-before-completion) |
 | 웹·React UI 설계·개선 | [09. 프런트엔드 설계](#skill-frontend-design), [13. 접근성](#skill-ui-accessibility), [14. React 품질](#skill-react-best-practices), [38. UI 완성도](#skill-unslop), [39. Astryx UI](#skill-astryx) |
 | 데이터 분석·로컬 데이터 앱 | [27. 탐색](#skill-explore-data), [28. 결과 검증](#skill-validate-data), [29. 시각화](#skill-data-visualization), [30. 통계](#skill-statistical-analysis), [48. 로컬 데이터 앱](#skill-data-app-builder) |
@@ -919,6 +919,36 @@ EGM은 설계·검토 워크플로입니다. 제품 코드 구현은 별도 지�
 - **요청 예시:** “현재 호스트·ACP·OpenViking 연결 구조를 `.drawio`와 Mermaid PNG 파일로 그려 주세요.”
 - **확인할 결과:** 프로젝트 내부에 생성된 `.drawio`/`.svg`/`.png` 파일, 노드·화살표 정합성과 실제 코드 근거입니다.
 
+<a id="skill-spec-grounded-verification"></a>
+
+### 51. 스펙 기반 독립 검증 — `spec-grounded-verification`
+
+회귀 게이트와 테스트 기대치를 자기 구현 출력이 아니라 스펙·원전·독립 계산에서 유도하도록 안내합니다. 순수 함수 단위 테스트만으로 wiring 완료를 주장하지 않고, 실제 인스턴스 상태 재판독·케이스별 개별 단언·실험 전제와 집계 숫자 대조를 요구합니다.
+
+- **잘 맞는 상황:** 회귀 테스트 게이트, UTF-8/프로토콜 경계 테스트, REST 거부 경로 검증, 보고서 완료 전 최종 검증을 작성하거나 검토할 때입니다.
+- **요청 예시:** “`spec-grounded-verification` 기준으로 이 회귀 게이트의 기대치가 스펙에서 독립 유도됐는지, wiring 재판독과 케이스별 개별 단언이 빠지지 않았는지 점검해 주세요.”
+- **확인할 결과:** 스펙·원전 기준의 기대치 유도 근거, 인스턴스 실값 재판독 여부, 단일 bool 집계 제거 여부, 실험 조건 전제 명시와 요약 집계 일치입니다.
+
+<a id="skill-primary-source-investigation"></a>
+
+### 52. 원전 기반 의미론 조사 — `primary-source-investigation`
+
+초기값, 모드 전이, 바이트 절단, 거부 규칙 같은 의미론을 주석 재해석으로 추측하지 않고 테스터·구현·ICD/CSV 원전의 `파일:줄`을 직접 열어 확정하도록 안내합니다. 리뷰 중 문서 수정만 권고하기 전에 UI→서버 실행 경로와 실제 빌드·`--selftest` 결과를 추적합니다.
+
+- **잘 맞는 상황:** 모드 초기값·절단 규칙·프로토콜 거부 사유를 확정하거나, 코드 리뷰·결함 분석 보고서를 작성할 때입니다.
+- **요청 예시:** “`primary-source-investigation` 기준으로 `g_ucMode` 초기값과 서버 검증 거부 경로를 원전 `파일:줄` 근거와 함께 확인해 주세요.”
+- **확인할 결과:** 원전 `파일:줄` 인용, UI→서버 실행 경로 추적 결과, 직접 실행한 빌드·`--selftest` 결과와 미실행 항목 구분입니다.
+
+<a id="skill-cpp-systems-invariants"></a>
+
+### 53. C++ 시스템 불변식 — `cpp-systems-invariants`
+
+C/C++ 멀티스레드·시스템 모듈을 새로 작성하거나 수정할 때 락(`lock_guard`/`unique_lock`) 보유 중 블로킹 I/O(`printf`/`fprintf`/`std::cout`) 금지, 기존 X-macro·테이블 관례 계승, UTF-8 경계 판별(`cut` 뒤 첫 바이트 연속 여부), `--selftest` 실경로 검증을 유지하도록 안내합니다.
+
+- **잘 맞는 상황:** C/C++ 스레드 루프, 채널/토픽 테이블, UTF-8 문자열 절단, `--selftest` 게이트를 새로 작성하거나 수정할 때입니다.
+- **요청 예시:** “`cpp-systems-invariants` 기준으로 신규 워커 스레드의 락 범위와 X-macro 채널 테이블 관례를 기존 모듈과 맞춰 구현해 주세요.”
+- **확인할 결과:** 락 밖으로 분리된 로깅/I/O, 기존 X-macro/테이블 관례 일관성, UTF-8 경계 테스트 4종, `code_audit(categories=["invariants"])` 통과 여부입니다.
+
 <a id="workflows"></a>
 
 ## 8. 업무별로 연결해서 사용하는 예
@@ -1066,7 +1096,7 @@ LLM 연결, OpenViking 실행, 임베딩 설정과 해당 문서 색인은 각�
 
 ## 관련 안내와 설명의 기준
 
-이 문서의 기본 스킬 50종 기준은 [기본 스킬 manifest](../vendor/skills/manifest.json)와 개별 지침을 기준으로 작성했습니다. 실제 분석·조회·실행 범위는 [호스트 도구 정의](../distribution/host-tools.ts), [개발 MCP 연결](../src/main/mcp-extensions.ts), [데스크톱 안내](agent-desktop.md), [스킬 자동 적용 안내](bundled-skills.md)를 대조했습니다. 원본 프로젝트의 기능 전체와 Ned에서 검토해 노출한 기능은 다를 수 있습니다.
+이 문서의 기본 스킬 53종 기준은 [기본 스킬 manifest](../vendor/skills/manifest.json)와 개별 지침을 기준으로 작성했습니다. 실제 분석·조회·실행 범위는 [호스트 도구 정의](../distribution/host-tools.ts), [개발 MCP 연결](../src/main/mcp-extensions.ts), [데스크톱 안내](agent-desktop.md), [스킬 자동 적용 안내](bundled-skills.md)를 대조했습니다. 원본 프로젝트의 기능 전체와 Ned에서 검토해 노출한 기능은 다를 수 있습니다.
 
 이어 읽을 문서는 다음과 같습니다.
 
@@ -1075,7 +1105,7 @@ LLM 연결, OpenViking 실행, 임베딩 설정과 해당 문서 색인은 각�
 - [Zed 비교 요약](ned-vs-zed.md): 구성과 운영 차이를 표로 정리했습니다.
 - [설치와 첫 실행](offline-setup.md), [설정 변경·복구](configuration-recovery.md), [모델·thinking 설정](model-controls.md)
 - [권한 모드](approval-modes.md), [지식 저장·자동 기억 안내](knowledge-notes.md), [Windows 진단](windows-diagnostics.md)
-- [0.6.0 변경 사항](changes-0.6.0.md), [CLI · Zed · Orca 안내](cli-guide.md), [0.6.0 검증 기록](validation-0.6.0.md), [라이선스 정책](license-policy.md)
+- [0.6.1 변경 사항](changes-0.6.1.md), [CLI · Zed · Orca 안내](cli-guide.md), [0.6.1 검증 기록](validation-0.6.1.md), [라이선스 정책](license-policy.md)
 
 현재 배포본에서 Windows Server 설치·로딩과 사용자 PC의 실제 GUI·사내 LLM 모델·SDK·외부 통신 차단 검증은 구분해 관리합니다. 특정 기능의 일반적인 사용 방법을 이 문서에서 설명했다고 모든 사용자 환경의 검증이 끝난 것은 아닙니다. 배포·지원 담당자는 버전별 검증 기록을 함께 확인해 주세요.
 

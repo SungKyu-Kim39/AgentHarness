@@ -261,12 +261,153 @@ def _audit_python_ast(rel: str, text: str, categories: set):
     return findings
 
 
+LOCK_ACQUIRE_RE = re.compile(
+    r'\b(?:std::)?(?:lock_guard|unique_lock|scoped_lock)\b|\b(?:EnterCriticalSection|pthread_mutex_lock)\s*\('
+)
+LOCK_RELEASE_RE = re.compile(
+    r'\.unlock\s*\(|\b(?:LeaveCriticalSection|pthread_mutex_unlock)\s*\('
+)
+BLOCKING_IO_RE = re.compile(
+    r'\b(?:printf|fprintf|vprintf|vfprintf|puts|fputs|fflush)\s*\(|\bstd::(?:cout|cerr|clog)\b'
+)
+GATE_PATH_RE = re.compile(r'(?:^|/)(?:test|tests|spec|specs|gate|gates|selftest|verify)[^/]*\.(?:c|cc|cpp|cxx|h|hpp|ts|tsx|js|mjs|py)$|(?:test|gate|selftest|spec)\.(?:c|cc|cpp|cxx|h|hpp|ts|tsx|js|mjs|py)$', re.IGNORECASE)
+AGGREGATE_BOOL_RE = re.compile(r'\b(?:b[A-Z][A-Za-z0-9_]*|ok|all_?ok|all_?pass(?:ed)?|passed|refused_?all)\s*(?:&&=|&=|\|\|=|\|=)')
+
+
+def _audit_cpp_lock_io(rel: str, lines: list):
+    findings = []
+    brace_depth = 0
+    lock_depths = []
+    for idx, raw_line in enumerate(lines, start=1):
+        # Strip // line comments before brace/pattern scanning
+        line = raw_line.split('//', 1)[0]
+        opens = line.count('{')
+        closes = line.count('}')
+        if lock_depths and LOCK_RELEASE_RE.search(line):
+            lock_depths.pop()
+        if lock_depths and BLOCKING_IO_RE.search(line) and not LOCK_ACQUIRE_RE.search(line):
+            findings.append({
+                'rule': 'CPP-LOCK-IO',
+                'severity': 'medium',
+                'category': 'invariants',
+                'path': rel,
+                'line': idx,
+                'message': 'Blocking console/file I/O (printf/cout) detected while holding a mutex lock scope; move logging outside the lock to prevent stall/drift.',
+            })
+        if LOCK_ACQUIRE_RE.search(line):
+            lock_depths.append(brace_depth)
+        brace_depth = max(0, brace_depth + opens - closes)
+        while lock_depths and brace_depth < lock_depths[-1]:
+            lock_depths.pop()
+    return findings
+
+
+def _audit_invariants(rel: str, lang: str, text: str, lines: list, custom_rules: list, sg_root_cls):
+    findings = []
+    if '\ufffd' in text:
+        for idx, line in enumerate(lines, start=1):
+            if '\ufffd' in line:
+                findings.append({
+                    'rule': 'TEXT-REPLACEMENT-CHAR',
+                    'severity': 'high',
+                    'category': 'invariants',
+                    'path': rel,
+                    'line': idx,
+                    'message': 'UTF-8 replacement character (U+FFFD) detected; check for broken Korean/multibyte encoding.',
+                })
+                break
+
+    if lang in ('c', 'cpp'):
+        findings.extend(_audit_cpp_lock_io(rel, lines))
+
+    if GATE_PATH_RE.search(rel):
+        for idx, line in enumerate(lines, start=1):
+            if AGGREGATE_BOOL_RE.search(line):
+                findings.append({
+                    'rule': 'GATE-AGGREGATE-BOOL',
+                    'severity': 'medium',
+                    'category': 'invariants',
+                    'path': rel,
+                    'line': idx,
+                    'message': 'Aggregated boolean flag (&=/&&=) in test/gate hides which individual case failed; assert each case separately with distinct failure output.',
+                })
+
+    for rule in custom_rules:
+        rule_langs = rule.get('languages')
+        if rule_langs and lang not in rule_langs:
+            continue
+        rule_paths = rule.get('paths')
+        if rule_paths and not any(re.search(p, rel) for p in rule_paths):
+            continue
+        rule_id = str(rule.get('id') or 'CUSTOM-INVARIANT')
+        severity = str(rule.get('severity') or 'medium')
+        message = str(rule.get('message') or f'Project invariant violated: {rule_id}')
+        regex_str = rule.get('regex')
+        ast_pattern = rule.get('pattern')
+        if regex_str:
+            try:
+                compiled = re.compile(regex_str)
+            except re.error:
+                continue
+            for idx, line in enumerate(lines, start=1):
+                if compiled.search(line):
+                    findings.append({
+                        'rule': rule_id,
+                        'severity': severity,
+                        'category': 'invariants',
+                        'path': rel,
+                        'line': idx,
+                        'message': message,
+                    })
+        elif ast_pattern:
+            if sg_root_cls is not None:
+                try:
+                    nodes = sg_root_cls(text, lang).root().find_all(pattern=ast_pattern)
+                except Exception:
+                    nodes = []
+                for node in nodes[:50]:
+                    r = node.range()
+                    findings.append({
+                        'rule': rule_id,
+                        'severity': severity,
+                        'category': 'invariants',
+                        'path': rel,
+                        'line': r.start.line + 1,
+                        'message': message,
+                    })
+            else:
+                try:
+                    compiled = _pattern_to_regex(ast_pattern)
+                except re.error:
+                    continue
+                for m in list(compiled.finditer(text))[:50]:
+                    line_no = text.count('\n', 0, m.start()) + 1
+                    findings.append({
+                        'rule': rule_id,
+                        'severity': severity,
+                        'category': 'invariants',
+                        'path': rel,
+                        'line': line_no,
+                        'message': message,
+                    })
+    return findings
+
+
 def _run_code_audit(source_root: Path, config: dict):
-    categories = set(config.get('categories') or ['security', 'secrets', 'quality'])
+    categories = set(config.get('categories') or ['security', 'secrets', 'quality', 'invariants'])
     requested_paths = config.get('paths') or []
+    custom_invariants = config.get('customInvariants') or []
     findings = []
     scanned_files = 0
     seen_keys = set()
+
+    sg_root_cls = None
+    if 'invariants' in categories and any(r.get('pattern') for r in custom_invariants):
+        try:
+            from ast_grep_py import SgRoot  # type: ignore
+            sg_root_cls = SgRoot
+        except Exception:
+            sg_root_cls = None
 
     def add_finding(item):
         key = (item['rule'], item['path'], item['line'])
@@ -304,6 +445,10 @@ def _run_code_audit(source_root: Path, config: dict):
                         continue
                     if regex.search(line):
                         add_finding({'rule': rule_id, 'severity': severity, 'category': 'security', 'path': rel, 'line': idx, 'message': msg})
+
+        if 'invariants' in categories:
+            for item in _audit_invariants(rel, lang, text, lines, custom_invariants, sg_root_cls):
+                add_finding(item)
 
         if lang == 'python':
             for item in _audit_python_ast(rel, text, categories):
@@ -349,6 +494,7 @@ def _run_code_audit(source_root: Path, config: dict):
         'status': 'ok',
         'scannedFiles': scanned_files,
         'banditUsed': bandit_used,
+        'customInvariantCount': len(custom_invariants),
         'summary': summary,
         'totalFindings': len(findings),
         'findings': findings[:200],

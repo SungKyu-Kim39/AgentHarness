@@ -355,7 +355,7 @@ test('ApiTools runs local OpenAPI mock server, verifies schema contracts, and ga
 test('skill-routing automatically selects 0.4.0 skills and conditionally gates specialized 0.4.0 tools', async () => {
   const skills = new OfflineSkills(path.resolve('vendor/skills'));
   await skills.load();
-  assert.equal(skills.catalog().length, 50);
+  assert.equal(skills.catalog().length, 53);
 
   const pypiCtx = await automaticSkillContext(skills, [{ role: 'user', content: '사내 PyPI로 numpy 설치하고 패키지 API 문서 확인해줘' }]);
   assert.match(pypiCtx ?? '', /python-intranet-venv/);

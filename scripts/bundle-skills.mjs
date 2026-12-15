@@ -63,6 +63,9 @@ const definitions = [
   ['data-app-builder','local','skills/data-app-builder','대화형 데이터 앱 구축·프리뷰','marimo·Streamlit·Uvicorn 로컬 데이터 앱을 작성하고 루프백 프리뷰와 브라우저 점검으로 자가 검증'],
   ['spec-driven-dev','local','skills/spec-driven-dev','명세 주도 개발(SDD)','specs/<feature>/ 아래 spec.md·plan.md·tasks.md를 체계적으로 관리하고 완료 전 정합성 검증'],
   ['architecture-diagramming','local','skills/architecture-diagramming','오프라인 다이어그램 및 .drawio 설계도','실제 코드 근거로 편집 가능한 .drawio XML 설계도와 오프라인 Mermaid SVG/PNG 이미지 생성'],
+  ['spec-grounded-verification','local','skills/spec-grounded-verification','스펙 기반 독립 검증','회귀 게이트·테스트 기대치 독립 유도, 실경로(wiring) 재판독, 케이스별 단언 및 조건부 전제·집계 대조'],
+  ['primary-source-investigation','local','skills/primary-source-investigation','원전 실측 조사','의미론 결정 및 코드 리뷰 시 주석 재해석 금지, 테스터·구현·ICD·CSV 파일:줄 개봉 및 실행 경로 추적'],
+  ['cpp-systems-invariants','local','skills/cpp-systems-invariants','C/C++ 시스템 불변식·관례','C/C++ 락 보유 중 I/O 금지, 기존 X-macro·테이블 관례 계승, UTF-8 경계 및 --selftest 실경로 게이트 규범'],
 ];
 async function tree(root) {
   const files = [];

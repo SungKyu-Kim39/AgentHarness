@@ -1,12 +1,12 @@
 # Ned 설치와 첫 실행
 
-이 안내는 0.6.0 기준입니다. 핵심 기본 스킬 50개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid), 대화형 CLI·ACP 런처(`bin\ned.exe`) 등 관련 런타임을 단일 설치 EXE에 함께 포함하므로 사용자 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 0.6.0부터 내장 Zed 편집기를 제거해 순수 로컬 AI 하네스로 동작하며, 개인 순정 Zed와 충돌 없이 함께 사용할 수 있습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다.
+이 안내는 0.6.1 기준입니다. 핵심 기본 스킬 53개와 OpenViking 0.5.7, REA/Ghidra 12.2, Workspace Tools(AST·Bandit·Mermaid), 대화형 CLI·ACP 런처(`bin\ned.exe`) 등 관련 런타임을 단일 설치 EXE에 함께 포함하므로 사용자 PC에서 외부 인터넷 설치나 Git clone을 할 필요가 없습니다. 0.6.0부터 내장 Zed 편집기를 제거해 순수 로컬 AI 하네스로 동작하며, 개인 순정 Zed와 충돌 없이 함께 사용할 수 있습니다. 사내 PyPI 미러가 라우팅된 환경에서는 프로젝트 전용 `.venv` 패키지 설치를 선택적으로 사용할 수 있습니다.
 
-지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.6.0.md)을 참고하세요.
+지원 대상은 Windows 10 1903 이상·Windows 11 22H2 이상 x64입니다. 검증 범위는 [검증 기록](validation-0.6.1.md)을 참고하세요.
 
 ## 설치하고 설정하기
 
-1. 전달받은 설치 파일(`Ned-0.6.0-win-x64.exe` 등 해당 버전 EXE)과 설정 파일(`agent-config.json`)을 같은 폴더에 둡니다.
+1. 전달받은 설치 파일(`Ned-0.6.1-win-x64.exe` 등 해당 버전 EXE)과 설정 파일(`agent-config.json`)을 같은 폴더에 둡니다.
 2. 실행 중인 기존 Ned(`ned host stop`, 트레이 메뉴 종료, 이전 버전의 내장 Zed 포함)를 모두 종료한 뒤 설치 EXE를 실행합니다. 기본 위치는 `%LOCALAPPDATA%\Programs\Ned`이며, `D:\Programs\Ned` 같은 전용 폴더를 선택할 수 있습니다. 폴더와 상위 경로는 설치기가 자동으로 만듭니다. 일반 사용자 설치로 관리자 권한을 요구하지 않습니다.
 3. 최초 설정을 확인·편집합니다. EXE 옆에 둔 `agent-config.json`이 있으면 설치기가 `%APPDATA%\Ned\config-import.json`으로 복사합니다. **설치 후 편집할 파일은 이 준비 사본입니다.** 전달받은 원본 JSON을 나중에 바꿔도 이미 복사한 내용은 갱신되지 않습니다. 설치 전에 원본 `agent-config.json`에 사내 LLM 모델 정보를 이미 채워 두었다면 바로 다음 단계로 진행하면 됩니다. 원본 파일이 없으면 기본 예제를 준비합니다.
 4. 바탕화면이나 시작 메뉴에서 Ned를 실행합니다. 설정을 검증하고 암호화한 뒤 시스템 트레이에 상주하며 상태 관제 바(HUD)를 표시합니다. 이후 새 터미널에서 `ned` / `ned run`을 실행하거나, 개인 순정 Zed(`settings.json`에 `"agent_servers": { "Ned": { "command": "ned", "args": ["acp"] } }`) 또는 Orca(`opencode` · 명령 `ned`)에서 Ned를 연결해 작업을 시작합니다.
@@ -47,7 +47,7 @@ AI가 접근하는 프로젝트 범위는 CLI 실행 폴더(`cwd`) 또는 외부
 - **CLI/ACP 자동 기동**: 터미널이나 순정 Zed·Orca가 `ned` / `ned acp`를 실행하면 `Ned.exe --ned-background`가 자동 기동되며, 모든 클라이언트 연결이 닫히고 30초 유예 후 OpenCode·OpenViking과 함께 자동 종료됩니다.
 - 개인 순정 Zed와 충돌 없이 동시 실행할 수 있으며, 트레이 메뉴의 **Zed 외부 에이전트(ACP) 설정 복사**로 순정 Zed `settings.json` 스니펫을 바로 복사할 수 있습니다.
 
-기본 스킬 50종은 Ned가 설치 파일에서 직접 읽습니다. OpenViking은 백그라운드에서 시작하며 프로젝트 지식을 색인하고 검색합니다. 사용자 스킬은 `%APPDATA%\Ned\skills\<스킬-ID>\SKILL.md`(모든 프로젝트 공통) 또는 프로젝트 폴더 안 `.ned\skills\<스킬-ID>\SKILL.md`(해당 프로젝트 전용)에 저장하며 Ned를 재시작하지 않아도 바로 반영됩니다.
+기본 스킬 53종은 Ned가 설치 파일에서 직접 읽습니다. OpenViking은 백그라운드에서 시작하며 프로젝트 지식을 색인하고 검색합니다. 사용자 스킬은 `%APPDATA%\Ned\skills\<스킬-ID>\SKILL.md`(모든 프로젝트 공통) 또는 프로젝트 폴더 안 `.ned\skills\<스킬-ID>\SKILL.md`(해당 프로젝트 전용)에 저장하며 Ned를 재시작하지 않아도 바로 반영됩니다.
 
 설치 시 `$INSTDIR\bin\ned.exe`가 사용자 `PATH`에 자동 등록되므로, 최초 설정을 마친 뒤 새 터미널에서 `ned` 또는 `ned run`을 바로 실행할 수 있습니다. [글로벌 스킬 등록 예시](extension-guide.md#사용자-글로벌-스킬-등록)
 
@@ -55,11 +55,11 @@ AI가 접근하는 프로젝트 범위는 CLI 실행 폴더(`cwd`) 또는 외부
 
 ## 스킬·터미널·설계 검토
 
-기본 스킬은 Astryx, EGM 7종(명시적 호출 전용), 핵심 개발·데이터·다이어그램 스킬을 포함한 50종입니다. UI를 새로 만드는 경우에는 [Astryx 오프라인 시작 프로젝트](astryx.md)를 사용할 수 있습니다.
+기본 스킬은 Astryx, EGM 7종(명시적 호출 전용), 검증·원전 조사·C++ 불변식과 핵심 개발·데이터·다이어그램 스킬을 포함한 53종입니다. UI를 새로 만드는 경우에는 [Astryx 오프라인 시작 프로젝트](astryx.md)를 사용할 수 있습니다.
 
 Ned Agent에 프로젝트의 명령을 실행하도록 요청하면 승인 설정에 따라 `cmd` 또는 `powershell`로 실행하며, 출력과 종료 코드를 반환하고 실행 중 중지할 수 있습니다. [권한 안내](approval-modes.md#ned-agent의-터미널-명령)
 
 EGM 설계·검토는 Ned Agent에 `egm-draft`, `egm-review` 등 필요한 워크플로를 명시적으로 요청합니다.
-[CLI · Zed · Orca 안내](cli-guide.md), [사용자 스킬·MCP 등록](extension-guide.md), [EGM 안내](egm.md), [전체 50종 안내](bundled-skills.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md), [버전 변경 사항](changes-0.6.0.md)을 제공합니다.
+[CLI · Zed · Orca 안내](cli-guide.md), [사용자 스킬·MCP 등록](extension-guide.md), [EGM 안내](egm.md), [전체 53종 안내](bundled-skills.md), [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md), [버전 변경 사항](changes-0.6.1.md)을 제공합니다.
 
 [프로젝트·개인 공통 지식](knowledge-notes.md) · [권한 설정](approval-modes.md)

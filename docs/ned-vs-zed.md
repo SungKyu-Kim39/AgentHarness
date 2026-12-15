@@ -1,8 +1,8 @@
 # Ned와 Zed는 어떻게 다른가
 
-**Ned 0.6.0**은 내장 Zed 편집기를 제거한 **순수 로컬 AI 하네스(트레이 호스트 + 네이티브 CLI + ACP 서버)**입니다. 코드 편집은 사용자가 직접 설치한 개인 순정 Zed, Orca, VS Code 또는 터미널이 담당하고, Ned는 그 뒤에서 전용 OpenCode 엔진, 사내 모델 설정(역할별 멀티모델 라우팅 포함), 자연어 요청에 맞는 자동 스킬·도구 연결, 개발 도구와 Workspace Tools, 핵심 기본 스킬 50개, OpenViking 개인화 지식 저장소를 하나로 묶어 제공합니다. 순정 Zed의 `settings.json`에 `"agent_servers": { "Ned": { "command": "ned", "args": ["acp"] } }`를 추가하면 바로 연결해 사용할 수 있습니다.
+**Ned 0.6.1**은 내장 Zed 편집기를 제거한 **순수 로컬 AI 하네스(트레이 호스트 + 네이티브 CLI + ACP 서버)**입니다. 코드 편집은 사용자가 직접 설치한 개인 순정 Zed, Orca, VS Code 또는 터미널이 담당하고, Ned는 그 뒤에서 전용 OpenCode 엔진, 사내 모델 설정(역할별 멀티모델 라우팅 포함), 자연어 요청과 프로젝트 스택에 맞는 자동 스킬·도구 연결, 독립 반증 검증자(`verifier`), 프로젝트 규약/불변식 검사, 개발 도구와 Workspace Tools, 핵심 기본 스킬 53개, OpenViking 개인화 지식 저장소를 하나로 묶어 제공합니다. 순정 Zed의 `settings.json`에 `"agent_servers": { "Ned": { "command": "ned", "args": ["acp"] } }`를 추가하면 바로 연결해 사용할 수 있습니다.
 
-자연어 요청이 어떤 스킬과 도구로 자동 연결되는지 링크 없는 독립 문서로 보려면 [자연어 자동 도구 연결 소개·안내·상세 가이드](ned-auto-routing-guide.md)를, 터미널·순정 Zed·Orca 연동은 [CLI · Zed · Orca 연결 안내](cli-guide.md)를, Aegis·Conductor·Serena·Graphify·REA·OpenViking·agent-desktop과 스킬 50개의 요청 예시를 보려면 [Ned 상세 사용 안내서](ned-user-guide.md)를 참고하세요. 이 글에서는 구성과 운영의 차이를 요약합니다.
+자연어 요청이 어떤 스킬과 도구로 자동 연결되는지 링크 없는 독립 문서로 보려면 [자연어 자동 도구 연결 소개·안내·상세 가이드](ned-auto-routing-guide.md)를, 터미널·순정 Zed·Orca 연동은 [CLI · Zed · Orca 연결 안내](cli-guide.md)를, Aegis·Conductor·Serena·Graphify·REA·OpenViking·agent-desktop과 스킬 53개의 요청 예시를 보려면 [Ned 상세 사용 안내서](ned-user-guide.md)를 참고하세요. 이 글에서는 구성과 운영의 차이를 요약합니다.
 
 ## 여러 사용자에게 같은 환경을 배포하려면
 
@@ -12,16 +12,16 @@ Ned는 배포 담당자가 에이전트·도구·런타임을 미리 준비합�
 
 Zed 자체도 AI 기능과 외부 에이전트 연결을 지원합니다. 비교할 때는 기능의 존재뿐 아니라 기본 배포 구성과 도구를 연결·관리하는 주체를 함께 살펴봐야 합니다.
 
-| 항목 | 순정 Zed만 직접 구성할 때 | 순정 Zed / 터미널 + Ned 0.6.0 로컬 AI 하네스 |
+| 항목 | 순정 Zed만 직접 구성할 때 | 순정 Zed / 터미널 + Ned 0.6.1 로컬 AI 하네스 |
 | --- | --- | --- |
-| 코드 편집 | 개인 순정 Zed에서 탐색·편집·저장 | 개인 순정 Zed·선호 IDE를 그대로 사용 (AI는 부분 편집 `patch_file` 우선, 수정 전 Shadow Git 자동 체크포인트, `.ned/hooks.json` Post-Edit 검증 훅, Zed ACP 미저장 버퍼 보호 지원) |
+| 코드 편집 | 개인 순정 Zed에서 탐색·편집·저장 | 개인 순정 Zed·선호 IDE를 그대로 사용 (AI는 부분 편집 `patch_file` 우선, 수정 전 Shadow Git 자동 체크포인트, UTF-8/CP949 인코딩 보호, `.ned/hooks.json` Post-Edit 검증 훅·불변식 점검, Zed ACP 미저장 버퍼 보호 지원) |
 | 에이전트·CLI | Zed 자체 AI 또는 사용자가 연결한 에이전트 | Ned 전용 OpenCode 2.4.4, 네이티브 CLI(`ned` / `ned run`), 외부 ACP 서버(`ned acp` — 순정 Zed·Orca 호환) |
-| 모델 설정 | 연결 방식에 맞춰 개별 설정 | 중앙 JSON에서 여러 LLM·단일 임베딩·선택 VLM·요약(`compaction.model`)·서브에이전트 역할(`subagents.roles`) 모델 분리 설정 |
+| 모델 설정 | 연결 방식에 맞춰 개별 설정 | 중앙 JSON에서 여러 LLM·단일 임베딩·선택 VLM·요약(`compaction.model`)·서브에이전트 역할(`subagents.roles`, `verifier` 포함) 모델 분리 설정 |
 | 도구 준비 | 필요한 도구·런타임 선정과 설치 | 검토한 런타임과 Workspace Tools를 단일 설치본에 포함 |
-| 자연어 도구·스킬 연결 | 사용자가 매번 프롬프트·도구 직접 지정 | 요청 의도·최근 문맥으로 핵심 기본 스킬 50개(+글로벌·`.ned/skills`)와 전문 도구를 자동 연결 |
-| 하위 작업 | 선택한 하네스와 도구에 따름 | Ned의 조사·지정 파일 구현(`git worktree` 격리 포함)·EGM Goldfish 하위 Agent |
-| 작업 지침 | 개인이나 조직이 준비 | 기본 스킬 50개와 Aegis·Conductor 어댑터(기본 Aegis, `conductor/` 초기화 시 Conductor 우선, EGM 명시 호출 전용), Spec-Driven 워크플로 |
-| 코드·자료 분석 | 선택한 도구 구성에 따름 | Serena·clangd, Graphify, REA·Ghidra 12.2, `ast-grep-py`·`bandit`, `.drawio`/Mermaid 12.4.1·OpenAPI Mock/검증, 개발 MCP 4종(Serena·Git·Playwright·DuckDB) |
+| 자연어 도구·스킬 연결 | 사용자가 매번 프롬프트·도구 직접 지정 | 요청 의도·최근 문맥·프로젝트 스택으로 핵심 기본 스킬 53개(+글로벌·`.ned/skills`)와 전문 도구를 자동 연결 |
+| 하위 작업 | 선택한 하네스와 도구에 따름 | Ned의 조사·지정 파일 구현(`git worktree` 격리 포함)·독립 반증 검증자(`verifier`)·EGM Goldfish 하위 Agent |
+| 작업 지침 | 개인이나 조직이 준비 | 기본 스킬 53개, 프로젝트 규약 자동 주입(`.ned/conventions.md`·`AGENTS.md`), Aegis·Conductor 어댑터(기본 Aegis, `conductor/` 초기화 시 Conductor 우선, EGM 명시 호출 전용), Spec-Driven 워크플로 |
+| 코드·자료 분석 | 선택한 도구 구성에 따름 | Serena·clangd(세션 워커 캐시), Graphify, REA·Ghidra 12.2, `ast-grep-py`·`bandit`·불변식 감사(`.ned/invariants.yml`), `.drawio`/Mermaid 12.4.1·OpenAPI Mock/검증, 개발 MCP 4종(Serena·Git·Playwright·DuckDB) |
 | 지식·기억 | 별도 서비스 연결과 운영 | OpenViking 0.5.7 실행·종료, 문서 색인, 명시적 노트, 백그라운드 개인화 대화 기억 자동 추출·회상 |
 | 관제·권한 | 에이전트와 클라이언트 설정에 따름 | 알림 영역 플로팅 상태 관제 바(HUD, `ACP`/`CLI` 배지 구분), 세션별 권한 격리(`--permission`/`--read-only`)·파일 자동 승인·전체 권한(고위험 셸 가드 포함) |
 | 빌드·터미널·Python | 터미널 또는 연결한 도구 사용 | 설치된 VS2017/2019/2022 MSBuild, Conda·사내 PyPI `.venv`·패키지 API 역추적·루프백 데이터 앱 프리뷰, CMD/PowerShell 관리형 실행 |
@@ -37,7 +37,7 @@ Zed 자체도 AI 기능과 외부 에이전트 연결을 지원합니다. 비교
 flowchart LR
     User[사용자 자연어 요청] --> Zed[개인 순정 Zed · Orca Chat]
     User --> CLI[Ned CLI · Orca PTY]
-    subgraph Ned[Ned 0.6.0 순수 로컬 AI 하네스]
+    subgraph Ned[Ned 0.6.1 순수 로컬 AI 하네스]
         Zed -->|ned acp| Engine[전용 OpenCode 2.4.4 엔진]
         CLI -->|CliRelay 토큰 프록시| Engine
         Engine -->|자동 스킬·기억 주입| Gateway[호스트 모델 게이트웨이]
@@ -68,7 +68,7 @@ Ned Agent는 [서브에이전트](subagents.md)로 조사와 구현, EGM Goldfis
 
 ### 자연어 요청에 맞는 지침과 도구를 자동으로 붙입니다
 
-기본 스킬 50개는 계획, Spec-Driven, 디버깅, 리뷰, 다이어그램, UI, Astryx, EGM(명시 호출 전용), 데이터 앱·분석 등의 핵심 관점을 제공합니다. Ned는 요청과 최근 대화 문맥으로 관련 지침(재시작 없이 새로 추가한 사용자 글로벌·프로젝트 `.ned/skills` 포함)을 자동 선택하고, 데스크톱·리버싱·다이어그램·OpenAPI·worktree 전문 도구는 관련 요청이나 슬래시 스킬·하위 에이전트 위임 문맥이 있을 때만 조건부로 노출합니다. 선택을 위해 별도 모델을 호출하거나 모든 스킬을 한꺼번에 읽지는 않습니다.
+기본 스킬 53개는 계획, Spec-Driven, 디버깅, 리뷰, 스펙 기반 검증·원전 조사·C++ 불변식, 다이어그램, UI, Astryx, EGM(명시 호출 전용), 데이터 앱·분석 등의 핵심 관점을 제공합니다. Ned는 요청과 최근 대화 문맥, 프로젝트 스택으로 관련 지침(재시작 없이 새로 추가한 사용자 글로벌·프로젝트 `.ned/skills` 포함)을 자동 선택하고, 데스크톱·리버싱·다이어그램·OpenAPI·worktree 전문 도구는 관련 요청이나 슬래시 스킬·하위 에이전트 위임 문맥이 있을 때만 조건부로 노출합니다. 선택을 위해 별도 모델을 호출하거나 모든 스킬을 한꺼번에 읽지는 않습니다.
 
 지침을 읽은 뒤에는 실제 프로젝트와 도구 결과로 판단합니다. 예를 들어 테스트 계획을 작성한 단계와 테스트를 실행해 통과한 단계는 구분해 기록합니다.
 
@@ -86,7 +86,7 @@ OpenViking 0.5.7은 Ned와 함께 백그라운드에서 실행됩니다. 사용�
 
 > 이 C++ 모듈의 Windows 이식 방안을 조사하고 수정하라. 기존 VxWorks 지원은 유지해야 하며, 가능한 범위에서 빌드하고 변경 내용을 문서로 남겨라.
 
-이 작업에는 코드 조사 외에도 호출 관계, 기존 계획, SDK와 빌드 환경, 이전에 정한 제약을 확인하는 과정이 필요합니다. Ned에서는 `cpp-pro`·`change-impact` 스킬을 자동으로 붙이고, 저장소와 관련 트랙을 읽으며 심볼 분석과 지식 검색 결과를 참고해 변경을 진행합니다. VS2017/2019/2022가 있으면 MSBuild와 솔루션 구성을 찾아 지원하는 빌드를 실행할 수 있습니다.
+이 작업에는 코드 조사 외에도 호출 관계, 기존 계획, SDK와 빌드 환경, 이전에 정한 제약을 확인하는 과정이 필요합니다. Ned에서는 `cpp-systems-invariants`·`cpp-pro`·`change-impact` 스킬을 자동으로 붙이고, 저장소와 관련 트랙을 읽으며 심볼 분석과 지식 검색 결과를 참고해 변경을 진행합니다. VS2017/2019/2022가 있으면 MSBuild와 솔루션 구성을 찾아 지원하는 빌드를 실행할 수 있습니다.
 
 결과의 정확도는 프로젝트 환경에도 달려 있습니다. `compile_commands.json`, include 경로와 매크로, 필요한 SDK가 없으면 C/C++ 의미 분석에 제약이 생깁니다. 빌드 도구와 의존성도 미리 준비해야 합니다. Ned는 확인한 결과와 실행하지 못한 검사를 구분해 제시합니다.
 
@@ -98,4 +98,4 @@ OpenViking 0.5.7은 Ned와 함께 백그라운드에서 실행됩니다. 사용�
 
 설치 위치는 D 드라이브 등으로 바꿀 수 있지만 사용자 데이터는 `%APPDATA%\Ned`에 유지됩니다. 순정 Zed에 외부 에이전트로 붙일 때는 트레이 메뉴의 **Zed 외부 에이전트(ACP) 설정 복사**를 활용하세요.
 
-[CLI · Zed · Orca 안내](cli-guide.md) · [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md) · [소개와 활용](ned-introduction.md) · [설치 안내](offline-setup.md) · [0.6.0 변경 사항](changes-0.6.0.md) · [0.6.0 검증 기록](validation-0.6.0.md) · [라이선스](license-policy.md)
+[CLI · Zed · Orca 안내](cli-guide.md) · [자연어 자동 도구 연결 가이드](ned-auto-routing-guide.md) · [소개와 활용](ned-introduction.md) · [설치 안내](offline-setup.md) · [0.6.1 변경 사항](changes-0.6.1.md) · [0.6.1 검증 기록](validation-0.6.1.md) · [라이선스](license-policy.md)

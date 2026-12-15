@@ -79,6 +79,26 @@ export class ProjectFiles {
       throw new Error("바이너리 파일은 지원하지 않습니다.");
     return bytes.toString("utf8");
   }
+  async readWithEncoding(relative: string): Promise<{ text: string; encoding: "utf8" | "utf8-bom" | "cp949" | "non-utf8" }> {
+    const file = await this.resolve(relative);
+    const stat = await lstat(file);
+    if (!stat.isFile() || stat.size > MAX_FILE)
+      throw new Error("2 MiB 이하의 일반 텍스트 파일만 읽을 수 있습니다.");
+    const bytes = await readFile(file);
+    if (bytes.includes(0))
+      throw new Error("바이너리 파일은 지원하지 않습니다.");
+    const utf8 = bytes.toString("utf8");
+    if (bytes.equals(Buffer.from(utf8, "utf8"))) {
+      const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      return { text: utf8, encoding: hasBom ? "utf8-bom" : "utf8" };
+    }
+    try {
+      const decoded = new TextDecoder("euc-kr", { fatal: true }).decode(bytes);
+      return { text: decoded, encoding: "cp949" };
+    } catch {
+      return { text: utf8, encoding: "non-utf8" };
+    }
+  }
   async list() { return (await this.inventory()).paths; }
 
   async inventory() {
@@ -140,6 +160,16 @@ export class ProjectFiles {
       throw new Error("UTF-8 텍스트 파일만 수정할 수 있습니다. 파일 인코딩(예: CP949/EUC-KR)을 UTF-8로 변환·저장한 뒤 다시 요청하세요.");
     return text;
   }
+  private assertNoNewCorruption(before: string, after: string) {
+    const countReplacement = (s: string) => {
+      let n = 0;
+      for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 0xfffd) n++;
+      return n;
+    };
+    if (countReplacement(after) > countReplacement(before)) {
+      throw new Error("손상된 문자(UTF-8 치환 문자 U+FFFD)가 새로 유입되어 파일 수정을 중단했습니다. 인코딩과 원본 한글 문자열을 확인하세요.");
+    }
+  }
   async propose(
     callId: string,
     relative: string,
@@ -154,6 +184,7 @@ export class ProjectFiles {
         throw e;
       },
     );
+    this.assertNoNewCorruption(before, after);
     const exists = await lstat(await this.resolve(relative, true)).then(
       () => true,
       () => false,
@@ -268,6 +299,7 @@ export class ProjectFiles {
     await this.resolve(relative, true);
     const before = await this.readStrictUtf8(relative);
     const { after, replacements } = applyTextEdits(before, edits);
+    this.assertNoNewCorruption(before, after);
     if (Buffer.byteLength(after) > MAX_FILE || after.includes("\0"))
       throw new Error("텍스트 변경 크기 제한을 초과했습니다.");
     return {

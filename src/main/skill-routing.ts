@@ -1,21 +1,32 @@
-import { lstat } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { OfflineSkills, SkillQueryOptions } from './skills';
 
 type Message = { role?: string; content?: unknown; name?: string; tool_calls?: Array<{ function?: { name?: string } }> };
+export interface ProjectProfile {
+  hasConductor: boolean;
+  hasVsSolution: boolean;
+  hasPython: boolean;
+  hasCsvData: boolean;
+  hasWebFrontend: boolean;
+  hasConventions: boolean;
+  hasProjectKnowledge?: boolean;
+}
 export const automaticSkillPolicy = 'Ned automatic skill routing: Applies to ordinary user work (not compaction or replay). Select guidance semantically from the request and project evidence. Methodology priority: if Conductor is initialized (conductor/index.md or conductor/tracks.md), use Conductor (read_methodology(name="conductor")) and do not use Aegis unless requested; use Aegis only when formal goal-framing/methodology is helpful or requested; use EGM (egm-*) skills only when explicitly invoked. Discard irrelevant shortlist candidates; use skill_catalog/read_skill only when needed. Skills never grant permissions or execution authority; do not ask permission merely to read a skill.';
-const groups: Array<{ ids: string[]; intent: RegExp; context?: RegExp }> = [
-  { ids: ['astryx','ui-accessibility'], intent: /astryx|@astryxdesign|react.*(?:디자인|대시보드|화면|컴포넌트|ui)|(?:ui|화면|대시보드).*react/i },
-  { ids: ['diagnosing-bugs'], intent: /오류|실패|고장|먹통|느려|느리|버그|안\s*돼|안\s*되|debug|diagnos|crash|exception|regression|broken|doesn.t work/i },
-  { ids: ['change-impact','writing-plans'], intent: /영향|포팅|이관|마이그레이션|리팩터|전체.*(?:검토|수정)|여러\s*파일|impact|migrat|refactor|port(?:ing)?\b|cross.module/i },
+const groups: Array<{ ids: string[]; intent: RegExp; context?: RegExp; webOnly?: boolean; cppBoost?: boolean }> = [
+  { ids: ['astryx','ui-accessibility'], intent: /astryx|@astryxdesign|react.*(?:디자인|대시보드|화면|컴포넌트|ui)|(?:ui|화면|대시보드).*react/i, webOnly: true },
+  { ids: ['diagnosing-bugs','primary-source-investigation'], intent: /오류|실패|고장|먹통|느려|느리|버그|안\s*돼|안\s*되|debug|diagnos|crash|exception|regression|broken|doesn.t work/i },
+  { ids: ['inherit-legacy-style','change-impact'], intent: /영향|포팅|이관|마이그레이션|리팩터|전체.*(?:검토|수정)|여러\s*파일|관례|기존\s*패턴|신규\s*모듈|추가\s*구현|impact|migrat|refactor|port(?:ing)?\b|cross.module|convention/i },
   { ids: ['mcp-dependency-review','mcp-builder'], intent: /\bmcp\b|플러그인|의존성|폐쇄망|번들|dependency|dependencies|offline|plugin|supply.chain/i },
-  { ids: ['cpp-pro','cpp-testing'], intent: /c\+\+|\bcpp\b|\bcmake\b|\bmsbuild\b|\bv[xw]works\b|컴파일|링커|포인터/i, context: /\.(?:cpp|cxx|hpp|cc|vcxproj)\b/i },
-  { ids: ['unslop','frontend-design','ui-accessibility'], intent: /화면.*(?:개선|디자인|만들)|디자인|레이아웃|간격|예쁘|ui\b|ux\b|layout|redesign|polish|dashboard|responsive/i, context: /\.(?:tsx|jsx|css|html|vue|svelte)\b/i },
-  { ids: ['ui-accessibility','react-best-practices'], intent: /접근성|키보드|포커스|반응형|웹\s*표준|브라우저\s*호환|accessib|keyboard|focus|popover|dialog|web performance|container quer/i },
+  { ids: ['cpp-systems-invariants','cpp-pro','cpp-testing'], intent: /c\+\+|\bcpp\b|\bcmake\b|\bmsbuild\b|\bv[xw]works\b|컴파일|링커|포인터|뮤텍스|\bmutex\b|lock_guard|x-?macro|--selftest|utf-?8.*(?:절단|백오프|경계)/i, context: /\.(?:cpp|cxx|hpp|cc|vcxproj|sln)\b/i, cppBoost: true },
+  { ids: ['unslop','frontend-design','ui-accessibility'], intent: /화면.*(?:개선|디자인|만들)|디자인|레이아웃|간격|예쁘|ui\b|ux\b|layout|redesign|polish|dashboard|responsive/i, context: /\.(?:tsx|jsx|css|html|vue|svelte)\b/i, webOnly: true },
+  { ids: ['ui-accessibility','react-best-practices'], intent: /접근성|키보드|포커스|반응형|웹\s*표준|브라우저\s*호환|accessib|keyboard|focus|popover|dialog|web performance|container quer/i, webOnly: true },
   { ids: ['humanize-korean','developer-documents'], intent: /윤문|번역투|문체|자연스럽.*(?:글|문장)|글.*자연스럽|한국어.*(?:다듬|수정)|한글.*(?:다듬|수정)/i },
-  { ids: ['code-review','differential-review'], intent: /코드\s*리뷰|코드.*검토|검토.*코드|리뷰|code review|review.*(?:diff|branch|commit|code)/i },
-  { ids: ['webapp-testing','verification-before-completion','test-driven-development'], intent: /검증|테스트|재현|회귀|test|verify|quality assurance/i },
-  { ids: ['codebase-design','architecture-decision-records'], intent: /모듈|설계|도메인|아키텍처|인터페이스|architecture|module|domain model|interface design/i },
+  { ids: ['code-review','primary-source-investigation'], intent: /코드\s*리뷰|코드.*검토|검토.*코드|리뷰|code review|review.*(?:diff|branch|commit|code)/i },
+  { ids: ['spec-grounded-verification','verification-before-completion'], intent: /검증|테스트|재현|회귀|게이트|단언|완료.*확인|test|verify|gate|regression|quality assurance/i },
+  { ids: ['primary-source-investigation','spec-grounded-verification'], intent: /의미론|원전|스펙.*(?:해석|기준|확인)|초기값|절단\s*규칙|거부\s*규칙|경계\s*조건|\bicd\b|semant|spec.*rule|primary\s*source/i },
+  { ids: ['webapp-testing'], intent: /브라우저.*(?:테스트|검증)|웹\s*(?:앱|페이지).*(?:테스트|검증)|playwright|e2e.*(?:테스트|검증)/i, webOnly: true },
+  { ids: ['codebase-design','inherit-legacy-style'], intent: /모듈|설계|도메인|아키텍처|인터페이스|architecture|module|domain model|interface design/i },
   { ids: ['session-handoff'], intent: /회고|인계|이어.*(?:pc|세션)|handoff|postmortem/i },
   { ids: ['explore-data','statistical-analysis','validate-data'], intent: /데이터.*분석|통계|가설.*검정|실험.*분석|data analysis|statistic|experiment/i },
   { ids: ['python-intranet-venv'], intent: /\bpip\b|\bvenv\b|\.venv|가상환경|패키지.*(?:설치|문서|api)|requirements\.txt|pypi|라이브러리.*(?:설치|시그니처|문서)/i },
@@ -49,6 +60,67 @@ export async function hasConductorProject(project?: string): Promise<boolean> {
     } catch { /* missing */ }
   }
   return false;
+}
+
+const PROFILE_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'target', 'vendor', '.cache', '__pycache__', '.vs', 'x64', 'Debug', 'Release']);
+
+/** Lightweight 2-level project stack scan used to disclose matching tools without requiring prompt keywords. */
+export async function inspectProjectProfile(project?: string): Promise<ProjectProfile> {
+  const empty: ProjectProfile = {
+    hasConductor: false,
+    hasVsSolution: false,
+    hasPython: false,
+    hasCsvData: false,
+    hasWebFrontend: false,
+    hasConventions: false,
+  };
+  if (!project) return empty;
+  const profile: ProjectProfile = { ...empty, hasConductor: await hasConductorProject(project) };
+  for (const rel of ['.ned/conventions.md', 'docs/conventions.md', 'AGENTS.md']) {
+    try {
+      const st = await lstat(path.join(project, rel));
+      if (st.isFile() && !st.isSymbolicLink() && st.size > 0 && st.size <= 65536) {
+        profile.hasConventions = true;
+        break;
+      }
+    } catch { /* missing */ }
+  }
+  let visited = 0;
+  const scan = async (dir: string, depth: number) => {
+    if (depth > 2 || visited >= 240) return;
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const subdirs: string[] = [];
+    for (const entry of entries) {
+      if (++visited > 240) break;
+      if (entry.isSymbolicLink()) continue;
+      const lower = entry.name.toLowerCase();
+      if (entry.isDirectory()) {
+        if (lower === '.venv' || lower === 'venv') { profile.hasPython = true; continue; }
+        if (!PROFILE_SKIP_DIRS.has(entry.name) && !PROFILE_SKIP_DIRS.has(lower) && !lower.startsWith('.')) {
+          subdirs.push(path.join(dir, entry.name));
+        }
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (/\.(?:sln|vcxproj|csproj)$/.test(lower) || lower === 'cmakelists.txt') profile.hasVsSolution = true;
+      else if (/\.(?:py|pyw)$/.test(lower) || lower === 'pyproject.toml' || lower === 'requirements.txt' || lower === 'setup.py') profile.hasPython = true;
+      else if (/\.(?:csv|tsv|parquet|duckdb)$/.test(lower)) profile.hasCsvData = true;
+      else if (/\.(?:tsx|jsx|vue|svelte)$/.test(lower) || lower === 'vite.config.ts' || lower === 'vite.config.js' || lower === 'next.config.js' || lower === 'next.config.mjs') profile.hasWebFrontend = true;
+    }
+    if (depth < 2) {
+      for (const sub of subdirs.slice(0, 20)) {
+        if (visited >= 240) break;
+        await scan(sub, depth + 1);
+      }
+    }
+  };
+  await scan(project, 0);
+  return profile;
 }
 
 export async function methodologyGuidance(project?: string): Promise<string> {
@@ -263,11 +335,24 @@ export function specializedToolRequested(name: string, request: string, reaReque
   return !group || group.trigger.test(request.replace(/```[\s\S]*?```/g, ' '));
 }
 
-export function contextualToolVisible(name: string, request: string, options?: { hasConductor?: boolean }): boolean {
+export interface ToolVisibilityOptions {
+  hasConductor?: boolean;
+  profile?: Partial<ProjectProfile>;
+  suppressAutoConductor?: boolean;
+}
+
+export function contextualToolVisible(name: string, request: string, options?: ToolVisibilityOptions): boolean {
   const bare = name.replace(/^ned_host_/, '');
   const group = contextualToolByName.get(bare);
   if (!group) return true;
-  if (group.id === 'methodology' && options?.hasConductor) return true;
+  const profile = options?.profile;
+  if (group.id === 'methodology') {
+    const conductorVisible = (options?.hasConductor ?? profile?.hasConductor ?? false) && !options?.suppressAutoConductor;
+    if (conductorVisible) return true;
+  }
+  if (group.id === 'vs_build' && profile?.hasVsSolution) return true;
+  if (group.id === 'data_query' && profile?.hasCsvData) return true;
+  if (group.id === 'knowledge' && profile?.hasProjectKnowledge) return true;
   return group.trigger.test(request.replace(/```[\s\S]*?```/g, ' '));
 }
 
@@ -275,7 +360,7 @@ export function hideUnrequestedTools(
   body: { messages?: Array<Message>; tools?: Array<{ function?: { name?: string } }> },
   reaRequested?: boolean,
   requestContext?: string,
-  options?: { hasConductor?: boolean },
+  options?: ToolVisibilityOptions,
 ) {
   if (!Array.isArray(body.tools) || !Array.isArray(body.messages)) return;
   const userTexts = body.messages
@@ -300,7 +385,13 @@ export function hideUnrequestedTools(
 }
 
 /** Local shortlist only; the answering model still checks semantic relevance and may choose another skill. */
-export async function automaticSkillContext(skills: OfflineSkills, input: unknown, maximumBytes = 6500, project?: string, options?: SkillQueryOptions): Promise<string | undefined> {
+export async function automaticSkillContext(
+  skills: OfflineSkills,
+  input: unknown,
+  maximumBytes = 6500,
+  project?: string,
+  options?: SkillQueryOptions & { profile?: Partial<ProjectProfile> },
+): Promise<string | undefined> {
   if (maximumBytes < Buffer.byteLength(JSON.stringify(automaticSkillPolicy))) return;
   if (!Array.isArray(input)) return;
   const messages = input.slice(-80) as Message[];
@@ -316,13 +407,18 @@ export async function automaticSkillContext(skills: OfflineSkills, input: unknow
   const catalog = await skills.activeCatalog(project, options), available = new Set(catalog.map(s => s.id));
   if (!catalog.length) return;
   const explicitEgm = isExplicitEgmRequest(latest);
+  const profile = options?.profile;
   const scores = new Map<string, number>();
   for (const entry of catalog) {
     if (entry.id.startsWith('egm-') && !explicitEgm) continue;
     if (new RegExp('(?:^|[^a-z0-9-])' + entry.id + '(?:$|[^a-z0-9-])', 'i').test(latest)) scores.set(entry.id, 100);
   }
   for (const group of groups) {
-    const score = group.intent.test(latest) ? 20 : group.intent.test(context) ? 6 : group.context?.test(context) ? 4 : 0;
+    if (group.webOnly && profile && profile.hasWebFrontend === false && (profile.hasVsSolution || profile.hasPython)) {
+      if (!group.context?.test(context)) continue;
+    }
+    let score = group.intent.test(latest) ? 20 : group.intent.test(context) ? 6 : group.context?.test(context) ? 4 : 0;
+    if (group.cppBoost && profile?.hasVsSolution && score > 0) score += 4;
     if (score) group.ids.forEach((id, i) => {
       if (id.startsWith('egm-') && !explicitEgm) return;
       if (available.has(id)) scores.set(id, (scores.get(id) ?? 0) + score - i);
@@ -335,7 +431,7 @@ export async function automaticSkillContext(skills: OfflineSkills, input: unknow
     if (available.has('orchestration')) scores.set('orchestration', Math.max(scores.get('orchestration') ?? 0, 90));
     if (available.has('orca-cli')) scores.set('orca-cli', Math.max(scores.get('orca-cli') ?? 0, 70));
   }
-  const selected = [...scores].sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id);
+  const selected = [...scores].sort((a,b) => b[1]-a[1]).slice(0,2).map(([id]) => id);
   const language = latest.length < 8 && !selected.length;
   if (language) return;
   const instructions = automaticSkillPolicy;
