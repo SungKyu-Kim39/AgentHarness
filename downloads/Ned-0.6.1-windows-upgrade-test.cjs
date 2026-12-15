@@ -38653,6 +38653,11 @@ init_ast_audit();
 init_host_tools();
 init_native_control();
 init_mcp_extensions();
+async function cleanupDir(dir) {
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await (0, import_promises55.rm)(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(() => {
+  });
+}
 function resolveTestResources() {
   if (process.env.NED_TEST_RESOURCES) return process.env.NED_TEST_RESOURCES;
   if (process.env.NED_TEST_NODE) return import_node_path58.default.join(import_node_path58.default.dirname(process.env.NED_TEST_NODE), "resources");
@@ -38678,7 +38683,7 @@ function resolveTestSupervisor() {
 }
 (0, import_node_test16.test)("0.6.1: inspectProjectProfile and stack-aware hideUnrequestedTools disclose project-matched tools and suppress auto-Conductor in worker sessions", async (t) => {
   const root = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-profile-"));
-  t.after(() => (0, import_promises55.rm)(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   await (0, import_promises55.mkdir)(import_node_path58.default.join(root, "conductor"), { recursive: true });
   await (0, import_promises55.mkdir)(import_node_path58.default.join(root, ".ned"), { recursive: true });
   await (0, import_promises55.mkdir)(import_node_path58.default.join(root, "src"), { recursive: true });
@@ -38727,7 +38732,7 @@ function resolveTestSupervisor() {
 });
 (0, import_node_test16.test)("0.6.1: automaticSkillContext routes new verification/investigation/invariants skills, suppresses web skills on C++ repos, and caps at 2", async (t) => {
   const base = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-skills-"));
-  t.after(() => (0, import_promises55.rm)(base, { recursive: true, force: true }));
+  t.after(() => cleanupDir(base));
   const root = import_node_path58.default.join(base, "skills");
   await (0, import_promises55.mkdir)(root, { recursive: true });
   const ids = [
@@ -38825,7 +38830,7 @@ Guidance for ${id}.
   import_strict16.default.ok(!allowedActions.has("ned_host_propose_edit"));
   import_strict16.default.ok(!allowedActions.has("ned_host_run_terminal"));
   const root = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-verifier-"));
-  t.after(() => (0, import_promises55.rm)(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   const project = import_node_path58.default.join(root, "project");
   await (0, import_promises55.mkdir)(project, { recursive: true });
   const sessions = /* @__PURE__ */ new Map([
@@ -38904,7 +38909,7 @@ Guidance for ${id}.
 });
 (0, import_node_test16.test)("0.6.1: projectConventionsContext loads .ned/conventions.md and user AGENTS.md without managed boilerplate, and respects UTF-8 truncation", async (t) => {
   const project = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-conv-"));
-  t.after(() => (0, import_promises55.rm)(project, { recursive: true, force: true }));
+  t.after(() => cleanupDir(project));
   await (0, import_promises55.writeFile)(import_node_path58.default.join(project, "AGENTS.md"), koreanInstructions + "\n", "utf8");
   import_strict16.default.equal(await projectConventionsContext(project), void 0);
   await (0, import_promises55.mkdir)(import_node_path58.default.join(project, ".ned"), { recursive: true });
@@ -38924,7 +38929,7 @@ Guidance for ${id}.
 });
 (0, import_node_test16.test)("0.6.1: ProjectFiles blocks newly introduced U+FFFD while read_file decodes CP949 with explicit banner and error tags distinguish approval vs engine failures", async (t) => {
   const root = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-enc-"));
-  t.after(() => (0, import_promises55.rm)(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   const data = import_node_path58.default.join(root, "data");
   const project = import_node_path58.default.join(root, "project");
   await (0, import_promises55.mkdir)(data, { recursive: true });
@@ -38981,7 +38986,7 @@ Guidance for ${id}.
 });
 (0, import_node_test16.test)("0.6.1: AstAuditTools detects CPP-LOCK-IO, GATE-AGGREGATE-BOOL, TEXT-REPLACEMENT-CHAR, and .ned/invariants.yml rules including post-edit warnings", async (t) => {
   const root = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-audit-"));
-  t.after(() => (0, import_promises55.rm)(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   const data = import_node_path58.default.join(root, "data");
   const project = import_node_path58.default.join(root, "project");
   await (0, import_promises55.mkdir)(import_node_path58.default.join(project, "src"), { recursive: true });
@@ -39069,7 +39074,7 @@ Guidance for ${id}.
 });
 (0, import_node_test16.test)("0.6.1: McpExtensions warm Serena cache reuses worker across semantic_symbols calls, syncs dirty edits incrementally, and refreshes on build config changes", async (t) => {
   const temp = await (0, import_promises55.mkdtemp)(import_node_path58.default.join((0, import_node_os15.tmpdir)(), "ned-061-serena-cache-"));
-  t.after(() => (0, import_promises55.rm)(temp, { recursive: true, force: true }));
+  t.after(() => cleanupDir(temp));
   const state = import_node_path58.default.join(temp, "state");
   const project = import_node_path58.default.join(temp, "project");
   await (0, import_promises55.mkdir)(state, { recursive: true });
