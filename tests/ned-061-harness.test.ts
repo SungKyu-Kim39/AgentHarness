@@ -24,6 +24,12 @@ import { HostTools, hostTools } from '../distribution/host-tools';
 import { NativeRuntime, engineConfiguration } from '../distribution/native-control';
 import { McpExtensions } from '../src/main/mcp-extensions';
 
+// Windows keeps handles on child-process work dirs briefly after close(); retry and never fail a test on cleanup.
+async function cleanupDir(dir: string): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(() => {});
+}
+
 function resolveTestResources(): string {
   if (process.env.NED_TEST_RESOURCES) return process.env.NED_TEST_RESOURCES;
   if (process.env.NED_TEST_NODE) return path.join(path.dirname(process.env.NED_TEST_NODE), 'resources');
@@ -52,7 +58,7 @@ function resolveTestSupervisor(): string {
 
 test('0.6.1: inspectProjectProfile and stack-aware hideUnrequestedTools disclose project-matched tools and suppress auto-Conductor in worker sessions', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'ned-061-profile-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   await mkdir(path.join(root, 'conductor'), { recursive: true });
   await mkdir(path.join(root, '.ned'), { recursive: true });
   await mkdir(path.join(root, 'src'), { recursive: true });
@@ -110,7 +116,7 @@ test('0.6.1: inspectProjectProfile and stack-aware hideUnrequestedTools disclose
 
 test('0.6.1: automaticSkillContext routes new verification/investigation/invariants skills, suppresses web skills on C++ repos, and caps at 2', async t => {
   const base = await mkdtemp(path.join(tmpdir(), 'ned-061-skills-'));
-  t.after(() => rm(base, { recursive: true, force: true }));
+  t.after(() => cleanupDir(base));
   const root = path.join(base, 'skills');
   await mkdir(root, { recursive: true });
   const ids = [
@@ -217,7 +223,7 @@ test('0.6.1: engineConfiguration keeps build.system < 4500B with 4 invariants an
 
   // Subagents runtime enforces verifier read-only boundaries
   const root = await mkdtemp(path.join(tmpdir(), 'ned-061-verifier-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   const project = path.join(root, 'project');
   await mkdir(project, { recursive: true });
   const sessions = new Map<string, any>([
@@ -300,7 +306,7 @@ test('0.6.1: engineConfiguration keeps build.system < 4500B with 4 invariants an
 
 test('0.6.1: projectConventionsContext loads .ned/conventions.md and user AGENTS.md without managed boilerplate, and respects UTF-8 truncation', async t => {
   const project = await mkdtemp(path.join(tmpdir(), 'ned-061-conv-'));
-  t.after(() => rm(project, { recursive: true, force: true }));
+  t.after(() => cleanupDir(project));
 
   // 1. AGENTS.md containing only managed koreanInstructions returns undefined
   await writeFile(path.join(project, 'AGENTS.md'), koreanInstructions + '\n', 'utf8');
@@ -328,7 +334,7 @@ test('0.6.1: projectConventionsContext loads .ned/conventions.md and user AGENTS
 
 test('0.6.1: ProjectFiles blocks newly introduced U+FFFD while read_file decodes CP949 with explicit banner and error tags distinguish approval vs engine failures', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'ned-061-enc-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   const data = path.join(root, 'data');
   const project = path.join(root, 'project');
   await mkdir(data, { recursive: true });
@@ -399,7 +405,7 @@ test('0.6.1: ProjectFiles blocks newly introduced U+FFFD while read_file decodes
 
 test('0.6.1: AstAuditTools detects CPP-LOCK-IO, GATE-AGGREGATE-BOOL, TEXT-REPLACEMENT-CHAR, and .ned/invariants.yml rules including post-edit warnings', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'ned-061-audit-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => cleanupDir(root));
   const data = path.join(root, 'data');
   const project = path.join(root, 'project');
   await mkdir(path.join(project, 'src'), { recursive: true });
@@ -504,7 +510,7 @@ test('0.6.1: AstAuditTools detects CPP-LOCK-IO, GATE-AGGREGATE-BOOL, TEXT-REPLAC
 
 test('0.6.1: McpExtensions warm Serena cache reuses worker across semantic_symbols calls, syncs dirty edits incrementally, and refreshes on build config changes', async t => {
   const temp = await mkdtemp(path.join(tmpdir(), 'ned-061-serena-cache-'));
-  t.after(() => rm(temp, { recursive: true, force: true }));
+  t.after(() => cleanupDir(temp));
   const state = path.join(temp, 'state');
   const project = path.join(temp, 'project');
   await mkdir(state, { recursive: true });
