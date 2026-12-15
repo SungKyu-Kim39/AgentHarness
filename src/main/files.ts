@@ -538,6 +538,125 @@ export interface TextPatchEdit {
   replaceAll?: boolean;
 }
 
+export interface NumberedReadOptions {
+  offset?: number;
+  limit?: number;
+  lineNumbers?: boolean;
+  maxChars?: number;
+}
+
+/** Match a project-relative POSIX path against a glob pattern (*, **, ?, {a,b}).
+ * Patterns without '/' match either the full path or the basename (e.g. '*.ts'). */
+export function matchGlob(filePath: string, rawPattern: string): boolean {
+  const normalizedPath = filePath.replaceAll("\\", "/").replace(/^\/+/, "");
+  const pattern = rawPattern.trim().replaceAll("\\", "/").replace(/^\.\//, "");
+  if (!pattern) return true;
+  if (pattern.length > 512) return false;
+  const matchSingle = (target: string, glob: string): boolean => {
+    // Expand one level of {a,b,c} brace groups safely.
+    const braceStart = glob.indexOf("{");
+    if (braceStart >= 0) {
+      const braceEnd = glob.indexOf("}", braceStart + 1);
+      if (braceEnd > braceStart) {
+        const prefix = glob.slice(0, braceStart);
+        const suffix = glob.slice(braceEnd + 1);
+        const alts = glob.slice(braceStart + 1, braceEnd).split(",").slice(0, 32);
+        return alts.some((alt) => matchSingle(target, prefix + alt + suffix));
+      }
+    }
+    let re = "^";
+    for (let i = 0; i < glob.length; i++) {
+      const ch = glob[i];
+      if (ch === "*") {
+        if (glob[i + 1] === "*") {
+          while (glob[i + 1] === "*") i++;
+          if (glob[i + 1] === "/") {
+            i++;
+            re += "(?:.*/)?";
+          } else {
+            re += ".*";
+          }
+        } else {
+          re += "[^/]*";
+        }
+      } else if (ch === "?") {
+        re += "[^/]";
+      } else if (/[.+^$()|[\]\\{}]/.test(ch)) {
+        re += "\\" + ch;
+      } else {
+        re += ch;
+      }
+    }
+    re += "$";
+    return new RegExp(re).test(target);
+  };
+  if (matchSingle(normalizedPath, pattern)) return true;
+  if (!pattern.includes("/")) {
+    const base = normalizedPath.includes("/")
+      ? normalizedPath.slice(normalizedPath.lastIndexOf("/") + 1)
+      : normalizedPath;
+    return matchSingle(base, pattern);
+  }
+  return false;
+}
+
+/** Format a project text file with optional 1-indexed line numbers, offset/limit slicing, and safe char budget. */
+export function formatNumberedRead(
+  text: string,
+  options: NumberedReadOptions = {},
+): string {
+  const normalized = text.replace(/\r\n/g, "\n");
+  const allLines = normalized.split("\n");
+  // Drop trailing empty sentinel produced by a terminating newline so line counts match editors.
+  const hasTrailingNewline = allLines.length > 1 && allLines[allLines.length - 1] === "";
+  const totalLines = hasTrailingNewline ? allLines.length - 1 : allLines.length;
+  const lineNumbers = options.lineNumbers !== false;
+  const explicitSlice = options.offset !== undefined || options.limit !== undefined;
+  const offset = Math.max(1, options.offset ?? 1);
+  const limit = Math.min(2000, Math.max(1, options.limit ?? 500));
+  const maxChars = options.maxChars ?? (explicitSlice ? 256_000 : 64_000);
+
+  if (totalLines === 0 || (totalLines === 1 && allLines[0] === "")) {
+    return lineNumbers ? "1: " : "";
+  }
+  if (offset > totalLines) {
+    return `[빈 범위 · 파일 총 ${totalLines}줄 (요청 시작 줄: ${offset})]`;
+  }
+
+  const endLine = Math.min(totalLines, offset + limit - 1);
+  const out: string[] = [];
+  let chars = 0;
+  let shownEnd = offset - 1;
+  let charTruncated = false;
+
+  for (let lineNo = offset; lineNo <= endLine; lineNo++) {
+    const rawLine = allLines[lineNo - 1];
+    const formatted = lineNumbers ? `${lineNo}: ${rawLine}` : rawLine;
+    if (out.length > 0 && chars + formatted.length + 1 > maxChars) {
+      charTruncated = true;
+      break;
+    }
+    if (out.length === 0 && formatted.length > maxChars) {
+      out.push(formatted.slice(0, maxChars) + "… [줄 길이 초과로 생략]");
+      shownEnd = lineNo;
+      charTruncated = true;
+      break;
+    }
+    out.push(formatted);
+    chars += formatted.length + 1;
+    shownEnd = lineNo;
+  }
+
+  const body = out.join("\n");
+  const isPartial = offset > 1 || shownEnd < totalLines || charTruncated;
+  if (!isPartial) return body;
+  const nextHint =
+    shownEnd < totalLines
+      ? ` · 이어서 읽으려면 offset=${shownEnd + 1}, limit=${limit} 지정`
+      : "";
+  return `${body}\n\n[표시: ${offset}~${shownEnd}줄 / 총 ${totalLines}줄${charTruncated ? " (출력 크기 상한 도달)" : ""}${nextHint}]`;
+}
+
 function lineOffsets(text: string): number[] {
   const offsets = [0];
   for (let i = 0; i < text.length; i++) {
@@ -556,6 +675,129 @@ function findOccurrences(haystack: string, needle: string): number[] {
     cursor = index + needle.length;
   }
   return hits;
+}
+
+interface LineSpanMatch {
+  start: number;
+  end: number;
+  indentDelta?: string;
+  indentRemove?: number;
+}
+
+function splitLinesWithSpans(text: string): Array<{ raw: string; content: string; start: number; end: number }> {
+  const result: Array<{ raw: string; content: string; start: number; end: number }> = [];
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i === text.length || text[i] === "\n") {
+      const raw = text.slice(start, i);
+      const hasCr = raw.endsWith("\r");
+      const content = hasCr ? raw.slice(0, -1) : raw;
+      result.push({ raw, content, start, end: hasCr ? i - 1 : i });
+      start = i + 1;
+    }
+  }
+  return result;
+}
+
+function stripTrailingSpaces(line: string): string {
+  return line.replace(/[ \t]+$/, "");
+}
+
+function leadingWhitespace(line: string): string {
+  const match = /^[ \t]*/.exec(line);
+  return match ? match[0] : "";
+}
+
+function findTrailingTrimmedLineMatches(slice: string, oldText: string): LineSpanMatch[] {
+  const needleLines = oldText.replace(/\r\n/g, "\n").split("\n");
+  const hayLines = splitLinesWithSpans(slice);
+  if (needleLines.length === 0 || needleLines.length > hayLines.length) return [];
+  const trimmedNeedle = needleLines.map(stripTrailingSpaces);
+  const matches: LineSpanMatch[] = [];
+  for (let i = 0; i <= hayLines.length - needleLines.length; i++) {
+    let ok = true;
+    for (let j = 0; j < needleLines.length; j++) {
+      if (stripTrailingSpaces(hayLines[i + j].content) !== trimmedNeedle[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      matches.push({
+        start: hayLines[i].start,
+        end: hayLines[i + needleLines.length - 1].end,
+      });
+      i += needleLines.length - 1;
+    }
+  }
+  return matches;
+}
+
+function findIndentShiftedLineMatches(slice: string, oldText: string): LineSpanMatch[] {
+  const needleLines = oldText.replace(/\r\n/g, "\n").split("\n");
+  const hayLines = splitLinesWithSpans(slice);
+  if (needleLines.length === 0 || needleLines.length > hayLines.length) return [];
+  // Require at least one non-empty line so blank-only edits never match blindly.
+  if (!needleLines.some((line) => line.trim().length > 0)) return [];
+  const matches: LineSpanMatch[] = [];
+  for (let i = 0; i <= hayLines.length - needleLines.length; i++) {
+    let ok = true;
+    let deltaPrefix: string | undefined;
+    let removePrefixLen: number | undefined;
+    for (let j = 0; j < needleLines.length; j++) {
+      const nLine = stripTrailingSpaces(needleLines[j]);
+      const hLine = stripTrailingSpaces(hayLines[i + j].content);
+      if (nLine.trim() !== hLine.trim()) {
+        ok = false;
+        break;
+      }
+      if (nLine.trim().length === 0) continue;
+      const nIndent = leadingWhitespace(nLine);
+      const hIndent = leadingWhitespace(hLine);
+      if (hIndent.startsWith(nIndent)) {
+        const added = hIndent.slice(nIndent.length);
+        if (removePrefixLen !== undefined && removePrefixLen > 0) { ok = false; break; }
+        if (deltaPrefix === undefined) deltaPrefix = added;
+        else if (deltaPrefix !== added) { ok = false; break; }
+      } else if (nIndent.startsWith(hIndent)) {
+        const removed = nIndent.length - hIndent.length;
+        if (deltaPrefix !== undefined && deltaPrefix.length > 0) { ok = false; break; }
+        if (removePrefixLen === undefined) removePrefixLen = removed;
+        else if (removePrefixLen !== removed) { ok = false; break; }
+      } else {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      matches.push({
+        start: hayLines[i].start,
+        end: hayLines[i + needleLines.length - 1].end,
+        ...(deltaPrefix ? { indentDelta: deltaPrefix } : {}),
+        ...(removePrefixLen ? { indentRemove: removePrefixLen } : {}),
+      });
+      i += needleLines.length - 1;
+    }
+  }
+  return matches;
+}
+
+function adjustReplacementIndent(
+  newText: string,
+  match: LineSpanMatch,
+  normalizeEol: (value: string) => string,
+): string {
+  const lines = newText.replace(/\r\n/g, "\n").split("\n");
+  const adjusted = lines.map((line) => {
+    if (!line.trim()) return line;
+    if (match.indentDelta) return match.indentDelta + line;
+    if (match.indentRemove) {
+      const ws = leadingWhitespace(line);
+      return line.slice(Math.min(ws.length, match.indentRemove));
+    }
+    return line;
+  });
+  return normalizeEol(adjusted.join("\n"));
 }
 
 export function applyTextEdits(
@@ -611,20 +853,46 @@ export function applyTextEdits(
         }
       }
     }
-    if (hits.length === 0)
+    if (hits.length > 0) {
+      if (hits.length > 1 && !edit.replaceAll)
+        throw new Error(
+          `편집 #${idx + 1}의 oldText가 ${hits.length}곳에서 일치해 모호합니다. 주변 문맥을 더 포함하거나 startLine/endLine 또는 replaceAll을 지정하세요.`,
+        );
+      const updatedSlice = edit.replaceAll
+        ? slice.split(needle).join(replacement)
+        : slice.slice(0, hits[0]) + replacement + slice.slice(hits[0] + needle.length);
+      current =
+        current.slice(0, windowStart) + updatedSlice + current.slice(windowEnd);
+      totalReplacements += edit.replaceAll ? hits.length : 1;
+      continue;
+    }
+
+    // Fallback passes (still strictly unambiguous unless replaceAll=true):
+    // Pass 3: trailing-whitespace tolerant line match.
+    // Pass 4: uniform indentation-shifted line match with automatic newText re-indentation.
+    let spanMatches = findTrailingTrimmedLineMatches(slice, edit.oldText);
+    if (spanMatches.length === 0) {
+      spanMatches = findIndentShiftedLineMatches(slice, edit.oldText);
+    }
+    if (spanMatches.length === 0)
       throw new Error(
         `편집 #${idx + 1}의 oldText를 파일에서 찾지 못했습니다. 최신 파일을 다시 읽고 정확한 원문을 지정하세요.`,
       );
-    if (hits.length > 1 && !edit.replaceAll)
+    if (spanMatches.length > 1 && !edit.replaceAll)
       throw new Error(
-        `편집 #${idx + 1}의 oldText가 ${hits.length}곳에서 일치해 모호합니다. 주변 문맥을 더 포함하거나 startLine/endLine 또는 replaceAll을 지정하세요.`,
+        `편집 #${idx + 1}의 oldText가 ${spanMatches.length}곳에서 일치해 모호합니다. 주변 문맥을 더 포함하거나 startLine/endLine 또는 replaceAll을 지정하세요.`,
       );
-    const updatedSlice = edit.replaceAll
-      ? slice.split(needle).join(replacement)
-      : slice.slice(0, hits[0]) + replacement + slice.slice(hits[0] + needle.length);
-    current =
-      current.slice(0, windowStart) + updatedSlice + current.slice(windowEnd);
-    totalReplacements += edit.replaceAll ? hits.length : 1;
+    const chosen = edit.replaceAll ? spanMatches : [spanMatches[0]];
+    let rebuilt = "";
+    let pos = 0;
+    for (const match of chosen) {
+      rebuilt += slice.slice(pos, match.start);
+      rebuilt += adjustReplacementIndent(edit.newText, match, normalizeEol);
+      pos = match.end;
+    }
+    rebuilt += slice.slice(pos);
+    current = current.slice(0, windowStart) + rebuilt + current.slice(windowEnd);
+    totalReplacements += chosen.length;
   }
   if (current === before)
     throw new Error("부분 편집 결과 변경된 내용이 없습니다.");

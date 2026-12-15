@@ -1,10 +1,10 @@
 import { createServer, request as httpRequest, type ClientRequest, type Server } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import type { AgentConfig } from '../shared/contracts';
 import { isCompaction, summaryRequest, summaryOutcome, summaryUsage, withSummaryUsage } from './compaction-policy';
-import { hideUnrequestedTools } from './skill-routing';
+import { contextualToolGuidance, hideUnrequestedTools } from './skill-routing';
 import { classifyModelHttpError, modelRequestShape, modelHttpExplanation } from './model-http-error';
 import { userMcpModelToolName } from '../shared/user-mcp';
 import { trustedCaCertificates } from './tls-ca';
@@ -46,6 +46,7 @@ export interface ModelGatewayOptions {
   compactionTarget?: CompactionTarget;
   contextLimit?: number;
   onActivity?: (event: ModelActivityEvent) => void;
+  hasConductor?: (sessionId?: string, parentSessionId?: string) => Promise<boolean>;
 }
 function extractUsageNumbers(usage: unknown): { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined {
   if (!usage || typeof usage !== 'object') return undefined;
@@ -77,12 +78,41 @@ const localSessionId = (header: string | string[] | undefined) =>
 const duration = (value: unknown, fallback: number | false): number | false =>
   value === false ? false : typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 86400000 ? value : fallback;
 
+function turnCacheFingerprint(
+  messages: unknown,
+  rea: boolean | undefined,
+  requestContext: string | undefined,
+  hasConductor: boolean,
+  visibleToolNames: readonly string[],
+): string {
+  const hash = createHash('sha256');
+  const list = Array.isArray(messages) ? messages : [];
+  let lastUser = '';
+  let userCount = 0;
+  for (const item of list) {
+    if (item && typeof item === 'object' && (item as any).role === 'user') {
+      userCount++;
+      const c = (item as any).content;
+      lastUser = typeof c === 'string'
+        ? c
+        : Array.isArray(c)
+          ? c.filter((p: any) => p?.type === 'text' && typeof p.text === 'string').map((p: any) => p.text).join('\n')
+          : '';
+    }
+  }
+  hash.update(String(userCount)).update('\0').update(lastUser.slice(-8000)).update('\0');
+  hash.update(String(Boolean(rea))).update('\0').update(String(hasConductor)).update('\0');
+  hash.update(requestContext ?? '').update('\0').update(visibleToolNames.join(','));
+  return hash.digest('hex');
+}
+
 /** Exact-endpoint transport. Neither response bodies nor credentials enter diagnostics. */
 export class ModelGateway {
   readonly token = randomBytes(32).toString('hex');
   baseUrl = '';
   private server?: Server;
   private requests = new Set<AbortController>();
+  private turnGuidanceCache = new Map<string, { fingerprint: string; guidance: string | undefined }>();
   constructor(private config: AgentConfig, private transport: ModelTransport = {}, private diagnostic?: (event: ModelFailure) => void,
     private skillContext?: (messages: unknown, requestBytes: number, sessionId?: string, parentSessionId?: string) => Promise<string | undefined>, private outputLimit = 4096, private behavior: 'ned' | 'native' = 'ned',
     private reaRequested?: (sessionId?: string, parentSessionId?: string) => boolean,
@@ -167,8 +197,13 @@ export class ModelGateway {
         const parentSessionId = localSessionId(req.headers['x-opencode-parent-session-id']);
         activeSessionId = sessionId;
         activeParentSessionId = parentSessionId;
+        const rea = this.reaRequested?.(sessionId, parentSessionId);
+        const requestContext = this.toolRequestContext?.(sessionId, parentSessionId);
+        const hasConductor = this.behavior === 'ned' && !compacting && this.options?.hasConductor
+          ? await this.options.hasConductor(sessionId, parentSessionId).catch(() => false)
+          : false;
         if (this.behavior === 'ned' && this.skillContext && !compacting) {
-          hideUnrequestedTools(body, this.reaRequested?.(sessionId, parentSessionId), this.toolRequestContext?.(sessionId, parentSessionId));
+          hideUnrequestedTools(body, rea, requestContext, { hasConductor });
         }
         const customTool = Array.isArray(body.tools) ? body.tools.find((tool: any) => tool?.function?.name === userMcpModelToolName) : undefined;
         let mcpGuidance: string | undefined;
@@ -185,8 +220,32 @@ export class ModelGateway {
             }
           }
         }
-        const standardGuidance = this.behavior === 'native' || compacting || body.tool_choice === 'none' ? undefined : await this.skillContext?.(body.messages, requestBytes, sessionId, parentSessionId);
-        const guidance = [standardGuidance, mcpGuidance].filter(Boolean).join('\n\n');
+        const visibleToolNames: string[] = Array.isArray(body.tools)
+          ? body.tools.map((tool: any) => String(tool?.function?.name ?? '')).filter(Boolean)
+          : [];
+        let standardGuidance: string | undefined;
+        if (this.behavior !== 'native' && !compacting && body.tool_choice !== 'none' && this.skillContext) {
+          if (sessionId) {
+            const fingerprint = turnCacheFingerprint(body.messages, rea, requestContext, hasConductor, visibleToolNames);
+            const cached = this.turnGuidanceCache.get(sessionId);
+            if (cached && cached.fingerprint === fingerprint) {
+              standardGuidance = cached.guidance;
+            } else {
+              standardGuidance = await this.skillContext(body.messages, requestBytes, sessionId, parentSessionId);
+              this.turnGuidanceCache.set(sessionId, { fingerprint, guidance: standardGuidance });
+              if (this.turnGuidanceCache.size > 64) {
+                const oldest = this.turnGuidanceCache.keys().next().value;
+                if (oldest !== undefined) this.turnGuidanceCache.delete(oldest);
+              }
+            }
+          } else {
+            standardGuidance = await this.skillContext(body.messages, requestBytes, sessionId, parentSessionId);
+          }
+        }
+        const toolNotes = this.behavior === 'ned' && !compacting && body.tool_choice !== 'none' && visibleToolNames.length
+          ? contextualToolGuidance(visibleToolNames)
+          : undefined;
+        const guidance = [standardGuidance, toolNotes, mcpGuidance].filter(Boolean).join('\n\n');
         if (guidance && Array.isArray(body.messages)) {
           const first = body.messages[0];
           // Several OpenAI-compatible chat templates accept only one initial

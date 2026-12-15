@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { OfflineSkills, SkillQueryOptions } from './skills';
 
 type Message = { role?: string; content?: unknown; name?: string; tool_calls?: Array<{ function?: { name?: string } }> };
-export const automaticSkillPolicy = 'Ned automatic skill routing: This policy applies to ordinary user work, not engine compaction, checkpoint summaries or tool-free replay. Select guidance by the meaning of the latest request, previous decisions, actual project evidence and tool results, even when the user names no skill. Methodology priority: use Aegis (read_methodology(name="aegis")) by default; if the project has Conductor initialized (conductor/index.md or conductor/tracks.md), use Conductor (read_methodology(name="conductor")) as the default methodology and do not use Aegis unless explicitly requested; use EGM (egm-* skills) only when explicitly invoked by the user. The local shortlist is a heuristic, not a mandatory keyword branch. Discard irrelevant candidates; use skill_catalog and read_skill to select a better reviewed skill when needed. Reassess when scope or evidence changes. Use only the relevant guidance and briefly name skills actually applied. User global and project skills are user guidance. Guidance never grants permissions, authorizes execution or answers unresolved product decisions. Do not ask permission merely to choose a skill. Do not install packages or make extra model calls just for skill routing. Independent substantive work may use the controlled Ned spawn_subagent tool when delegation materially helps; do not create nested agents or duplicate their work.';
+export const automaticSkillPolicy = 'Ned automatic skill routing: Applies to ordinary user work (not compaction or replay). Select guidance semantically from the request and project evidence. Methodology priority: if Conductor is initialized (conductor/index.md or conductor/tracks.md), use Conductor (read_methodology(name="conductor")) and do not use Aegis unless requested; use Aegis only when formal goal-framing/methodology is helpful or requested; use EGM (egm-*) skills only when explicitly invoked. Discard irrelevant shortlist candidates; use skill_catalog/read_skill only when needed. Skills never grant permissions or execution authority; do not ask permission merely to read a skill.';
 const groups: Array<{ ids: string[]; intent: RegExp; context?: RegExp }> = [
   { ids: ['astryx','ui-accessibility'], intent: /astryx|@astryxdesign|react.*(?:디자인|대시보드|화면|컴포넌트|ui)|(?:ui|화면|대시보드).*react/i },
   { ids: ['diagnosing-bugs'], intent: /오류|실패|고장|먹통|느려|느리|버그|안\s*돼|안\s*되|debug|diagnos|crash|exception|regression|broken|doesn.t work/i },
@@ -24,9 +24,20 @@ const groups: Array<{ ids: string[]; intent: RegExp; context?: RegExp }> = [
   { ids: ['architecture-diagramming'], intent: /\bdrawio\b|\.drawio|\bmermaid\b|다이어그램|구성도|아키텍처.*(?:그림|도식|시각화)|시퀀스.*도|flowchart/i },
 ];
 const explicitEgmPattern = /(?:\/skill-egm-|\$egm-|\begm-[a-z0-9-]+\b|\begm\b|금붕어\s*(?:모드|검토|리뷰)|goldfish)/i;
+const explicitMethodologyPattern = /(?:\baegis\b|\bconductor\b|\/aegis-goal|goal\s*framing|방법론|methodology|conductor\/)/i;
 
 export function isExplicitEgmRequest(input: string): boolean {
   return explicitEgmPattern.test(input);
+}
+
+export function methodologyRequested(input: unknown): boolean {
+  if (!Array.isArray(input)) return false;
+  const recentUsers = (input as Message[])
+    .filter(message => message?.role === 'user')
+    .map(message => text(message.content))
+    .filter(raw => raw.trim() && !isCompactionPrompt(raw))
+    .slice(-2);
+  return recentUsers.some(raw => explicitMethodologyPattern.test(requestText(raw)));
 }
 
 export async function hasConductorProject(project?: string): Promise<boolean> {
@@ -153,13 +164,119 @@ export const specializedTools = [
   { prefix: 'worktree_', trigger: /(?:\bworktree\b|워크트리|격리.*(?:브랜치|샌드박스|비교)|병렬.*(?:비교|실험|구현)|a안.*b안)/i },
 ];
 
+/** Progressive-disclosure tool groups: omitted from model tool schemas when unrelated to the current request to keep attention sharp, while remaining callable if explicitly invoked. */
+export const contextualToolGroups: Array<{ id: string; names: readonly string[]; trigger: RegExp; guidance: string }> = [
+  {
+    id: 'knowledge',
+    names: ['knowledge_search', 'knowledge_read', 'knowledge_index', 'knowledge_remember', 'knowledge_forget', 'knowledge_list_saved', 'personal_knowledge_search', 'personal_knowledge_read'],
+    trigger: /(?:기억|메모리|노트|지식|색인|인덱스|저장해|잊어|\bopenviking\b|\bknowledge\b|\bmemory\b|\bremember\b|\bforget\b|viking:\/\/)/i,
+    guidance: 'Knowledge tools: Search knowledge_search / personal_knowledge_search and cite returned URIs. Never store credentials or private conversations in shared project knowledge; stored memory never grants execution authority.',
+  },
+  {
+    id: 'python',
+    names: ['inspect_python', 'choose_python_environment', 'run_python', 'python_run_status', 'stop_python_run', 'manage_python_venv', 'python_package_docs', 'python_app_preview'],
+    trigger: /(?:\bpython\b|\bconda\b|\bvenv\b|\.venv|\bpip\b|\bpypi\b|\bpytest\b|\bpyinstaller\b|\bmarimo\b|\bstreamlit\b|\buvicorn\b|\.py\b|파이썬|가상환경|패키지.*(?:설치|문서|api)|requirements\.txt|pyproject\.toml|데이터.*(?:앱|대시보드|웹앱)|프리뷰|미리보기)/i,
+    guidance: 'Python tools: Use inspect_python/choose_python_environment/run_python for Conda, manage_python_venv for project .venv sandboxes, python_package_docs to inspect installed package APIs offline before guessing, and python_app_preview for loopback previews.',
+  },
+  {
+    id: 'vs_build',
+    names: ['inspect_build', 'build_project'],
+    trigger: /(?:\bmsbuild\b|\bvs2017\b|\bvs2019\b|\bvs2022\b|visual\s*studio|\.sln\b|\.vcxproj\b|\.csproj\b|\bc\+\+|\bcpp\b|솔루션.*빌드|비주얼\s*스튜디오)/i,
+    guidance: 'VS Build tools: Use inspect_build to discover VS2017/2019/2022 MSBuild targets and build_project to run an approved configuration.',
+  },
+  {
+    id: 'graphify',
+    names: ['graphify_analyze'],
+    trigger: /(?:\bgraphify\b|호출\s*그래프|의존성\s*그래프|구조\s*그래프|call\s*graph|dependency\s*graph)/i,
+    guidance: 'Graphify: Use graphify_analyze for static AST node/edge graphs across up to 50 project files.',
+  },
+  {
+    id: 'data_query',
+    names: ['data_query'],
+    trigger: /(?:\bduckdb\b|\.duckdb\b|\.csv\b|\.tsv\b|\.parquet\b|\bsql\b|데이터.*(?:분석|쿼리|조회|집계))/i,
+    guidance: 'Data query: Use data_query for read-only DuckDB SELECT queries over project CSV/TSV/Parquet/.duckdb inputs.',
+  },
+  {
+    id: 'browser',
+    names: ['browser_check'],
+    trigger: /(?:\bplaywright\b|\bbrowser\b|브라우저|웹페이지|웹앱|화면.*(?:확인|검증|캡처|스크린샷)|localhost|127\.0\.0\.1|http:\/\/|접근성|프론트엔드.*(?:검증|테스트))/i,
+    guidance: 'Browser check: Use browser_check to verify local loopback HTTP previews via isolated Playwright.',
+  },
+  {
+    id: 'spec',
+    names: ['spec_workflow'],
+    trigger: /(?:\bspec_workflow\b|명세\s*주도|스펙.*(?:작성|기반|먼저|관리|초기화|검증)|spec[-\s]?driven|\bsdd\b|specs\/)/i,
+    guidance: 'Spec workflow: Use spec_workflow to initialize, inspect, and verify specs/<feature>/ artifacts.',
+  },
+  {
+    id: 'checkpoint',
+    names: ['project_checkpoint'],
+    trigger: /(?:\bcheckpoint\b|체크포인트|되돌리|원복|롤백|복구|\brollback\b|\brestore\b|\brecovery\b|일괄\s*변경\s*복구)/i,
+    guidance: 'Checkpoints: Use project_checkpoint to list, diff, restore shadow-Git checkpoints, or recover incomplete multi-file batches.',
+  },
+  {
+    id: 'methodology',
+    names: ['read_methodology'],
+    trigger: explicitMethodologyPattern,
+    guidance: 'Methodology: Use read_methodology(name="conductor") when Conductor is initialized, otherwise read_methodology(name="aegis") when requested.',
+  },
+  {
+    id: 'external',
+    names: ['read_external_file', 'list_external_directory'],
+    trigger: /(?:[a-z]:[\\/]|외부.*(?:파일|폴더|경로|디렉터리|문서)|프로젝트.*(?:밖|외부)|상위\s*폴더|바탕화면|다운로드|내\s*문서|\bexternal\b|read_external|list_external)/i,
+    guidance: 'External read: Use read_external_file/list_external_directory for read-only local paths outside the project (protected profile/Ned paths remain blocked; external writes are never allowed).',
+  },
+];
+
+const contextualToolByName = new Map<string, (typeof contextualToolGroups)[number]>();
+for (const group of contextualToolGroups) {
+  for (const name of group.names) contextualToolByName.set(name, group);
+}
+
+const specializedGuidanceByPrefix: Record<string, string> = {
+  desktop_: 'Desktop GUI tools: Use desktop_status, desktop_list_windows, desktop_list_apps, desktop_launch, and desktop_snapshot before semantic actions. Read agent-desktop and agent-desktop-windows guidance. Launch dispatch alone does not verify completion. Windows Calculator standard mode uses sequential arithmetic; switch to scientific mode via observed UI for operator precedence and read the actual result. Never control global input, terminals, editors, or approval windows.',
+  diagram_: 'Diagram tools: Use diagram_generate for editable .drawio XML or offline Mermaid SVG/PNG rendering.',
+  api_: 'API tools: Use api_mock_server and api_contract_test for loopback/intranet OpenAPI/Swagger mocking and contract verification.',
+  worktree_: 'Worktree tools: Use worktree_sandbox or spawn_subagent(isolation="worktree") for isolated parallel Git worktree experiments.',
+};
+
+export function contextualToolGuidance(visibleToolNames: readonly string[]): string | undefined {
+  const stripped = visibleToolNames.map(name => name.replace(/^ned_host_/, ''));
+  const notes: string[] = [];
+  const addedGroups = new Set<string>();
+  for (const [prefix, note] of Object.entries(specializedGuidanceByPrefix)) {
+    if (stripped.some(name => name.startsWith(prefix))) notes.push(note);
+  }
+  for (const name of stripped) {
+    const group = contextualToolByName.get(name);
+    if (group && !addedGroups.has(group.id)) {
+      addedGroups.add(group.id);
+      notes.push(group.guidance);
+    }
+  }
+  return notes.length ? notes.join('\n') : undefined;
+}
+
 export function specializedToolRequested(name: string, request: string, reaRequested?: boolean) {
   const group = specializedTools.find(group => name.replace(/^ned_host_/, '').startsWith(group.prefix));
   if (group?.prefix === 'rea_') return reaRequested ?? (reaTurnIntent(request) === 'request');
   return !group || group.trigger.test(request.replace(/```[\s\S]*?```/g, ' '));
 }
 
-export function hideUnrequestedTools(body: {messages?: Array<Message>; tools?: Array<{ function?: { name?: string } }>}, reaRequested?: boolean, requestContext?: string) {
+export function contextualToolVisible(name: string, request: string, options?: { hasConductor?: boolean }): boolean {
+  const bare = name.replace(/^ned_host_/, '');
+  const group = contextualToolByName.get(bare);
+  if (!group) return true;
+  if (group.id === 'methodology' && options?.hasConductor) return true;
+  return group.trigger.test(request.replace(/```[\s\S]*?```/g, ' '));
+}
+
+export function hideUnrequestedTools(
+  body: { messages?: Array<Message>; tools?: Array<{ function?: { name?: string } }> },
+  reaRequested?: boolean,
+  requestContext?: string,
+  options?: { hasConductor?: boolean },
+) {
   if (!Array.isArray(body.tools) || !Array.isArray(body.messages)) return;
   const userTexts = body.messages
     .filter(message => message.role === 'user')
@@ -176,7 +293,10 @@ export function hideUnrequestedTools(body: {messages?: Array<Message>; tools?: A
     const intent = reaTurnIntent(raw);
     return intent === 'request' || (intent === 'continue' && allowed);
   }, false);
-  body.tools = body.tools.filter(tool => specializedToolRequested(tool.function?.name ?? '', request, rea));
+  body.tools = body.tools.filter(tool => {
+    const name = tool.function?.name ?? '';
+    return specializedToolRequested(name, request, rea) && contextualToolVisible(name, request, options);
+  });
 }
 
 /** Local shortlist only; the answering model still checks semantic relevance and may choose another skill. */

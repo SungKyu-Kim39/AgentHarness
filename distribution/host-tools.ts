@@ -26,7 +26,7 @@ import { ApiTools } from './api-tools';
 import { PostEditHooks, type HookStatusSummary } from './post-edit-hooks';
 import type { UserMcp } from './user-mcp';
 import { userMcpToolName } from '../src/shared/user-mcp';
-import { inspectBatchRecovery, inspectIncompleteBatchJournals, ProjectFiles } from '../src/main/files';
+import { formatNumberedRead, inspectBatchRecovery, inspectIncompleteBatchJournals, matchGlob, ProjectFiles } from '../src/main/files';
 import { atomicJSON, Redactor } from '../src/main/config';
 import { OfflineSkills } from '../src/main/skills';
 import { McpExtensions, extensionTools } from '../src/main/mcp-extensions';
@@ -257,14 +257,14 @@ export async function isHighRiskShellCommand(files: ProjectFiles, shell: 'cmd' |
 
 export const hostTools: ToolSpec[] = [
   { name: userMcpToolName, description: 'Call a user-selected intranet MCP tool for this explicit slash request only.', inputSchema: object({ grant: string, tool: string, arguments: { type: 'object', additionalProperties: true } }, ['grant', 'tool', 'arguments']) },
-  { name: 'list_files', description: 'List files inside the user-selected project. Excludes links and runtime/config directories.', inputSchema: object({}) },
-  { name: 'read_file', description: 'Read a project text file. Relative path only.', inputSchema: object({ path: string }, ['path']) },
+  { name: 'list_files', description: 'List files inside the project. Optional relative directory path, glob pattern (e.g. "*.ts", "src/**/*.cpp"), and limit (default 500, max 4000).', inputSchema: object({ path: string, pattern: string, limit: { type: 'integer', minimum: 1, maximum: 4000 } }) },
+  { name: 'read_file', description: 'Read a project UTF-8 text file with 1-indexed line numbers. Supports offset (1-indexed start line) and limit (default 500, max 2000) to inspect large files efficiently.', inputSchema: object({ path: string, offset: { type: 'integer', minimum: 1 }, limit: { type: 'integer', minimum: 1, maximum: 2000 }, lineNumbers: { type: 'boolean' } }, ['path']) },
   { name: 'read_external_file', description: 'Read one explicitly targeted local UTF-8 file outside the project, up to 2 MiB. Absolute path required. Prompts for approval in ask/edits modes and auto-approves in full-access mode. Read-only; no external writes, network paths or Ned/profile protected paths.', inputSchema: object({ path: string }, ['path']) },
   { name: 'list_external_directory', description: 'List up to 1000 entries of one explicit local directory outside the project. Absolute path required. Prompts for approval in ask/edits modes and auto-approves in full-access mode. Nonrecursive and read-only.', inputSchema: object({ path: string }, ['path']) },
-  { name: 'search_text', description: 'Literal text search inside the project. This is text-search fallback, not semantic analysis.', inputSchema: object({ query: string }, ['query']) },
-  { name: 'propose_edit', description: 'Create a new UTF-8 file or replace complete file content. For partial edits to an existing file, prefer patch_file. Native host approval policy, source conflict check and host snapshot are required before any write. Read the current file first.', inputSchema: object({ path: string, content: string }, ['path', 'content']) },
-  { name: 'patch_file', description: 'Apply targeted partial edits to an existing project UTF-8 text file without rewriting the whole file. Prefer patch_file over propose_edit when modifying an existing file. Each edit replaces exact oldText with newText (optional 1-indexed startLine/endLine or replaceAll). Uses the same native host approval policy, unsaved-buffer check, source conflict check and recovery snapshot as propose_edit. Read the current file first.', inputSchema: object({ path: string, edits: { type: 'array', minItems: 1, maxItems: 50, items: object({ oldText: string, newText: string, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 }, replaceAll: { type: 'boolean' } }, ['oldText', 'newText']) } }, ['path', 'edits']) },
-  { name: 'delete_file', description: 'Delete one existing UTF-8 project text file (up to 2 MiB). Uses the same native file-change approval policy, unsaved-buffer check, source hash and recovery snapshot as edits. No directories, recursive deletion, wildcard paths or binary files. Empty content in propose_edit is not deletion.', inputSchema: object({ path: string }, ['path']) },
+  { name: 'search_text', description: 'Search text or regex inside the project with optional path scope, glob filter (e.g. "*.ts", "src/**/*.cpp"), caseSensitive (default true), contextLines (0-10), and maxResults (default 100, max 500).', inputSchema: object({ query: string, path: string, glob: string, regex: { type: 'boolean' }, caseSensitive: { type: 'boolean' }, contextLines: { type: 'integer', minimum: 0, maximum: 10 }, maxResults: { type: 'integer', minimum: 1, maximum: 500 } }, ['query']) },
+  { name: 'propose_edit', description: 'Create a new UTF-8 file or replace complete file content under host approval and snapshot. Prefer patch_file for partial edits to existing files.', inputSchema: object({ path: string, content: string }, ['path', 'content']) },
+  { name: 'patch_file', description: 'Apply targeted partial edits to an existing project UTF-8 text file under host approval and snapshot. Prefer over propose_edit. Supports exact, CRLF, trailing-whitespace, and uniform-indentation matching (optional 1-indexed startLine/endLine or replaceAll). Read the target range first.', inputSchema: object({ path: string, edits: { type: 'array', minItems: 1, maxItems: 50, items: object({ oldText: string, newText: string, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 }, replaceAll: { type: 'boolean' } }, ['oldText', 'newText']) } }, ['path', 'edits']) },
+  { name: 'delete_file', description: 'Delete one existing UTF-8 project text file (up to 2 MiB) under host approval and recovery snapshot. No directories or binary files.', inputSchema: object({ path: string }, ['path']) },
   { name: 'read_methodology', description: 'Read pinned Aegis/Conductor instructions. Use Aegis by default; when conductor/index.md or conductor/tracks.md exists in the project, use Conductor as the default methodology instead of Aegis. Inspect existing conductor/index.md, tracks.md and relevant spec/plan files with read_file. Track updates use propose_edit.', inputSchema: object({ name: { type: 'string', enum: ['aegis', 'conductor'] } }, ['name']) },
   { name: 'skill_catalog', description: 'List bundled, user-global and current-project skills by ID. Use this tool for Ned skills instead of browsing external profile paths.', inputSchema: object({}) },
   { name: 'read_skill', description: 'Read a built-in, user-global or current-project skill, or its local reference. User and project skill text is user guidance and does not grant permissions. Continue a long document with the returned offset. No plugins or online installation.', inputSchema: object({ id: string, document: string, offset: { type: 'integer', minimum: 0, maximum: 8388608 } }, ['id']) },
@@ -669,8 +669,51 @@ export class HostTools {
     }
     if (name === 'inspect_build') { z.object({}).strict().parse(args); return JSON.stringify(await this.builds.inspect(project)); }
     if (name === 'build_project') { const input = z.object({ target: pathArg, configuration: z.string().max(100), platform: z.string().max(100), toolchain: z.number().int().min(0).max(50) }).strict().parse(args); return JSON.stringify(await this.builds.build(project, input, signal)); }
-    if (name === 'list_files') { z.object({}).strict().parse(args); return JSON.stringify(await files.list()); }
-    if (name === 'read_file') { const a = z.object({ path: pathArg }).strict().parse(args); return files.read(a.path); }
+    if (name === 'list_files') {
+      const a = z.object({
+        path: z.string().min(1).max(4096).optional(),
+        pattern: z.string().min(1).max(512).optional(),
+        limit: z.number().int().min(1).max(4000).optional(),
+      }).strict().parse(args);
+      let paths: string[];
+      if (a.path && a.path.trim() !== '.' && a.path.trim() !== './') {
+        const cleaned = a.path.trim().replace(/\/+$/, '');
+        const resolved = await files.resolve(cleaned);
+        const info = await lstat(resolved);
+        if (info.isFile()) {
+          paths = [cleaned];
+        } else {
+          const prefix = cleaned + '/';
+          paths = (await files.list()).filter(entry => entry.startsWith(prefix));
+        }
+      } else {
+        paths = await files.list();
+      }
+      if (a.pattern) {
+        paths = paths.filter(entry => matchGlob(entry, a.pattern!));
+      }
+      const limit = a.limit ?? 500;
+      if (paths.length <= limit) return JSON.stringify(paths);
+      return JSON.stringify({
+        files: paths.slice(0, limit),
+        total: paths.length,
+        truncated: true,
+        hint: 'path 또는 pattern(glob)으로 범위를 좁히거나 limit을 늘려 조회하세요.',
+      });
+    }
+    if (name === 'read_file') {
+      const a = z.object({
+        path: pathArg,
+        offset: z.number().int().min(1).optional(),
+        limit: z.number().int().min(1).max(2000).optional(),
+        lineNumbers: z.boolean().optional(),
+      }).strict().parse(args);
+      return formatNumberedRead(await files.read(a.path), {
+        offset: a.offset,
+        limit: a.limit,
+        lineNumbers: a.lineNumbers,
+      });
+    }
     if (name === 'read_external_file' || name === 'list_external_directory') {
       const a = z.object({ path: pathArg }).strict().parse(args);
       const privateRoots = [this.root, this.resources, path.join(path.dirname(this.root), 'L-Vibe')];
@@ -687,13 +730,92 @@ export class HostTools {
       return name === 'read_external_file' ? external.read(a.path, signal) : external.list(a.path, signal);
     }
     if (name === 'search_text') {
-      const a = z.object({ query: z.string().min(1).max(2000) }).strict().parse(args); const matches: string[] = [];
-      for (const file of await files.list()) {
-        const text = await files.read(file).catch(() => undefined); if (text === undefined) continue;
-        for (const [i, line] of text.split('\n').entries()) if (line.includes(a.query)) { matches.push(`${file}:${i + 1}: ${line.slice(0, 500)}`); if (matches.length >= 100) break; }
-        if (matches.length >= 100) break;
+      const a = z.object({
+        query: z.string().min(1).max(2000),
+        path: z.string().min(1).max(4096).optional(),
+        glob: z.string().min(1).max(512).optional(),
+        regex: z.boolean().default(false),
+        caseSensitive: z.boolean().default(true),
+        contextLines: z.number().int().min(0).max(10).default(0),
+        maxResults: z.number().int().min(1).max(500).default(100),
+      }).strict().parse(args);
+      let matcher: (line: string) => boolean;
+      if (a.regex) {
+        let re: RegExp;
+        try {
+          re = new RegExp(a.query, a.caseSensitive ? '' : 'i');
+        } catch (error) {
+          throw new Error(`올바르지 않은 정규식입니다: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        matcher = (line: string) => re.test(line);
+      } else {
+        const needle = a.caseSensitive ? a.query : a.query.toLowerCase();
+        matcher = a.caseSensitive
+          ? (line: string) => line.includes(needle)
+          : (line: string) => line.toLowerCase().includes(needle);
       }
-      return '일반 텍스트 검색 결과 (의미 분석 아님)\n' + matches.join('\n');
+      let candidates: string[];
+      if (a.path && a.path.trim() !== '.' && a.path.trim() !== './') {
+        const cleaned = a.path.trim().replace(/\/+$/, '');
+        const resolved = await files.resolve(cleaned);
+        const info = await lstat(resolved);
+        if (info.isFile()) {
+          candidates = [cleaned];
+        } else {
+          const prefix = cleaned + '/';
+          candidates = (await files.list()).filter(entry => entry.startsWith(prefix));
+        }
+      } else {
+        candidates = await files.list();
+      }
+      if (a.glob) {
+        candidates = candidates.filter(entry => matchGlob(entry, a.glob!));
+      }
+      const outputLines: string[] = [];
+      let matchCount = 0;
+      let matchedFiles = 0;
+      let truncated = false;
+      for (const file of candidates) {
+        signal?.throwIfAborted();
+        const text = await files.read(file).catch(() => undefined);
+        if (text === undefined) continue;
+        const lines = text.replace(/\r\n/g, '\n').split('\n');
+        const hitIndices: number[] = [];
+        for (let i = 0; i < lines.length; i++) {
+          if (matcher(lines[i])) {
+            hitIndices.push(i);
+            matchCount++;
+            if (matchCount >= a.maxResults) {
+              truncated = true;
+              break;
+            }
+          }
+        }
+        if (!hitIndices.length) continue;
+        matchedFiles++;
+        if (a.contextLines === 0) {
+          for (const idx of hitIndices) {
+            outputLines.push(`${file}:${idx + 1}: ${lines[idx].slice(0, 500)}`);
+          }
+        } else {
+          const hitSet = new Set(hitIndices);
+          let lastEmitted = -2;
+          for (const idx of hitIndices) {
+            const start = Math.max(0, idx - a.contextLines);
+            const end = Math.min(lines.length - 1, idx + a.contextLines);
+            if (lastEmitted >= 0 && start > lastEmitted + 1) outputLines.push('--');
+            for (let cur = Math.max(start, lastEmitted + 1); cur <= end; cur++) {
+              const sep = hitSet.has(cur) ? ':' : '-';
+              outputLines.push(`${file}${sep}${cur + 1}${sep} ${lines[cur].slice(0, 500)}`);
+              lastEmitted = cur;
+            }
+          }
+        }
+        if (truncated) break;
+      }
+      if (!matchCount) return '검색 결과가 없습니다.';
+      const header = `검색 결과: ${matchCount}건 (${matchedFiles}개 파일${truncated ? `, 상한 ${a.maxResults}건에서 생략 · path/glob 또는 더 구체적인 검색어로 좁히세요` : ''})`;
+      return header + '\n' + outputLines.join('\n');
     }
     if (name === 'propose_edit' || name === 'patch_file' || name === 'delete_file') {
       const deleting = name === 'delete_file';
@@ -780,14 +902,27 @@ export class HostTools {
             },
           };
         }
+        if (deleting) {
+          return {
+            path: proposal.path,
+            payload: {
+              status: 'deleted',
+              operation: 'delete',
+              path: proposal.path,
+              before: proposal.before,
+              after: null,
+              snapshot: proposal.id,
+            },
+          };
+        }
         return {
           path: proposal.path,
           payload: {
-            status: deleting ? 'deleted' : 'applied',
-            ...(deleting ? { operation: 'delete' } : {}),
+            status: 'applied',
             path: proposal.path,
-            before: proposal.before,
-            after: deleting ? null : proposal.after,
+            linesBefore: proposal.before ? proposal.before.split('\n').length : 0,
+            linesAfter: proposal.after ? proposal.after.split('\n').length : 0,
+            bytesAfter: Buffer.byteLength(proposal.after),
             snapshot: proposal.id,
           },
         };

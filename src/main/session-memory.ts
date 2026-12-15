@@ -88,7 +88,7 @@ const MAX_TOOL_ARGS_CHARS = 160;
 const MAX_TURN_TOOLS_CHARS = 2000;
 const MAX_RECALL_BYTES = 3500;
 const RECALL_MIN_SCORE = 0.35;
-const RECALL_CACHE_TTL_MS = 60_000;
+const RECALL_CACHE_TTL_MS = 600_000;
 const RECALL_CACHE_MAX = 32;
 
 export function isSessionMemoryOptOut(text: string): boolean {

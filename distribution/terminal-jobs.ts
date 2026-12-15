@@ -56,6 +56,27 @@ export function terminalEnvironment(
 
 const noninteractiveLaunch = 'import subprocess,sys; sys.exit(subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL))';
 const maxRetainedJobs = 256;
+const TERMINAL_OUTPUT_MAX_CHARS = 16000;
+const TERMINAL_OUTPUT_HEAD_CHARS = 6000;
+
+export function truncateTerminalOutput(
+  output: string,
+  truncated = false,
+  capturedHead?: string,
+  maxChars = TERMINAL_OUTPUT_MAX_CHARS,
+  headChars = TERMINAL_OUTPUT_HEAD_CHARS,
+): { output: string; outputTruncated: boolean } {
+  const tailChars = Math.max(1000, maxChars - headChars);
+  if (!truncated && output.length <= maxChars) {
+    return { output, outputTruncated: false };
+  }
+  const head = (capturedHead && capturedHead.length > 0 ? capturedHead : output).slice(0, headChars);
+  const tail = output.slice(-tailChars);
+  const omittedNotice = truncated
+    ? '\n\n... [중간 출력 생략 · 앞 ' + head.length + '자(초기 오류) + 뒤 ' + tail.length + '자(최종 결과) 보존] ...\n\n'
+    : '\n\n... [중간 출력 ' + Math.max(0, output.length - head.length - tail.length) + '자 생략 · 앞 ' + head.length + '자 + 뒤 ' + tail.length + '자 보존] ...\n\n';
+  return { output: head + omittedNotice + tail, outputTruncated: true };
+}
 
 type Job = {
   id: string;
@@ -68,6 +89,7 @@ type Job = {
   result?: CommandResult;
   error?: 'start-failed' | 'stop-unconfirmed' | 'stopped';
   output?: string;
+  outputHead?: string;
   outputTruncated?: boolean;
 };
 
@@ -185,8 +207,14 @@ export class TerminalJobs {
       }
       signal.throwIfAborted();
       job.result = await owner.run({ executable: python, args: ['-I', '-B', '-c', noninteractiveLaunch, shell.program, ...args], cwd: job.project, env }, signal, false, (output, truncated) => {
-        job.output = output.slice(-12000);
-        job.outputTruncated = truncated || output.length > 12000;
+        if (!truncated && (job.outputHead?.length ?? 0) < TERMINAL_OUTPUT_HEAD_CHARS) {
+          job.outputHead = output.slice(0, TERMINAL_OUTPUT_HEAD_CHARS);
+        } else if (!job.outputHead && output.length > 0) {
+          job.outputHead = output.slice(0, TERMINAL_OUTPUT_HEAD_CHARS);
+        }
+        const formatted = truncateTerminalOutput(output, truncated, job.outputHead, TERMINAL_OUTPUT_MAX_CHARS, TERMINAL_OUTPUT_HEAD_CHARS);
+        job.output = formatted.output;
+        job.outputTruncated = formatted.outputTruncated;
       });
     } catch {
       job.error = owner.stoppingUnconfirmed ? 'stop-unconfirmed' : signal.aborted ? 'stopped' : 'start-failed';
