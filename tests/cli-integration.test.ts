@@ -424,11 +424,33 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
     else process.env.NED_ORCA_SKILLS_ROOT = prevOrcaSkillsRoot;
   });
 
+  await writeFile(path.join(project, 'orca-note.txt'), 'before-orca\n', 'utf8');
+
   const modelRequests: string[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    modelRequests.push(Buffer.concat(chunks).toString('utf8'));
+    const raw = Buffer.concat(chunks).toString('utf8');
+    modelRequests.push(raw);
+    const body = JSON.parse(raw);
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    let lastUserIdx = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user') { lastUserIdx = i; break; }
+    }
+    const lastUser = lastUserIdx >= 0 ? messages[lastUserIdx] : undefined;
+    const lastText = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+    const toolMsgs = lastUserIdx >= 0 ? messages.slice(lastUserIdx + 1).filter((m: any) => m.role === 'tool') : [];
+    if (lastText.includes('ORCA_EDIT_TEST')) {
+      if (toolMsgs.length === 0) {
+        sendSseCompletion(res, {
+          toolCalls: [{ id: 'call_orca_edit', name: 'ned_host_propose_edit', arguments: JSON.stringify({ path: 'orca-note.txt', content: 'after-orca\n' }) }],
+        });
+        return;
+      }
+      sendSseCompletion(res, { content: 'ORCA_EDIT_DONE:' + toolMsgs.map((m: any) => String(m.content)).join('|') });
+      return;
+    }
     sendSseCompletion(res, { content: 'ORCA_OK' });
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
@@ -440,6 +462,7 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
     dataDir,
     resources,
     { isEncryptionAvailable: () => true, encryptString: Buffer.from, decryptString: b => b.toString() },
+    async () => true,
   );
   await runtime.initialize(configSchema.parse({
     model: { providerID: 'intranet', model: 'qwen-main' },
@@ -459,10 +482,15 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
     throw new Error('GUI selectProject must not be invoked for ned acp');
   });
   await owner.start();
+  runtime.setEditorCheck((session, proj, proposal, signal) => owner.checkBuffer(session, proj, proposal, signal));
 
   let helper: ReturnType<typeof spawn> | undefined;
   let agent: ReturnType<typeof spawn> | undefined;
+  let zedHelper: ReturnType<typeof spawn> | undefined;
+  let zedAgent: ReturnType<typeof spawn> | undefined;
   t.after(async () => {
+    zedAgent?.kill();
+    zedHelper?.kill();
     agent?.kill();
     helper?.kill();
     await owner.close();
@@ -657,14 +685,104 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   assert.match(allUpstreamPrompts, /ORCA_ORCHESTRATION_BODY_MARKER/);
   assert.match(allUpstreamPrompts, /ORCA_STANDING_INSTRUCTION_MARKER/);
 
-  const delRes = await rpc(5, 'session/delete', { sessionId: newRes.result.sessionId });
+  // 2b) Real file edit over Orca ned acp (no fs.readTextFile capability) must not fail with "Editor buffer check unavailable"
+  const editPromptRes = await rpc(5, 'session/prompt', {
+    sessionId: newRes.result.sessionId,
+    prompt: [{ type: 'text', text: 'ORCA_EDIT_TEST' }],
+    _meta: { promptId: 'orca-p2', requestId: 'orca-p2' },
+  });
+  assert.equal(editPromptRes.error, undefined, JSON.stringify(editPromptRes));
+  assert.equal(editPromptRes.result?.stopReason, 'end_turn');
+  assert.equal(await readFile(path.join(project, 'orca-note.txt'), 'utf8'), 'after-orca\n');
+
+  const delRes = await rpc(6, 'session/delete', { sessionId: newRes.result.sessionId });
   assert.equal(delRes.error, undefined, JSON.stringify(delRes));
 
-  // Shut down ACP agent and release helper lease -> ephemeral project authorization is cleaned up
+  // Shut down Orca ACP agent and release helper lease -> ephemeral project authorization is cleaned up
   acpAgent.stdin.end();
   await new Promise<void>(resolve => acpAgent.once('exit', () => resolve()));
   helper!.stdin!.end();
   await new Promise<void>(resolve => helper!.once('exit', () => resolve()));
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(runtime.isProjectAllowed(project), false);
+
+  // 3) External editor (pure Zed) ned acp WITH fs.readTextFile=true still enforces unsaved buffer protection
+  zedHelper = spawn(process.execPath, [cliScript, '--internal-prepare', 'acp'], {
+    cwd: project,
+    env: baseEnv,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const zedSpec = await new Promise<any>((resolve, reject) => {
+    let buf = '';
+    let errBuf = '';
+    zedHelper!.stderr!.on('data', d => { errBuf += d.toString(); });
+    zedHelper!.stdout!.on('data', d => {
+      buf += d.toString();
+      const idx = buf.indexOf('\n');
+      if (idx >= 0) {
+        const line = buf.slice(0, idx).trim();
+        if (line.startsWith('NED_CLI_SPEC:')) resolve(JSON.parse(line.slice('NED_CLI_SPEC:'.length)));
+      }
+    });
+    zedHelper!.once('exit', code => reject(new Error(`zed helper exited early (${code}): ${errBuf}`)));
+  });
+  zedAgent = spawn(zedSpec.program, zedSpec.args, {
+    cwd: zedSpec.cwd,
+    env: { ...process.env, ...zedSpec.envSet },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const zedResponses = new Map<number, (msg: any) => void>();
+  let zedBuf = '';
+  let zedStderr = '';
+  let zedDirty = false;
+  let zedBufferReads = 0;
+  zedAgent.stderr!.on('data', d => { zedStderr += d.toString(); });
+  zedAgent.stdout!.on('data', d => {
+    zedBuf += d.toString();
+    let nl: number;
+    while ((nl = zedBuf.indexOf('\n')) >= 0) {
+      const line = zedBuf.slice(0, nl).trim();
+      zedBuf = zedBuf.slice(nl + 1);
+      if (!line) continue;
+      const msg = JSON.parse(line);
+      if (msg.method === 'fs/read_text_file') {
+        zedBufferReads++;
+        zedAgent!.stdin!.write(JSON.stringify({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { content: zedDirty ? 'unsaved-zed-edit\n' : 'after-orca\n' },
+        }) + '\n');
+      } else if (typeof msg.id === 'number' && zedResponses.has(msg.id)) {
+        const fn = zedResponses.get(msg.id)!;
+        zedResponses.delete(msg.id);
+        fn(msg);
+      }
+    }
+  });
+  const zedRpc = (id: number, method: string, params: unknown) => new Promise<any>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Zed ACP ${method} timed out; stderr=${zedStderr}`)), 30_000);
+    zedResponses.set(id, msg => { clearTimeout(timer); resolve(msg); });
+    zedAgent!.stdin!.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+  const zedInit = await zedRpc(1, 'initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: true, writeTextFile: false }, terminal: false } });
+  assert.equal(zedInit.error, undefined, JSON.stringify(zedInit));
+  const zedNew = await zedRpc(2, 'session/new', { cwd: project, mcpServers: [] });
+  assert.equal(zedNew.error, undefined, JSON.stringify(zedNew));
+  const sampleProposal = { id: 'zed-buf-1', callId: 'call-zed-1', path: 'orca-note.txt', before: 'after-orca\n', after: 'from-zed\n', baseHash: 'sha256:test', operation: 'write' as const, status: 'pending' as const };
+  await owner.checkBuffer(zedNew.result.sessionId, project, sampleProposal);
+  assert.ok(zedBufferReads >= 1, 'Expected fs/read_text_file to be called when client advertises readTextFile=true');
+  zedDirty = true;
+  await assert.rejects(
+    owner.checkBuffer(zedNew.result.sessionId, project, sampleProposal),
+    /저장하지 않은 편집기 변경이 있습니다/,
+  );
+  await zedRpc(3, 'session/delete', { sessionId: zedNew.result.sessionId });
+  zedAgent.stdin!.end();
+  await new Promise<void>(resolve => zedAgent!.once('exit', () => resolve()));
+  zedHelper.stdin!.end();
+  await new Promise<void>(resolve => zedHelper!.once('exit', () => resolve()));
   await new Promise(r => setTimeout(r, 150));
   assert.equal(runtime.isProjectAllowed(project), false);
 });

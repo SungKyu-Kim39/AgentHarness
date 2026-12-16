@@ -307,6 +307,9 @@ export class AgentOwner {
       }
       return;
     }
+    if (policy?.origin === 'acp' && (!policy.clientId || !this.cliPeers.has(policy.clientId))) {
+      throw new Error('ACP 클라이언트 연결이 종료되어 파일 수정을 보류합니다.');
+    }
     const peer = this.sessions.get(session);
     if (!peer) throw new Error('편집기 연결이 없어 파일 수정을 보류합니다.');
     const response = await peer.call('checkBuffer', {

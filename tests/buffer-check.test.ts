@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizeBufferText, buffersMatch, verifyEditorBuffer } from '../distribution/ned/buffer-check';
+import { normalizeBufferText, buffersMatch, verifyEditorBuffer, runAcpBufferCheck } from '../distribution/ned/buffer-check';
 import { ProjectFiles } from '../src/main/files';
 
 test('normalizeBufferText matches Zed BOM removal and CRLF/CR line-ending normalization', () => {
@@ -131,4 +131,58 @@ test('verifyEditorBuffer retries transient RPC errors within budget and fails fa
     /편집기 버퍼 확인 실패/,
   );
   assert.equal(abortedCalls, 1);
+});
+
+test('runAcpBufferCheck skips buffer reads for external ACP clients without fs.readTextFile while keeping editor protection', async () => {
+  let readCalls = 0;
+  const skipped = await runAcpBufferCheck(
+    { hasSession: true, hasAcp: true, canRead: false, externalAcp: true },
+    async () => {
+      readCalls++;
+      return { content: 'must not be read' };
+    },
+    { before: 'disk text\n' },
+    { retryDelaysMs: [1] },
+  );
+  assert.deepEqual(skipped, { matches: true, attempts: 0, skipped: true });
+  assert.equal(readCalls, 0);
+
+  const dirtyEditor = await runAcpBufferCheck(
+    { hasSession: true, hasAcp: true, canRead: true, externalAcp: true },
+    async () => {
+      readCalls++;
+      return { content: 'unsaved editor text\n' };
+    },
+    { before: 'disk text\n' },
+    { retryDelaysMs: [1] },
+  );
+  assert.equal(dirtyEditor.matches, false);
+  assert.equal(readCalls, 2);
+
+  await assert.rejects(
+    runAcpBufferCheck(
+      { hasSession: true, hasAcp: true, canRead: false, externalAcp: false },
+      async () => ({ content: 'unused' }),
+      { before: 'disk text\n' },
+    ),
+    /Editor buffer check unavailable/,
+  );
+
+  await assert.rejects(
+    runAcpBufferCheck(
+      { hasSession: false, hasAcp: true, canRead: false, externalAcp: true },
+      async () => ({ content: 'unused' }),
+      { before: 'disk text\n' },
+    ),
+    /Editor buffer check unavailable/,
+  );
+
+  await assert.rejects(
+    runAcpBufferCheck(
+      { hasSession: true, hasAcp: false, canRead: false, externalAcp: true },
+      async () => ({ content: 'unused' }),
+      { before: 'disk text\n' },
+    ),
+    /Editor buffer check unavailable/,
+  );
 });

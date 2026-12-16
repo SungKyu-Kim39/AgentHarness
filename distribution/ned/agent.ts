@@ -13,7 +13,7 @@ import { MessageDelivery } from './message-delivery';
 import { isChildSessionUpdate } from './acp-filter';
 import { localStreamFetch } from '../../src/main/local-stream-fetch';
 import { permissionMode, permissionOption, permissionConfigId, type PermissionMode } from './permission-policy';
-import { verifyEditorBuffer } from './buffer-check';
+import { runAcpBufferCheck } from './buffer-check';
 import { extractModeFromConfigOptions, formatModeConfigOptions } from '../../src/main/skill-routing';
 import { mcpPromptWithTicket, userMcpCommandPattern } from '../../src/shared/user-mcp';
 import { ORCA_SHARED_SKILL_IDS } from './cli-policy';
@@ -72,6 +72,7 @@ async function main() {
     if (original) sessionOptions.set(session, formatModeConfigOptions(original.filter(option => option.id !== permissionConfigId && !option.id.startsWith(permissionConfigId + '.'))));
     return [...(sessionOptions.get(session) ?? []), permissionOption(mode, revision)];
   };
+  const cliToken = process.env.NED_ACP_CLI_TOKEN;
   const peer = new Peer(socket, async (method, params) => {
     if (method === 'permissionsChanged') {
       state(params);
@@ -84,15 +85,20 @@ async function main() {
       if (editorWriter) await Promise.all([...sessions].map(publishCommands));
       return {};
     }
-    if (method !== 'checkBuffer' || !sessions.has(params?.session) || !acp || !canRead) throw new Error('Editor buffer check unavailable');
-    return verifyEditorBuffer(
+    if (method !== 'checkBuffer') throw new Error('Editor buffer check unavailable');
+    return runAcpBufferCheck(
+      {
+        hasSession: sessions.has(params?.session),
+        hasAcp: Boolean(acp),
+        canRead,
+        externalAcp: Boolean(cliToken),
+      },
       () => acp.client.request(methods.client.fs.readTextFile, { sessionId: params.session, path: params.path },
         { cancellationSignal: AbortSignal.timeout(12000) }),
       { before: params.before, missing: params.missing },
     );
   });
   peer.onClose(() => { process.exitCode = 1; process.stdin.destroy(); });
-  const cliToken = process.env.NED_ACP_CLI_TOKEN;
   const orcaStandingInstructions = cliToken ? await readOrcaStandingInstructions(process.env) : undefined;
   const deliveredStandingInstructions = new Set<string>();
   const endpoint = await peer.call('hello', { token: descriptor.token, ...(cliToken ? { cliToken } : {}) });
@@ -224,6 +230,7 @@ async function main() {
           }
           if (message.method === 'session/prompt') {
             const { sessionId, prompt } = message.params;
+            if (typeof sessionId === 'string' && sessions.has(sessionId)) trackSession(sessionId);
             const first = prompt?.[0];
             const skill = first?.type === 'text' ? /^\s*\/skill-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\s|$)/.exec(first.text) : null;
             const directOrcaSkill = !skill && cliToken && first?.type === 'text' ? ORCA_DIRECT_SKILL_PATTERN.exec(first.text) : null;

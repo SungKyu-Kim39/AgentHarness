@@ -6,10 +6,18 @@ export interface BufferCheckRequest {
 export interface BufferCheckResult {
   matches: boolean;
   attempts: number;
+  skipped?: boolean;
   editorLength?: number;
   diskLength?: number;
   diskHasBom?: boolean;
   diskHasStandaloneCr?: boolean;
+}
+
+export interface AcpBufferCheckContext {
+  hasSession: boolean;
+  hasAcp: boolean;
+  canRead: boolean;
+  externalAcp: boolean;
 }
 
 /**
@@ -111,4 +119,30 @@ export async function verifyEditorBuffer(
     diskHasBom,
     diskHasStandaloneCr,
   };
+}
+
+/**
+ * Resolves an ACP `checkBuffer` request.
+ * External ACP hosts launched via `ned acp` (e.g., Orca Native Chat) may not
+ * expose editor buffers (`clientCapabilities.fs.readTextFile !== true`), in
+ * which case there is no unsaved editor buffer to protect and the check passes.
+ * Editor clients that advertise `fs.readTextFile: true` (e.g., Zed) still go
+ * through full `verifyEditorBuffer` protection.
+ */
+export async function runAcpBufferCheck(
+  context: AcpBufferCheckContext,
+  readTextFile: () => Promise<{ content?: unknown }>,
+  params: BufferCheckRequest,
+  options?: { retryDelaysMs?: readonly number[]; signal?: AbortSignal },
+): Promise<BufferCheckResult> {
+  if (!context.hasSession || !context.hasAcp) {
+    throw new Error('Editor buffer check unavailable');
+  }
+  if (!context.canRead) {
+    if (context.externalAcp) {
+      return { matches: true, attempts: 0, skipped: true };
+    }
+    throw new Error('Editor buffer check unavailable');
+  }
+  return verifyEditorBuffer(readTextFile, params, options);
 }
