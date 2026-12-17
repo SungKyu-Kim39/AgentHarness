@@ -1,0 +1,21 @@
+{
+  "product": "Ned",
+  "version": "0.6.1",
+  "buildRevision": "rebuild2",
+  "auditSourceCommit": "db1f0e2436e2674b5fe8072672cecae3efd72806",
+  "bundleSourceCommit": "6fa7fea816d1d91c1d764bbd8a798f7c7eb901a1",
+  "sourceCommit": "db1f0e2436e2674b5fe8072672cecae3efd72806",
+  "archive": "Ned-0.6.1-rebuild2-windows-x64.tgz",
+  "bytes": 1753907116,
+  "sha256": "43166cd8724265cbec68baf75fe9e6fa655d6542c77b3eab906bd30b33b40585",
+  "files": {
+    "encoding": "ascii",
+    "files": 52,
+    "directories": 2
+  },
+  "installer": {
+    "name": "Ned-0.6.1-rebuild2-win-x64.exe",
+    "bytes": 1396692173,
+    "sha256": "45ec48eadb44fe75f55e5c657ddff01fdfe804da155c4fe53dcd000c7a681e04"
+  }
+}
