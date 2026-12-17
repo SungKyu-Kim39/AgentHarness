@@ -272,11 +272,13 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
     const agentScript = resolveAgentScript();
     const peer = await ensureHostPeer(dataRoot, hostExecutable, cmd.noTray);
     let attached: CliAttachResult | undefined;
+    let handedOff = false;
     try {
       const attachWith = (cwd: string) => peer.call('cli/attach', {
         cwd,
         pid: process.pid,
         clientKind: 'acp',
+        ...(prepareMode ? { handoff: true } : {}),
         ...(cmd.permissionOverride ? { permissionOverride: cmd.permissionOverride } : {}),
         readOnly: cmd.readOnly,
         disableSubagents: cmd.disableSubagents,
@@ -306,8 +308,9 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
           args: acpArgs,
           envSet: acpEnvSet,
           envRemove: [],
+          keepHelper: false,
         });
-        await waitForLeaseRelease();
+        handedOff = true;
         return 0;
       }
 
@@ -328,7 +331,7 @@ export async function runCli(rawArgv: readonly string[]): Promise<number> {
       });
       return exitCode;
     } finally {
-      if (attached) {
+      if (attached && !handedOff) {
         await peer.call('cli/detach', {}, AbortSignal.timeout(3000)).catch(() => {});
       }
       peer.close();

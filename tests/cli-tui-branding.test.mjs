@@ -127,4 +127,57 @@ test('Rust ned launcher runs --internal-prepare helper and directly executes chi
   assert.equal(payload.runAsNode, null);
   assert.deepEqual(payload.args, ['--server', 'http://127.0.0.1:9999']);
   assert.equal(await readFile(detachMarker, 'utf8'), 'DETACHED_OK');
+
+  // Verify keepHelper: false (used by `ned acp` lease handoff) reaps helper immediately while child still runs
+  const helperExitedMarker = path.join(stage, 'helper-exited.txt');
+  const handoffTarget = path.join(stage, 'fake-agent.cjs');
+  await writeFile(handoffTarget, [
+    'const fs = require("node:fs");',
+    `const marker = ${JSON.stringify(helperExitedMarker)};`,
+    'const deadline = Date.now() + 3000;',
+    '(function poll() {',
+    '  if (fs.existsSync(marker)) {',
+    '    process.stdout.write("HELPER_REAPED_BEFORE_CHILD_EXIT\\n");',
+    '    process.exit(0);',
+    '  }',
+    '  if (Date.now() > deadline) { process.exit(42); }',
+    '  setTimeout(poll, 25);',
+    '})();',
+  ].join('\n'), 'utf8');
+
+  const handoffHelper = path.join(stage, 'fake-acp-cli.cjs');
+  await writeFile(handoffHelper, [
+    'const fs = require("node:fs");',
+    'const spec = {',
+    '  action: "exec",',
+    `  program: ${JSON.stringify(process.execPath)},`,
+    `  cwd: ${JSON.stringify(stage)},`,
+    `  args: [${JSON.stringify(handoffTarget)}],`,
+    '  envSet: {},',
+    '  envRemove: [],',
+    '  keepHelper: false,',
+    '};',
+    'process.stdout.write("NED_CLI_SPEC:" + JSON.stringify(spec) + "\\n");',
+    `fs.writeFileSync(${JSON.stringify(helperExitedMarker)}, "EXITED");`,
+    'process.exit(0);',
+  ].join('\n'), 'utf8');
+
+  const handoffResult = await new Promise((resolve, reject) => {
+    const child = spawn(launcherBin, ['acp'], {
+      env: {
+        ...process.env,
+        NED_CLI_NODE_EXECUTABLE: process.execPath,
+        NED_CLI_SCRIPT: handoffHelper,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', d => { stdout += d.toString(); });
+    child.stderr.on('data', d => { stderr += d.toString(); });
+    child.once('error', reject);
+    child.once('exit', code => resolve({ code, stdout, stderr }));
+  });
+  assert.equal(handoffResult.code, 0, `handoff launcher exited ${handoffResult.code}: ${handoffResult.stderr}`);
+  assert.equal(handoffResult.stdout.trim(), 'HELPER_REAPED_BEFORE_CHILD_EXIT');
 });

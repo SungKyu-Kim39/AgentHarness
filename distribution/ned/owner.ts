@@ -13,6 +13,15 @@ export interface AgentOwnerOptions {
   onCliPeersChange?: (count: number) => void;
   getHostStatus?: () => CliHostStatus;
   requestHostStop?: (force?: boolean) => Promise<{ stopped: boolean; message?: string }>;
+  acpHandoffTimeoutMs?: number;
+}
+
+interface CliPeerEntry {
+  peer?: Peer;
+  context: CliClientContext;
+  handoff: boolean;
+  claimed: boolean;
+  handoffTimer?: NodeJS.Timeout;
 }
 
 export class AgentOwner {
@@ -21,7 +30,7 @@ export class AgentOwner {
   private peers = new Set<Peer>();
   private peerAuthorized = new Map<Peer, Set<string>>();
   private sessions = new Map<string, Peer>();
-  private cliPeers = new Map<string, { peer: Peer; context: CliClientContext }>();
+  private cliPeers = new Map<string, CliPeerEntry>();
   private peerCliClient = new Map<Peer, string>();
   private pendingBinds = new Set<string>();
   readonly descriptor: string;
@@ -49,8 +58,12 @@ export class AgentOwner {
   private detachCliClient(clientId: string, interruptSessions: boolean) {
     const entry = this.cliPeers.get(clientId);
     if (!entry) return;
+    if (entry.handoffTimer) {
+      clearTimeout(entry.handoffTimer);
+      entry.handoffTimer = undefined;
+    }
     this.cliPeers.delete(clientId);
-    this.peerCliClient.delete(entry.peer);
+    if (entry.peer) this.peerCliClient.delete(entry.peer);
     const ownedSessions = [...entry.context.sessions];
     this.runtime.unregisterCliClient(clientId);
     for (const session of ownedSessions) {
@@ -83,8 +96,21 @@ export class AgentOwner {
           }
           if (typeof params?.cliToken === 'string' && params.cliToken) {
             const matched = this.runtime.getCliClientByToken(params.cliToken);
-            if (!matched) {
+            const entry = matched ? this.cliPeers.get(matched.clientId) : undefined;
+            if (!matched || !entry) {
               socket.destroy(); throw new Error('Invalid CLI ACP token');
+            }
+            if (entry.handoff) {
+              if (entry.claimed) {
+                socket.destroy(); throw new Error('CLI ACP token already claimed');
+              }
+              if (entry.handoffTimer) {
+                clearTimeout(entry.handoffTimer);
+                entry.handoffTimer = undefined;
+              }
+              entry.claimed = true;
+              entry.peer = peer;
+              this.peerCliClient.set(peer, matched.clientId);
             }
             acpCliClientId = matched.clientId;
           }
@@ -129,6 +155,7 @@ export class AgentOwner {
           const orcaPathEntries = sanitizeOrcaPathEntries(req.orcaPathEntries);
           const orcaContext = req.orcaContext === true || Boolean(orcaEnv);
           const clientKind = req.clientKind === 'run' ? 'run' : req.clientKind === 'acp' ? 'acp' : 'tui';
+          const handoff = clientKind === 'acp' && req.handoff === true;
           const policy: SessionExecutionPolicy = {
             origin: clientKind === 'acp' ? 'acp' : 'cli',
             clientId,
@@ -151,8 +178,22 @@ export class AgentOwner {
             policy,
             sessions: new Set<string>(),
           };
-          this.cliPeers.set(clientId, { peer, context });
-          this.peerCliClient.set(peer, clientId);
+          const entry: CliPeerEntry = {
+            ...(handoff ? {} : { peer }),
+            context,
+            handoff,
+            claimed: !handoff,
+          };
+          if (handoff) {
+            const timeoutMs = this.options?.acpHandoffTimeoutMs ?? 30_000;
+            entry.handoffTimer = setTimeout(() => {
+              if (!entry.claimed) this.detachCliClient(clientId, true);
+            }, timeoutMs);
+            entry.handoffTimer.unref?.();
+          } else {
+            this.peerCliClient.set(peer, clientId);
+          }
+          this.cliPeers.set(clientId, entry);
           this.runtime.registerCliClient(context);
           this.options?.onCliPeersChange?.(this.cliPeers.size);
           return {
@@ -334,6 +375,12 @@ export class AgentOwner {
     this.unwatchPermissions?.();
     this.unwatchMcp?.();
     this.stopping = true; await rm(this.descriptor, { force: true });
+    for (const entry of this.cliPeers.values()) {
+      if (entry.handoffTimer) {
+        clearTimeout(entry.handoffTimer);
+        entry.handoffTimer = undefined;
+      }
+    }
     for (const peer of this.peers) peer.close();
     await new Promise<void>(resolve => { if (!this.server?.listening) resolve(); else this.server.close(() => resolve()); });
     await Promise.allSettled([...this.cancelled, ...this.releases.values()]);

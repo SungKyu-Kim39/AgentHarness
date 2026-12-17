@@ -66,6 +66,13 @@ impl JsonValue {
         }
     }
 
+    fn as_bool(&self) -> Option<bool> {
+        match self {
+            JsonValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
     fn as_i64(&self) -> Option<i64> {
         match self {
             JsonValue::Number(n) => Some(*n),
@@ -312,6 +319,7 @@ enum PrepareSpec {
         args: Vec<String>,
         env_set: BTreeMap<String, String>,
         env_remove: Vec<String>,
+        keep_helper: bool,
     },
 }
 
@@ -374,12 +382,17 @@ fn parse_prepare_spec(json_str: &str) -> Result<PrepareSpec, String> {
                     env_remove.push(s.to_string());
                 }
             }
+            let keep_helper = obj
+                .get("keepHelper")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(true);
             Ok(PrepareSpec::Exec {
                 program,
                 cwd,
                 args,
                 env_set,
                 env_remove,
+                keep_helper,
             })
         }
         other => Err(format!("unsupported launch spec action: {}", other)),
@@ -388,8 +401,11 @@ fn parse_prepare_spec(json_str: &str) -> Result<PrepareSpec, String> {
 
 #[cfg(windows)]
 mod win32 {
-    use std::ffi::OsStr;
+    use std::ffi::{c_void, OsStr};
+    use std::mem;
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::AsRawHandle;
+    use std::process::Child;
     use std::ptr;
 
     type HANDLE = isize;
@@ -416,6 +432,8 @@ mod win32 {
     const INVALID_HANDLE_VALUE: HANDLE = -1;
     const TH32CS_SNAPPROCESS: DWORD = 0x0000_0002;
     const MAX_PATH: usize = 260;
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: DWORD = 9;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: DWORD = 0x0000_2000;
 
     pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -433,6 +451,39 @@ mod win32 {
         sz_exe_file: [u16; MAX_PATH],
     }
 
+    #[repr(C)]
+    pub(super) struct JobObjectBasicLimitInformation {
+        per_process_user_time_limit: i64,
+        per_job_user_time_limit: i64,
+        limit_flags: DWORD,
+        minimum_working_set_size: usize,
+        maximum_working_set_size: usize,
+        active_process_limit: DWORD,
+        affinity: usize,
+        priority_class: DWORD,
+        scheduling_class: DWORD,
+    }
+
+    #[repr(C)]
+    struct IoCounters {
+        read_operation_count: u64,
+        write_operation_count: u64,
+        other_operation_count: u64,
+        read_transfer_count: u64,
+        write_transfer_count: u64,
+        other_transfer_count: u64,
+    }
+
+    #[repr(C)]
+    pub(super) struct JobObjectExtendedLimitInformation {
+        basic_limit_information: JobObjectBasicLimitInformation,
+        io_info: IoCounters,
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    }
+
     #[link(name = "kernel32")]
     extern "system" {
         fn SetConsoleCtrlHandler(
@@ -446,7 +497,64 @@ mod win32 {
         fn CreateToolhelp32Snapshot(flags: DWORD, process_id: DWORD) -> HANDLE;
         fn Process32FirstW(snapshot: HANDLE, entry: *mut ProcessEntry32W) -> BOOL;
         fn Process32NextW(snapshot: HANDLE, entry: *mut ProcessEntry32W) -> BOOL;
+        fn CreateJobObjectW(job_attributes: *mut c_void, name: *const u16) -> HANDLE;
+        fn SetInformationJobObject(
+            job: HANDLE,
+            info_class: DWORD,
+            info: *const c_void,
+            info_len: DWORD,
+        ) -> BOOL;
+        fn AssignProcessToJobObject(job: HANDLE, process: HANDLE) -> BOOL;
         fn CloseHandle(handle: HANDLE) -> BOOL;
+    }
+
+    pub struct ChildJobObject {
+        handle: HANDLE,
+    }
+
+    impl ChildJobObject {
+        pub fn create_kill_on_close() -> Option<Self> {
+            let handle = unsafe { CreateJobObjectW(ptr::null_mut(), ptr::null()) };
+            if handle == 0 || handle == INVALID_HANDLE_VALUE {
+                return None;
+            }
+            let mut info: JobObjectExtendedLimitInformation = unsafe { mem::zeroed() };
+            info.basic_limit_information.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = unsafe {
+                SetInformationJobObject(
+                    handle,
+                    JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+                    (&info as *const JobObjectExtendedLimitInformation).cast::<c_void>(),
+                    mem::size_of::<JobObjectExtendedLimitInformation>() as DWORD,
+                )
+            };
+            if ok == 0 {
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                return None;
+            }
+            Some(Self { handle })
+        }
+
+        pub fn assign(&self, child: &Child) -> bool {
+            let proc_handle = child.as_raw_handle() as HANDLE;
+            if proc_handle == 0 || proc_handle == INVALID_HANDLE_VALUE {
+                return false;
+            }
+            unsafe { AssignProcessToJobObject(self.handle, proc_handle) != 0 }
+        }
+    }
+
+    impl Drop for ChildJobObject {
+        fn drop(&mut self) {
+            if self.handle != 0 && self.handle != INVALID_HANDLE_VALUE {
+                unsafe {
+                    let _ = CloseHandle(self.handle);
+                }
+                self.handle = 0;
+            }
+        }
     }
 
     #[link(name = "advapi32")]
@@ -844,11 +952,11 @@ fn main() -> ExitCode {
         }
     };
 
-    let helper_stdin = helper.stdin.take();
+    let mut helper_stdin = helper.stdin.take();
     let helper_stdout = match helper.stdout.take() {
         Some(s) => s,
         None => {
-            drop(helper_stdin);
+            helper_stdin.take();
             wait_helper_bounded(&mut helper, Duration::from_secs(2));
             eprintln!("Ned CLI launcher error: helper stdout unavailable");
             return ExitCode::from(1);
@@ -884,14 +992,14 @@ fn main() -> ExitCode {
         Some(raw) => match parse_prepare_spec(&raw) {
             Ok(s) => s,
             Err(err) => {
-                drop(helper_stdin);
+                helper_stdin.take();
                 wait_helper_bounded(&mut helper, Duration::from_secs(2));
                 eprintln!("Ned CLI launcher error: invalid launch spec ({})", err);
                 return ExitCode::from(1);
             }
         },
         None => {
-            drop(helper_stdin);
+            helper_stdin.take();
             let exit = helper.wait().ok().and_then(|s| s.code()).unwrap_or(1);
             return ExitCode::from(if exit == 0 { 1 } else { (exit & 0xff) as u8 });
         }
@@ -911,7 +1019,7 @@ fn main() -> ExitCode {
                 let _ = io::stderr().write_all(err.as_bytes());
                 let _ = io::stderr().flush();
             }
-            drop(helper_stdin);
+            helper_stdin.take();
             wait_helper_bounded(&mut helper, Duration::from_secs(3));
             ExitCode::from(code)
         }
@@ -921,11 +1029,23 @@ fn main() -> ExitCode {
             args: child_args,
             env_set,
             env_remove,
+            keep_helper,
         } => {
             #[cfg(windows)]
             win32::install_console_ctrl_handler();
             #[cfg(windows)]
             let _console_guard = win32::ConsoleModeGuard::capture();
+            // Create a KILL_ON_JOB_CLOSE Job Object AFTER the helper emitted NED_CLI_SPEC so
+            // any auto-started detached shared Ned host stays outside this launcher's job.
+            #[cfg(windows)]
+            let child_job = win32::ChildJobObject::create_kill_on_close();
+
+            if keep_helper {
+                #[cfg(windows)]
+                if let Some(ref job) = child_job {
+                    let _ = job.assign(&helper);
+                }
+            }
 
             let mut child_cmd = Command::new(&program);
             child_cmd
@@ -941,14 +1061,41 @@ fn main() -> ExitCode {
                 child_cmd.env(k, v);
             }
 
-            let exit_code = match child_cmd.status() {
+            let mut child = match child_cmd.spawn() {
+                Ok(child) => child,
+                Err(err) => {
+                    #[cfg(windows)]
+                    drop(_console_guard);
+                    eprintln!(
+                        "Ned CLI launcher error: failed to start CLI engine '{}' ({})",
+                        program, err
+                    );
+                    helper_stdin.take();
+                    wait_helper_bounded(&mut helper, Duration::from_secs(3));
+                    return ExitCode::from(1);
+                }
+            };
+
+            #[cfg(windows)]
+            if let Some(ref job) = child_job {
+                let _ = job.assign(&child);
+            }
+
+            // When the helper handed off its lease (e.g. `ned acp`), reap it immediately so
+            // no redundant Ned.exe helper process lingers alongside agent.cjs.
+            if !keep_helper {
+                helper_stdin.take();
+                wait_helper_bounded(&mut helper, Duration::from_secs(3));
+            }
+
+            let exit_code = match child.wait() {
                 Ok(status) => match status.code() {
                     Some(c) => (c & 0xff) as u8,
                     None => 1,
                 },
                 Err(err) => {
                     eprintln!(
-                        "Ned CLI launcher error: failed to start CLI engine '{}' ({})",
+                        "Ned CLI launcher error: failed waiting for CLI engine '{}' ({})",
                         program, err
                     );
                     1
@@ -958,9 +1105,13 @@ fn main() -> ExitCode {
             #[cfg(windows)]
             drop(_console_guard);
 
-            // Closing helper stdin signals cli.cjs to detach the CLI session and close CliRelay.
-            drop(helper_stdin);
-            wait_helper_bounded(&mut helper, Duration::from_secs(5));
+            if keep_helper {
+                // Closing helper stdin signals cli.cjs to detach the CLI session and close CliRelay.
+                helper_stdin.take();
+                wait_helper_bounded(&mut helper, Duration::from_secs(5));
+            }
+            #[cfg(windows)]
+            drop(child_job);
             ExitCode::from(exit_code)
         }
     }
@@ -1007,6 +1158,7 @@ mod tests {
                 args,
                 env_set,
                 env_remove,
+                keep_helper,
             } => {
                 assert_eq!(program, "C:\\Program Files\\Ned\\resources\\opencode-cli.exe");
                 assert_eq!(cwd, "C:\\작업\\프로젝트");
@@ -1024,7 +1176,14 @@ mod tests {
                     Some("Ned 0.5.0 · rebuild 1")
                 );
                 assert_eq!(env_remove, vec!["ELECTRON_RUN_AS_NODE"]);
+                assert!(keep_helper);
             }
+            _ => panic!("expected Exec"),
+        }
+
+        let acp_raw = r#"{"action":"exec","program":"C:\\Ned\\Ned.exe","cwd":"C:\\proj","args":["agent.cjs"],"envSet":{},"envRemove":[],"keepHelper":false}"#;
+        match parse_prepare_spec(acp_raw).expect("valid acp handoff spec") {
+            PrepareSpec::Exec { keep_helper, .. } => assert!(!keep_helper),
             _ => panic!("expected Exec"),
         }
 
@@ -1052,5 +1211,20 @@ mod tests {
         assert!(is_version_query(&[OsString::from("--version")]));
         assert!(is_version_query(&[OsString::from("-v")]));
         assert!(!is_version_query(&[OsString::from("acp")]));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn win32_job_object_layout_and_creation() {
+        assert_eq!(
+            std::mem::size_of::<win32::JobObjectBasicLimitInformation>(),
+            64
+        );
+        assert_eq!(
+            std::mem::size_of::<win32::JobObjectExtendedLimitInformation>(),
+            144
+        );
+        let job = win32::ChildJobObject::create_kill_on_close();
+        assert!(job.is_some(), "CreateJobObjectW + SetInformationJobObject failed");
     }
 }

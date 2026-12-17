@@ -98,7 +98,21 @@ async function main() {
       { before: params.before, missing: params.missing },
     );
   });
-  peer.onClose(() => { process.exitCode = 1; process.stdin.destroy(); });
+  let exitFailsafe: NodeJS.Timeout | undefined;
+  const armExitFailsafe = (code: number, delayMs: number) => {
+    if (exitFailsafe) return;
+    exitFailsafe = setTimeout(() => {
+      peer.close();
+      process.exit(typeof process.exitCode === 'number' ? process.exitCode : code);
+    }, delayMs);
+    exitFailsafe.unref?.();
+  };
+  peer.onClose(() => { process.exitCode = 1; process.stdin.destroy(); armExitFailsafe(1, 2000); });
+  process.stdin.once('end', () => armExitFailsafe(0, 3000));
+  process.stdin.once('close', () => armExitFailsafe(0, 3000));
+  process.stdin.once('error', () => armExitFailsafe(1, 2000));
+  process.once('SIGTERM', () => { process.stdin.destroy(); armExitFailsafe(0, 2000); });
+  process.once('SIGHUP', () => { process.stdin.destroy(); armExitFailsafe(0, 2000); });
   const orcaStandingInstructions = cliToken ? await readOrcaStandingInstructions(process.env) : undefined;
   const deliveredStandingInstructions = new Set<string>();
   const endpoint = await peer.call('hello', { token: descriptor.token, ...(cliToken ? { cliToken } : {}) });
@@ -313,6 +327,17 @@ async function main() {
     yield* Effect.promise(() => acp.closed);
   })).pipe(Effect.provide(Logger.layer([])), Effect.provideService(FetchHttpClient.Fetch, localStreamFetch(endpoint.url))));
   peer.close();
+  if (exitFailsafe) clearTimeout(exitFailsafe);
+  await new Promise<void>(resolve => {
+    if (process.stdout.writableEnded || process.stdout.destroyed) { resolve(); return; }
+    process.stdout.write('', () => resolve());
+  });
+  process.exit(typeof process.exitCode === 'number' ? process.exitCode : 0);
 }
 declare const NED_VERSION: string;
-main().catch(() => { process.stderr.write('Ned agent connection failed. Restart Ned or check the local service status.\n'); process.exitCode = 1; process.stdin.destroy(); });
+main().catch(() => {
+  process.stderr.write('Ned agent connection failed. Restart Ned or check the local service status.\n');
+  process.exitCode = 1;
+  process.stdin.destroy();
+  process.exit(1);
+});

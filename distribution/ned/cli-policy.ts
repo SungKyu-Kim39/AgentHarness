@@ -21,6 +21,7 @@ export interface CliAttachParams {
   cwd: string;
   pid: number;
   clientKind: 'tui' | 'run' | 'acp';
+  handoff?: boolean;
   permissionOverride?: PermissionMode;
   readOnly?: boolean;
   disableSubagents?: boolean;

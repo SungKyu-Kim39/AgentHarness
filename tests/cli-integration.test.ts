@@ -574,21 +574,32 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   const acpSpec = await new Promise<any>((resolve, reject) => {
     let buf = '';
     let errBuf = '';
+    let resolved = false;
     helper!.stderr!.on('data', d => { errBuf += d.toString(); });
     helper!.stdout!.on('data', d => {
       buf += d.toString();
       const idx = buf.indexOf('\n');
-      if (idx >= 0) {
+      if (idx >= 0 && !resolved) {
         const line = buf.slice(0, idx).trim();
         if (line.startsWith('NED_CLI_SPEC:')) {
+          resolved = true;
           resolve(JSON.parse(line.slice('NED_CLI_SPEC:'.length)));
         }
       }
     });
-    helper!.once('exit', code => reject(new Error(`helper exited early (${code}): ${errBuf}`)));
+    helper!.once('close', code => {
+      if (!resolved) reject(new Error(`helper exited early (${code}): ${errBuf}`));
+    });
   });
   assert.equal(acpSpec.action, 'exec');
+  assert.equal(acpSpec.keepHelper, false, 'ned acp must hand off its lease and exit helper immediately');
   assert.ok(acpSpec.envSet?.NED_ACP_CLI_TOKEN, 'Expected NED_ACP_CLI_TOKEN in acp exec spec');
+  // Helper must exit cleanly on its own without keeping a redundant Ned.exe alive
+  if (helper!.exitCode === null) {
+    await new Promise<void>(resolve => helper!.once('exit', () => resolve()));
+  }
+  assert.equal(helper!.exitCode, 0);
+  assert.equal(owner.cliPeerCount(), 1, 'ACP handoff lease must remain active after helper exits');
 
   const acpAgent = spawn(acpSpec.program, acpSpec.args, {
     cwd: acpSpec.cwd,
@@ -698,12 +709,13 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   const delRes = await rpc(6, 'session/delete', { sessionId: newRes.result.sessionId });
   assert.equal(delRes.error, undefined, JSON.stringify(delRes));
 
-  // Shut down Orca ACP agent and release helper lease -> ephemeral project authorization is cleaned up
+  // Shut down Orca ACP agent -> claimed lease and ephemeral project authorization are cleaned up without helper
   acpAgent.stdin.end();
   await new Promise<void>(resolve => acpAgent.once('exit', () => resolve()));
-  helper!.stdin!.end();
-  await new Promise<void>(resolve => helper!.once('exit', () => resolve()));
-  await new Promise(r => setTimeout(r, 150));
+  for (let i = 0; i < 30 && owner.cliPeerCount() !== 0; i++) {
+    await new Promise(r => setTimeout(r, 25));
+  }
+  assert.equal(owner.cliPeerCount(), 0);
   assert.equal(runtime.isProjectAllowed(project), false);
 
   // 3) External editor (pure Zed) ned acp WITH fs.readTextFile=true still enforces unsaved buffer protection
@@ -716,17 +728,28 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   const zedSpec = await new Promise<any>((resolve, reject) => {
     let buf = '';
     let errBuf = '';
+    let resolved = false;
     zedHelper!.stderr!.on('data', d => { errBuf += d.toString(); });
     zedHelper!.stdout!.on('data', d => {
       buf += d.toString();
       const idx = buf.indexOf('\n');
-      if (idx >= 0) {
+      if (idx >= 0 && !resolved) {
         const line = buf.slice(0, idx).trim();
-        if (line.startsWith('NED_CLI_SPEC:')) resolve(JSON.parse(line.slice('NED_CLI_SPEC:'.length)));
+        if (line.startsWith('NED_CLI_SPEC:')) {
+          resolved = true;
+          resolve(JSON.parse(line.slice('NED_CLI_SPEC:'.length)));
+        }
       }
     });
-    zedHelper!.once('exit', code => reject(new Error(`zed helper exited early (${code}): ${errBuf}`)));
+    zedHelper!.once('close', code => {
+      if (!resolved) reject(new Error(`zed helper exited early (${code}): ${errBuf}`));
+    });
   });
+  assert.equal(zedSpec.keepHelper, false);
+  if (zedHelper!.exitCode === null) {
+    await new Promise<void>(resolve => zedHelper!.once('exit', () => resolve()));
+  }
+  assert.equal(zedHelper!.exitCode, 0);
   zedAgent = spawn(zedSpec.program, zedSpec.args, {
     cwd: zedSpec.cwd,
     env: { ...process.env, ...zedSpec.envSet },
@@ -781,8 +804,86 @@ test('Orca model discovery works via both ned models and ned acp without GUI pro
   await zedRpc(3, 'session/delete', { sessionId: zedNew.result.sessionId });
   zedAgent.stdin!.end();
   await new Promise<void>(resolve => zedAgent!.once('exit', () => resolve()));
-  zedHelper.stdin!.end();
-  await new Promise<void>(resolve => zedHelper!.once('exit', () => resolve()));
-  await new Promise(r => setTimeout(r, 150));
+  for (let i = 0; i < 30 && owner.cliPeerCount() !== 0; i++) {
+    await new Promise(r => setTimeout(r, 25));
+  }
+  assert.equal(owner.cliPeerCount(), 0);
   assert.equal(runtime.isProjectAllowed(project), false);
+});
+
+const installedCliLauncher = process.env.NED_TEST_RESOURCES
+  ? path.join(path.dirname(process.env.NED_TEST_RESOURCES), 'bin', 'ned.exe')
+  : '';
+
+test('installed Windows ned.exe kills child processes via Job Object when terminated abruptly', { skip: process.platform !== 'win32' || !installedCliLauncher || !existsSync(installedCliLauncher), timeout: 30000 }, async t => {
+  const stage = await realpath(await mkdtemp(path.join(tmpdir(), 'ned-job-object-')));
+  t.after(async () => {
+    await new Promise(r => setTimeout(r, 200));
+    await rm(stage, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }).catch(() => {});
+  });
+
+  const pidFile = path.join(stage, 'child.pid');
+  const sleeperScript = path.join(stage, 'sleeper.cjs');
+  await writeFile(sleeperScript, [
+    'const fs = require("node:fs");',
+    `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+    'setInterval(() => {}, 1000);',
+  ].join('\n'), 'utf8');
+
+  const prepareScript = path.join(stage, 'prepare.cjs');
+  await writeFile(prepareScript, [
+    'const spec = {',
+    '  action: "exec",',
+    `  program: ${JSON.stringify(process.execPath)},`,
+    `  cwd: ${JSON.stringify(stage)},`,
+    `  args: [${JSON.stringify(sleeperScript)}],`,
+    '  envSet: { ELECTRON_RUN_AS_NODE: "1" },',
+    '  envRemove: [],',
+    '  keepHelper: false,',
+    '};',
+    'process.stdout.write("NED_CLI_SPEC:" + JSON.stringify(spec) + "\\n");',
+    'process.exit(0);',
+  ].join('\n'), 'utf8');
+
+  const launcher = spawn(installedCliLauncher, ['acp'], {
+    cwd: stage,
+    env: {
+      ...process.env,
+      NED_CLI_NODE_EXECUTABLE: process.execPath,
+      NED_CLI_SCRIPT: prepareScript,
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+
+  let childPid = 0;
+  for (let i = 0; i < 80; i++) {
+    if (existsSync(pidFile)) {
+      const parsed = Number((await readFile(pidFile, 'utf8')).trim());
+      if (Number.isInteger(parsed) && parsed > 0) { childPid = parsed; break; }
+    }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  assert.ok(childPid > 0, 'Expected child process launched by ned.exe to report its PID');
+
+  // Verify child is alive, then terminate ned.exe abruptly (simulating Orca exit / TerminateProcess)
+  process.kill(childPid, 0);
+  launcher.kill();
+  await new Promise<void>(resolve => launcher.once('exit', () => resolve()));
+
+  // Windows Job Object (KILL_ON_JOB_CLOSE) must terminate the child promptly without leaving an orphan
+  let alive = true;
+  for (let i = 0; i < 40; i++) {
+    try {
+      process.kill(childPid, 0);
+      await new Promise(r => setTimeout(r, 50));
+    } catch {
+      alive = false;
+      break;
+    }
+  }
+  if (alive) {
+    try { process.kill(childPid, 'SIGKILL'); } catch {}
+  }
+  assert.equal(alive, false, `Child PID ${childPid} survived abrupt ned.exe termination as an orphan`);
 });
