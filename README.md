@@ -1,6 +1,6 @@
 # Ned 0.6.1 rebuild2 설치 EXE 다운로드 전용 브랜치 (`download-exe`)
 
-GitHub Releases 직접 다운로드가 차단된 사내망 환경에서 **`Code → Download ZIP`** 경로로 `Ned-0.6.1-rebuild2-win-x64.exe`를 내려받을 수 있도록 만든 전용 브랜치입니다. (`main` 소스 이력과는 분리되어 있습니다.)
+GitHub Releases 직접 다운로드가 차단된 환경에서 **`Code → Download ZIP`** 경로로 `Ned-0.6.1-rebuild2-win-x64.exe`를 내려받을 수 있도록 만든 전용 브랜치입니다. (`main` 소스 이력과는 분리되어 있습니다.)
 
 ## 사용 방법
 1. GitHub 상단에서 이 브랜치(`download-exe`)가 선택된 상태에서 **`Code` → `Download ZIP`**을 클릭해 압축 파일을 내려받습니다.
